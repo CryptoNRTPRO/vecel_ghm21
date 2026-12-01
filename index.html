@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+<meta name="description" content="GHM21 V3 — The 1-Pod Live Spray Mutual Aid Reactor on BNB Smart Chain (BEP-20 USDT). Zero Queues. Code is Law.">
+<meta name="theme-color" content="#06080C">
+<title>GHM21 V3 // 1-Pod Reactor (BNB Smart Chain)</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2306080C'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand" onclick="switchTab('stage')">
+    <svg viewBox="0 0 120 130" fill="none" class="brand-svg">
+      <path d="M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z" fill="#00FFA3"/>
+      <path d="M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z" fill="#00D1FF"/>
+      <path d="M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z" fill="#88F7E2"/>
+    </svg>
+    <div>GHM21 <span class="v3-pill">V3</span><small>1-POD REACTOR • CODE IS LAW</small></div>
+  </div>
+
+  <nav class="main-tabs">
+    <button class="tab-btn active" id="tabBtn_stage" onclick="switchTab('stage')">⚡ Stage</button>
+    <button class="tab-btn" id="tabBtn_team" onclick="switchTab('team')">👥 Team &amp; V2</button>
+    <button class="tab-btn" id="tabBtn_comp" onclick="switchTab('comp')">🏆 Comp &amp; Promo</button>
+  </nav>
+
+  <div class="hdr-right">
+    <button class="icon-pill" onclick="openMod('vaultModal')" title="5-Bucket Vault &amp; Rules">🛡️ Vault</button>
+    <button class="wallet-btn" onclick="openMod('walletModal')">
+      <span class="dot" id="walDot"></span>
+      <span id="walTxt">Demo Connected</span>
+    </button>
+  </div>
+</header>
+
+<div class="sim-bar" id="simBar">
+  <div class="sim-left">
+    <span class="sim-tag">🧪 V3 INTERACTIVE PROTOTYPE</span>
+    <span class="sim-hint" id="simHintTxt">Test-drive live Pod sprays, flips, Compressor waves &amp; Vault claims!</span>
+  </div>
+  <div class="sim-actions">
+    <button class="sim-btn" onclick="simPeerBuy()" title="Simulate another member buying slices into the Active Pod">🤖 +Peer Buy</button>
+    <button class="sim-btn cyan" onclick="simCompressorWave()" title="Simulate Vault Pod Compressor Zero-Seat Burn">⚡ Compress</button>
+    <button class="sim-btn gold" onclick="simQualifyComp()" title="Simulate hitting Competition Podium Target">🏆 Win Comp</button>
+    <button class="sim-btn red" onclick="resetSimulation()" title="Reset prototype to Genesis Pod #1">↺ Reset</button>
+  </div>
+</div>
+
+<main class="app-shell">
+  <!-- ================= TAB 1: CENTER STAGE (1-POD REACTOR) ================= -->
+  <section class="tab-pane active" id="pane_stage">
+    <div class="kpi-strip">
+      <div class="kpi-item">
+        <span class="kpi-lbl">TOTAL V3 VOLUME</span>
+        <b class="kpi-val green" id="totVolTxt">$50.00</b>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-lbl">WALLET USDT (SIM)</span>
+        <b class="kpi-val cyan" id="myWalletBalTxt">$500.00</b>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-lbl">MY LIVE SPRAY EARNED</span>
+        <b class="kpi-val gold" id="myTotSprayedTxt">$0.00</b>
+      </div>
+    </div>
+
+    <!-- LOH OR COOLDOWN BANNER (SHOWS WHEN NEEDED) -->
+    <div class="alert-banner loh" id="lohAlertBanner" style="display:none">
+      <div>
+        <b>🎉 Pod Payout 100% Completed in Your Wallet!</b>
+        <span id="lohAlertSub">Submit your Letter of Happiness ($0) or $1 Instant Skip to unlock your next Pod entry.</span>
+      </div>
+      <button class="ph-btn blink" onclick="openMod('lohModal')">📢 Submit LOH</button>
+    </div>
+
+    <div class="alert-banner cd" id="cdAlertBanner" style="display:none">
+      <div>
+        <b>⏳ 15m Newcomer Fairness Head-Start Active: <span id="cdClockTxt">14m 59s</span></b>
+        <span>Outgoing winners give newcomers first dibs on Early Seats before jumping back in!</span>
+      </div>
+      <button class="btn-sm cyan" onclick="simSkipCooldown()">⏩ Skip 15m (Demo)</button>
+    </div>
+
+    <!-- THE SINGLE GLOBAL POD CARD -->
+    <div class="pod-stage-card" id="podStageCard">
+      <div class="pod-top-row">
+        <div class="pod-id-group">
+          <span class="live-pulse"></span>
+          <span class="pod-badge" id="podIdTxt">POD #1 • ACTIVE STAGE</span>
+          <span class="zone-badge" id="curZoneBadge">🟢 EARLY ZONE (+15% NET)</span>
+        </div>
+        <div class="pod-seats-pill" id="podSeatsCountTxt">1 / 10 Co-Owners</div>
+      </div>
+
+      <div class="pod-numbers-row">
+        <div>
+          <div class="pod-main-amt"><span id="podFilledTxt">$0.00</span> <small>/ <span id="podTargetTxt">$50.00</span> USDT</small></div>
+          <div class="pod-sub-rem">Only <b id="podRemTxt">$50.00</b> (<span id="podRemSlicesTxt">10.0</span> slices) left to flip to <span id="nextPodNumLbl">Pod #2</span>!</div>
+        </div>
+        <div class="pod-pct-circle" id="podPctTxt">0%</div>
+      </div>
+
+      <!-- SEGMENTED 3-ZONE PROGRESS BAR -->
+      <div class="zone-bar-wrap">
+        <div class="zone-labels">
+          <span id="zLbl1" class="active-z">0–50% Early (+15% Net)</span>
+          <span id="zLbl2">50–85% Momentum (+20% Net)</span>
+          <span id="zLbl3">85–100% Closer (+30% Net 🔥)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="podProgressFill" style="width:0%"></div>
+          <div class="zone-tick" style="left:50%"></div>
+          <div class="zone-tick" style="left:85%"></div>
+        </div>
+      </div>
+
+      <!-- MY POSITION IN CURRENT / NEXT POD -->
+      <div class="my-pod-strip">
+        <span id="myActiveSeatStatus">🟢 Inside Active Pod: <b>$0.00</b></span>
+        <span id="myNextSeatStatus">🚀 Queued for Next Pod: <b>$0.00</b></span>
+      </div>
+
+      <!-- CO-OWNERS GETTING SPRAYED LIVE -->
+      <div class="seat-map-hdr">
+        <span>💸 ACTIVE POD CO-OWNERS (RECEIVING 100% LIVE WALLET SPRAY)</span>
+        <span id="lastSprayToast" class="spray-toast"> Zero-Balance Contract ✓</span>
+      </div>
+      <div class="co-owners-grid" id="coOwnersList"></div>
+    </div>
+
+    <!-- BUY SLICES DOCK ($6 WHOLE-DOLLAR CHECKOUT) -->
+    <div class="slice-dock">
+      <div class="dock-top">
+        <div>
+          <b class="dock-title">Buy $5 Slices ($6 Checkout = $5 Live Spray + $1 Fee)</b>
+          <div class="dock-sub" id="slicePreviewTxt">1 Slice ($6.00) → Enters Next Pod at <b>$6.90</b> (+$0.90 / +15% Net Profit)</div>
+        </div>
+        <span class="cap-pill" id="mySliceCapTxt">My Cap: 0/5 Slices</span>
+      </div>
+
+      <div class="slice-chips-row">
+        <div class="slice-chips">
+          <button class="s-chip active" onclick="selectSlices(1)">1x <small>$6</small></button>
+          <button class="s-chip" onclick="selectSlices(2)">2x <small>$12</small></button>
+          <button class="s-chip" onclick="selectSlices(3)">3x <small>$18</small></button>
+          <button class="s-chip" onclick="selectSlices(4)">4x <small>$24</small></button>
+          <button class="s-chip" onclick="selectSlices(5)">5x <small>$30</small></button>
+        </div>
+        <button class="ph-btn buy-btn" id="buySliceBtn" onclick="buySlicesNow()">⚡ Spray $6.00</button>
+      </div>
+
+      <div class="compressor-strip">
+        <span>🛡️ <b>Pod Compressor Reserve:</b> <b class="green" id="compResInlineTxt">$18.50</b> <small>(Auto-fires &gt;$100 or 3h quiet)</small></span>
+        <span class="cyan" id="zeroSeatBurnTxt">🔥 Zero-Seat Burned: $0.00</span>
+      </div>
+    </div>
+
+    <!-- LIVE ACTIVITY TICKER -->
+    <div class="live-log-card">
+      <div class="seat-map-hdr">
+        <span>⚡ REAL-TIME ON-CHAIN SPRAY &amp; FLIP FEED</span>
+        <span id="podsClearedTxt">0 Pods Completed</span>
+      </div>
+      <div class="live-log-list" id="liveSprayLog"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: TEAM, 5-LEVEL MATRIX & V2 BRIDGE ================= -->
+  <section class="tab-pane" id="pane_team">
+    <!-- 24H BUILDER GREEN LIGHT (ONLY NEEDED FOR TEAM COMMISSIONS!) -->
+    <div class="m-card highlight-green">
+      <div class="m-row">
+        <div>
+          <span class="mini-kicker">BUILDER COMMISSION STATUS (OPTIONAL FOR SOLO PLAYERS)</span>
+          <div class="gl-title" id="greenLightTxt">🟢 24H GREEN LIGHT ACTIVE (23h 58m)</div>
+        </div>
+        <div class="btn-group">
+          <button class="btn-sm" onclick="switchTab('comp')">📢 Post Free Promo</button>
+          <button class="btn-sm cyan" onclick="buyBuilderFastPass()">⚡ +24h Pass ($2)</button>
+        </div>
+      </div>
+      <p class="muted-note">Solo slice buyers <b>never</b> need tasks! Only Team Builders keep their 24h Green Light active (via 1 new Direct, 1 Approved Promo Link, or $2 Pass where $1.50 sprays straight into the Active Pod as Zero-Seat Fuel).</p>
+    </div>
+
+    <!-- RANK & 24H MANAGER POOL -->
+    <div class="grid3">
+      <div class="stat-cell"><span>Current Rank</span><b class="cyan" id="teamRankTxt">👤 Member</b></div>
+      <div class="stat-cell"><span>Directs / Team Vol</span><b id="teamStatsTxt">2 / $340</b></div>
+      <div class="stat-cell"><span>Approved Promos</span><b class="green" id="teamPromosTxt">1 Promo</b></div>
+    </div>
+
+    <div class="m-card">
+      <div class="m-row">
+        <b class="cyan" id="nextRankTargetLbl">🏆 Next Rank (🧭 Guider — Unlocks L2):</b>
+        <span class="mono-sm" id="nextRankProgressTxt">Need 5 Directs • $1,000 Vol • 3 Promos</span>
+      </div>
+
+      <div class="mgr-box">
+        <div>
+          <b class="gold">👑 24h Active Manager Pool: <span class="green" id="mgrPoolAmtTxt">$24.60 USDT</span></b>
+          <div class="mono-xs muted" id="mgrPoolSubTxt">Funded $0.03/slice • Equal daily claim for Rank 3 Managers</div>
+        </div>
+        <div class="btn-group">
+          <button class="btn-sm gold" id="certOpenBtn" onclick="openMod('certModal')">📜 Certificate</button>
+          <button class="btn-sm" id="claimMgrBtn" disabled onclick="claimManagerPoolV3()">👑 Claim Daily</button>
+        </div>
+      </div>
+
+      <div class="ref-link-row">
+        <input type="text" id="v3RefInput" class="in-field" readonly value="https://ghm21.io/?ref=0x71C...89A2">
+        <button class="btn-sm cyan" onclick="copyText($('v3RefInput').value,this)">Copy Link</button>
+      </div>
+    </div>
+
+    <!-- CLEAN 5-LEVEL MATRIX ($0.50 PER SLICE = 10% OF BASE) -->
+    <div class="m-card">
+      <div class="m-row">
+        <b class="cyan">💎 5-Level Instant Referral Matrix ($0.50 / Slice)</b>
+        <span class="mono-xs green" id="myMatrixEarnedTxt">Earned: $0.00 USDT</span>
+      </div>
+      <div class="matrix5-grid">
+        <div class="m5-cell unlocked" id="mLvl1"><span>L1 • Member</span><b>$0.25</b><small>5.0% / slice ✓</small></div>
+        <div class="m5-cell" id="mLvl2"><span>L2 • Guider</span><b>$0.10</b><small>2.0% / slice 🔒</small></div>
+        <div class="m5-cell" id="mLvl3"><span>L3 • Leader</span><b>$0.07</b><small>1.4% / slice 🔒</small></div>
+        <div class="m5-cell" id="mLvl4"><span>L4 • Manager</span><b>$0.04</b><small>0.8% / slice 🔒</small></div>
+        <div class="m5-cell" id="mLvl5"><span>L5 • Manager</span><b>$0.04</b><small>0.8% / slice 🔒</small></div>
+      </div>
+      <div class="muted-note">Unearned L2–L5 cents never get stuck—they spray <b>100% live into the Active Pod</b> as Zero-Seat Fuel!</div>
+    </div>
+
+    <!-- AUTOMATIC ON-CHAIN V2 LOYALTY & DEFICIT BRIDGE -->
+    <div class="m-card v2-bridge-card">
+      <div class="m-row">
+        <div>
+          <b class="green">🌉 Automatic On-Chain V2 Loyalty &amp; Deficit Bridge</b>
+          <div class="mono-xs muted">Reads V2 Contract (0xa052...236c) Directly • Zero Fake Claims • Zero Pod Debt</div>
+        </div>
+        <span class="t-tick">AUTO-SYNCED ✓</span>
+      </div>
+      <div class="grid3" style="margin-top:4px">
+        <div class="stat-cell"><span>V2 Sponsor Tree</span><b class="green">Preserved ✓</b></div>
+        <div class="stat-cell"><span>Verified V2 Deficit</span><b id="v2RemDefTxt">$42.50</b></div>
+        <div class="stat-cell"><span>Claimable Now</span><b class="cyan" id="v2ClaimableTxt">$8.50 USDT</b></div>
+      </div>
+      <div class="m-row" style="margin-top:4px">
+        <span class="mono-xs muted">V2 Bridge Vault Pool: <b class="green" id="v2PoolBalTxt">$34.00 USDT</b> ($0.05/slice)</span>
+        <button class="ph-btn" id="claimV2BridgeBtn" onclick="claimV2BridgeNow()">💸 Claim $8.50 V2 Rebate</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: SELF-CLAIMABLE COMPETITIONS & 1-LINK PROMO ================= -->
+  <section class="tab-pane" id="pane_comp">
+    <!-- ESCROWED SELF-CLAIMABLE VAULT COMPETITION -->
+    <div class="m-card comp-hero">
+      <div class="m-row">
+        <div class="btn-group">
+          <span class="t-tick" id="v3CompRoundBadge">ROUND #1 • ESCROW LOCKED 🔒</span>
+          <span class="t-tick gold-tick" id="v3CompSpotsBadge">🏁 FIRST 3 FINISHERS (1/3 WON)</span>
+        </div>
+        <span class="mono-xs gold">Vault Escrow: <b id="compEscrowTxt">$100.00 USDT</b></span>
+      </div>
+
+      <div class="comp-headline">🔥 Sprint Race: 3+ New Directs • $300+ Team Vol • 2+ Promos</div>
+      <div class="podium-strip">
+        <div class="pod-tier gold-b">🥇 1st Place<b>$50 USDT</b><small id="spot1State">Claimed ✓</small></div>
+        <div class="pod-tier cyan-b">🥈 2nd Place<b>$30 USDT</b><small id="spot2State">OPEN 🔥</small></div>
+        <div class="pod-tier green-b">🥉 3rd Place<b>$20 USDT</b><small id="spot3State">OPEN 🔥</small></div>
+      </div>
+
+      <div class="m-row" style="margin-top:4px">
+        <span class="mono-sm" id="myCompProgTxt">Your Progress: <b>1/3 Dir</b> • <b>$120/$300 Vol</b> • <b>1/2 Promos</b></span>
+        <button class="ph-btn" id="v3CompActionBtn" onclick="handleCompAction()">🎯 Enter Free</button>
+      </div>
+    </div>
+
+    <!-- SIMPLIFIED 1-LINK SOCIAL PROMO (NO 4-PILLAR CONFUSION!) -->
+    <div class="m-card">
+      <div class="m-row">
+        <b class="cyan">📢 1-Step Daily Promo Proof (+24h Green Light &amp; +1 Rank Promo)</b>
+        <span class="mono-xs green">Simple • Any Platform</span>
+      </div>
+      <p class="muted-note">Share GHM21 on X, Facebook, TikTok, YouTube, or Telegram. Paste your unique post URL below—Verifier approval gives <b>+24h Builder Green Light</b>, <b>+1 Lifetime Rank/Comp Promo</b>, and lists your post for <b>$1 Peer Tips</b>!</p>
+      <div class="promo-form-row">
+        <input type="url" id="promoUrlIn" class="in-field" placeholder="https://x.com/... or https://tiktok.com/... (Public Promo Link)">
+        <button class="ph-btn" onclick="submitPromoProof()">🚀 Submit Promo</button>
+      </div>
+    </div>
+
+    <!-- 24H COMMUNITY FEED & PEER TIPS -->
+    <div class="m-card">
+      <div class="m-row">
+        <b class="cyan">🌐 Live 24h Community Promo Feed ($1 Peer Tips = $0.70 Creator / $0.20 Pod Burn)</b>
+        <span class="mono-xs muted" id="feedCountTxt">3 Active</span>
+      </div>
+      <div class="feed-list" id="v3FeedList"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot-bar">
+  <div class="foot-left">
+    <span class="foot-link" onclick="openMod('vaultModal')">[ 5-Bucket Vault &amp; 60s Rules ]</span>
+    <a href="https://t.me/GHM21M" target="_blank" rel="noopener" class="foot-link">@GHM21M ↗</a>
+  </div>
+  <div class="foot-right">
+    <span>🟢 BNB Smart Chain</span>
+    <span class="mono-xs muted">V2 Bridge: 0xa052...236c</span>
+  </div>
+</footer>
+
+<!-- ================= MODALS ================= -->
+<!-- LOH MODAL -->
+<div class="modal-bg" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
+  <div class="modal" style="max-width:430px">
+    <div class="m-hdr">
+      <div class="m-title" style="color:var(--green)">📢 Mandatory Letter of Happiness</div>
+      <button class="close-x" onclick="closeMod('lohModal')">✕</button>
+    </div>
+    <div class="m-card highlight-green">
+      <b>💸 Your Pod Reached 100% — Full Principal + Profit Sprayed to Your Wallet!</b>
+      <p class="muted-note">Share your payout proof to @GHM21_letters (Free) OR use the $1 Instant Skip ($0.80 sprays straight into the Active Pod as Zero-Seat Fuel + $0.20 Ops).</p>
+    </div>
+    <input type="text" id="v3LohName" class="in-field" placeholder="Your Name or @Handle" value="Builder_ZA">
+    <textarea id="v3LohMsg" class="in-field" style="height:62px">Received live wallet sprays from GHM21 V3 1-Pod Reactor! Zero queues, Code is Law! 🔥</textarea>
+    <div class="m-row">
+      <button class="ph-btn" style="flex:1;padding:10px" onclick="completeLoh(false)">✅ Post Free LOH ($0)</button>
+      <button class="btn-sm cyan" style="padding:10px" onclick="completeLoh(true)">⚡ $1 Instant Skip</button>
+    </div>
+  </div>
+</div>
+
+<!-- 5-BUCKET VAULT & 60-SECOND RULES MODAL -->
+<div class="modal-bg" id="vaultModal" onclick="if(event.target===this)closeMod('vaultModal')">
+  <div class="modal" style="max-width:540px">
+    <div class="m-hdr">
+      <div class="m-title" style="color:var(--green)">🛡️ Permanently Locked V3 Vault &amp; 60s Rules</div>
+      <button class="close-x" onclick="closeMod('vaultModal')">✕</button>
+    </div>
+    <div class="m-card highlight-green">
+      <div class="m-row">
+        <b>🔒 Vault Status: PERMANENTLY LOCKED TO V3 REACTOR</b>
+        <b class="green" id="totVaultModalTxt">$96.10 USDT</b>
+      </div>
+      <div class="vault-buckets-grid">
+        <div class="vb-cell"><span>⚡ Pod Compressor ($0.15)</span><b class="cyan" id="vbCompTxt">$18.50</b><small>Auto-burns Pods &gt;$100 or 3h quiet</small></div>
+        <div class="vb-cell"><span>🌉 V2 Deficit Bridge ($0.05)</span><b class="green" id="vbV2Txt">$34.00</b><small>On-chain V2 recovery</small></div>
+        <div class="vb-cell"><span>🏆 Comp Escrow ($0.04)</span><b class="gold" id="vbPrizeTxt">$100.00</b><small>100% self-claimable prizes</small></div>
+        <div class="vb-cell"><span>👑 24h Manager Pool ($0.03)</span><b class="gold" id="vbMgrTxt">$24.60</b><small>Equal daily Manager share</small></div>
+        <div class="vb-cell" style="grid-column:span 2"><span>🛡️ 90-Day Safety Net Reserve ($0.03/slice)</span><b class="green" id="vbSafeTxt">$19.00</b><small>Pro-rata net deficit protection if zero slices occur for 90 days</small></div>
+      </div>
+    </div>
+
+    <div class="m-card">
+      <b class="cyan">⚡ GHM21 V3 Explained in 60 Seconds</b>
+      <div class="rules-list">
+        <div><b>1. Strictly 1 Card Worldwide:</b> Zero queues! Buy 1–5 slices (<b>$6/slice</b> = $5 live Pod spray + $1 fee). Every click sprays USDT straight to Active Pod co-owners' wallets.</div>
+        <div><b>2. 3 Profit Zones:</b> When the Active Pod hits 100%, its contributors become the new Active Pod at <b>$6.90 (+15% net)</b> in 0–50%, <b>$7.20 (+20% net)</b> in 50–85%, and <b>$7.80 (+30% net)</b> in the final 85–100% Closer Zone!</div>
+        <div><b>3. Anti-Balloon Compression:</b> Unqualified L2–L5 referrals, $2 Fast Passes, $1 LOH Skips, and the Vault Compressor burn down the Active Pod with <b>Zero Seats</b>—keeping Pods small and fast!</div>
+        <div><b>4. Fair &amp; Light:</b> Mandatory LOH + 15m winner cooldown gives newcomers first dibs. Solo players never need tasks; Team Builders keep a 24h Green Light for L1–L5 Matrix rewards.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- OFFICIAL CERTIFICATE PREVIEW MODAL -->
+<div class="modal-bg" id="certModal" onclick="if(event.target===this)closeMod('certModal')">
+  <div class="modal" style="max-width:560px">
+    <div class="m-hdr">
+      <div class="m-title" style="color:var(--gold)">🎖️ Official GHM21 V3 Leadership Certificate</div>
+      <button class="close-x" onclick="closeMod('certModal')">✕</button>
+    </div>
+    <canvas id="v3CertCanvas" width="1000" height="680" style="width:100%;border-radius:8px;border:1px solid var(--green)"></canvas>
+    <div class="m-row">
+      <input type="text" id="v3CertName" class="in-field" style="flex:1" placeholder="Leader Name / Handle" value="COMMANDER NODE" oninput="drawV3Cert()">
+      <button class="ph-btn" onclick="downloadV3Cert()">⬇️ Download PNG</button>
+    </div>
+  </div>
+</div>
+
+<!-- WALLET MODAL -->
+<div class="modal-bg" id="walletModal" onclick="if(event.target===this)closeMod('walletModal')">
+  <div class="modal" style="max-width:370px">
+    <div class="m-hdr">
+      <div class="m-title">Connect Wallet (V3 Prototype)</div>
+      <button class="close-x" onclick="closeMod('walletModal')">✕</button>
+    </div>
+    <button class="m-card wallet-opt" onclick="activateDemoWallet()">
+      <span>🧪 <b>Interactive Demo Wallet</b> <small class="muted" style="display:block">$500 Test USDT • Instant Clickable Simulation</small></span>
+      <span class="t-tick">ACTIVE ✓</span>
+    </button>
+    <button class="m-card wallet-opt" onclick="connectLiveWeb3Wallet('trust')"><span><b>Trust Wallet</b></span><span class="t-tick">BNB DAPP</span></button>
+    <button class="m-card wallet-opt" onclick="connectLiveWeb3Wallet('safepal')"><span><b>SafePal Wallet</b></span><span class="t-tick">BNB DAPP</span></button>
+    <button class="m-card wallet-opt" onclick="connectLiveWeb3Wallet('metamask')"><span><b>MetaMask / Rabby / Browser</b></span><span class="t-tick">WEB3</span></button>
+  </div>
+</div>
+
+<div id="sprayFloatContainer"></div>
+<script src="app.js"></script>
+</body>
+</html>
