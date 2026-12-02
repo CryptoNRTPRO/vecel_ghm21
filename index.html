@@ -3,349 +3,393 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
-<meta name="description" content="GHM21 V3 — Fixed $100 Turn-Taking Mutual Aid Protocol on BNB Smart Chain (BEP-20 USDT).">
-<meta name="theme-color" content="#06080C">
-<title>GHM21 // Fixed $100 Protocol (V3)</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2306080C'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
+<meta name="description" content="GHM21 V3 — Fixed $100 Marketplace Protocol on BNB Smart Chain Testnet (BEP-20 USDT). Code is Law.">
+<meta name="theme-color" content="#05080B">
+<title>GHM21 // Code is Law</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
 </head>
 <body>
 
 <header class="topbar">
-  <div class="brand" onclick="showView('dash')">
-    <svg viewBox="0 0 120 130" fill="none" class="brand-logo">
+  <div class="brand" onclick="refreshChainData()">
+    <svg viewBox="0 0 120 130" fill="none" class="brand-svg">
       <path d="M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z" fill="#00FFA3"/>
       <path d="M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z" fill="#00D1FF"/>
       <path d="M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z" fill="#88F7E2"/>
     </svg>
-    <div>GHM21 <span class="v-tag">V3</span><small>CODE IS LAW</small></div>
+    <div>GHM21<small>CODE IS LAW</small></div>
   </div>
 
-  <nav class="nav-links">
-    <button class="nav-btn active" id="nav_dash" onclick="showView('dash')">Dashboard</button>
-    <button class="nav-btn" id="nav_team" onclick="showView('team')">Tasks &amp; Team</button>
-    <button class="nav-btn" id="nav_feed" onclick="showView('feed')">Feed</button>
-    <button class="nav-btn" id="nav_comp" onclick="showView('comp')">Comp</button>
-    <button class="nav-btn" onclick="openMod('rulesModal')">Rules</button>
+  <nav class="top-nav">
+    <button class="nav-link" onclick="openModal('dashModal')">Dashboard</button>
+    <button class="nav-link" onclick="openModal('teamModal')">Team</button>
+    <button class="nav-link" onclick="openModal('tasksModal')">Tasks &amp; Feed</button>
+    <button class="nav-link gold" onclick="openModal('compModal')">🏆 Comp</button>
+    <button class="nav-link" onclick="openModal('rulesModal')">Rules</button>
+    <button class="nav-link cyan" id="staffNavBtn" style="display:none" onclick="openModal('staffModal')">⚡ Audit</button>
   </nav>
 
-  <button class="connect-btn" onclick="openMod('walletModal')">
-    <span class="dot"></span>
-    <span id="walBtnTxt">0x71C8...89A2</span>
+  <button class="wallet-pill" id="walletBtn" onclick="openModal('walletModal')">
+    <span class="status-dot" id="walDot"></span>
+    <span id="walAddrTxt">Connect Wallet</span>
   </button>
 </header>
 
-<main class="container">
+<main class="main-wrap">
 
-  <!-- ================= VIEW 1: MINIMAL V2-STYLE DASHBOARD ================= -->
-  <section class="view active" id="view_dash">
-
-    <!-- 3 CALM TOP STATS -->
-    <div class="stats-row">
-      <div class="stat-box">
-        <span>Total Volume</span>
-        <b class="green" id="statVol">$100.00</b>
-      </div>
-      <div class="stat-box">
-        <span>Wallet Balance</span>
-        <b class="cyan" id="statWallet">$500.00</b>
-      </div>
-      <div class="stat-box">
-        <span>Vault Burner</span>
-        <b class="gold" id="statBurner">$10.00</b>
-      </div>
+  <!-- BOX 1: V2-STYLE VOLUME & STATUS BAR -->
+  <section class="v2-box status-box">
+    <div class="vol-row">
+      <div class="vol-title">VOLUME: <b class="green" id="hdrVolTxt">0.00 USDT</b></div>
+      <div class="act-pill" id="hdrActTxt">⚡ Act: Live • BNB Testnet</div>
     </div>
-
-    <!-- CONDITIONAL LOH / COOLDOWN NOTICE -->
-    <div class="notice loh-notice" id="lohNotice" style="display:none">
-      <div>
-        <b>Payout Completed in Wallet</b>
-        <span id="lohNoticeSub">Submit your Letter of Happiness ($0) or $1 Skip to unlock your next turn.</span>
-      </div>
-      <button class="primary-btn blink" onclick="openMod('lohModal')">Submit LOH</button>
-    </div>
-
-    <div class="notice cd-notice" id="cdNotice" style="display:none">
-      <div>
-        <b>Newcomer Head-Start: <span id="cdTimerTxt">14m 59s</span></b>
-        <span>15-minute cooldown after payout so newcomers get first seats.</span>
-      </div>
-      <button class="ghost-btn" onclick="skipCooldownDemo()">Skip (Demo)</button>
-    </div>
-
-    <!-- PROVIDE HELP BOX ($20 MINIMUM, AUTO-CAPPED TO $100 CARD REMAINDER) -->
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>Provide Help ($20 Min)</b>
-        <span class="muted-mono" id="phRemHint">$100.00 open on Card #1</span>
-      </div>
-
-      <div class="amt-grid">
-        <button class="amt-btn active" id="amtBtn_20" onclick="selectPhAmount(20)">$20</button>
-        <button class="amt-btn" id="amtBtn_40" onclick="selectPhAmount(40)">$40</button>
-        <button class="amt-btn" id="amtBtn_60" onclick="selectPhAmount(60)">$60</button>
-        <button class="amt-btn" id="amtBtn_80" onclick="selectPhAmount(80)">$80</button>
-        <button class="amt-btn" id="amtBtn_100" onclick="selectPhAmount(100)">$100</button>
-      </div>
-
-      <div class="ph-footer">
-        <div class="ph-summary" id="phSummaryTxt">
-          Pay <b>$23.00</b> <small>($20 Card + $3 Fee)</small> &rarr; Receive <b class="green">$26.00</b> <small>(+$3.00 Net)</small>
-        </div>
-        <button class="primary-btn" id="phSubmitBtn" onclick="executeProvideHelp()">Provide Help</button>
-      </div>
-    </div>
-
-    <!-- THE SINGLE FIXED $100.00 ACTIVE CARD -->
-    <div class="panel card-stage" id="activeCardPanel">
-      <div class="panel-hdr">
-        <div class="card-title-wrap">
-          <span class="pulse-dot"></span>
-          <b id="cardTitleTxt">ACTIVE CARD #1</b>
-        </div>
-        <span class="pill-cyan" id="cardLeftBadge">$100.00 Left</span>
-      </div>
-
-      <div class="card-progress-nums">
-        <div class="big-amt"><span id="cardFilledTxt">$0.00</span> <small>/ $100.00 USDT</small></div>
-        <div class="pct-lbl" id="cardPctTxt">0%</div>
-      </div>
-
-      <div class="bar-track">
-        <div class="bar-fill" id="cardBarFill" style="width:0%"></div>
-      </div>
-
-      <!-- CLEAN PERSONAL & TURN-TAKING STRIP -->
-      <div class="status-strip">
-        <div><span>My Active Share</span><b class="green" id="myActiveShareTxt">$0.00</b></div>
-        <div><span>My Next Turn</span><b class="cyan" id="myNextTurnTxt">$0.00</b></div>
-        <div><span>Waiting Excess</span><b id="turnExcessTxt">$0.00</b></div>
-        <div><span>Excess Burned</span><b class="gold" id="totExcessBurnedTxt">$0.00</b></div>
-      </div>
-
-      <!-- ACTIVE RECIPIENTS ON THIS $100 CARD -->
-      <div class="sub-hdr">
-        <span>Active Card Recipients (Instant Wallet Payout)</span>
-        <span id="cardsDoneTxt">0 Cards Cleared</span>
-      </div>
-      <div class="recipient-list" id="recipientList"></div>
-    </div>
-
-    <!-- 4-STREAM VAULT EXCESS BURNER SUMMARY -->
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>4-Stream Vault Excess Burner</b>
-        <span class="green-mono" id="vaultReadyInline">Ready: $10.00 USDT</span>
-      </div>
-      <div class="streams-grid">
-        <div class="stream-cell"><span>1. Checkout ($1.70)</span><b id="str1Txt">$8.50</b></div>
-        <div class="stream-cell"><span>2. Matrix Overflow</span><b id="str2Txt">$1.50</b></div>
-        <div class="stream-cell"><span>3. LOH Skips ($1)</span><b id="str3Txt">$0.00</b></div>
-        <div class="stream-cell"><span>4. Passes &amp; Tips</span><b id="str4Txt">$0.00</b></div>
-      </div>
-    </div>
-
-    <!-- QUIET DEMO BAR FOR TESTING -->
-    <div class="demo-strip">
-      <span class="muted-mono">Demo Test:</span>
-      <div class="demo-btns">
-        <button class="ghost-btn" onclick="simPeerPh()">+Peer $20 PH</button>
-        <button class="ghost-btn" onclick="simVaultBurnNow()">Burn Excess</button>
-        <button class="ghost-btn" onclick="simWinComp()">Win Comp</button>
-        <button class="ghost-btn" onclick="resetPrototype()">Reset</button>
-      </div>
-    </div>
-
-  </section>
-
-  <!-- ================= VIEW 2: TASKS, 5-LEVEL TEAM & V2 BRIDGE ================= -->
-  <section class="view" id="view_team">
-
-    <div class="panel">
-      <div class="panel-hdr">
-        <div>
-          <b>Builder 24h Green Light</b>
-          <div class="sub-note">Optional for solo players. Needed only to earn Referral &amp; Rank rewards.</div>
-        </div>
-        <span class="pill-green" id="glStatusBadge">Active (23h 59m)</span>
-      </div>
-      <div class="row-between" style="margin-top:6px">
-        <span class="sub-note">Extend +24h via 1 Direct, 1 Promo Post, or $2 Fast Pass (Stream #4 Burner).</span>
-        <div class="demo-btns">
-          <button class="ghost-btn" onclick="showView('feed')">Post Promo</button>
-          <button class="primary-btn sm" onclick="buyFastPass24h()">$2 Fast Pass</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="stats-row">
-      <div class="stat-box"><span>My Rank</span><b class="cyan" id="myRankName">Member</b></div>
-      <div class="stat-box"><span>Directs / Vol</span><b id="myDirVol">2 / $340</b></div>
-      <div class="stat-box"><span>Referral Earned</span><b class="green" id="myRefEarned">$0.00</b></div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>5-Level Referral Matrix ($1.00 per $20 PH)</b>
-        <span class="muted-mono" id="promosCountLbl">1 Promo Verified</span>
-      </div>
-      <div class="matrix-row">
-        <div class="m-box unlocked" id="mBox1"><span>L1</span><b>$0.60</b><small>Member</small></div>
-        <div class="m-box" id="mBox2"><span>L2</span><b>$0.15</b><small>Guider</small></div>
-        <div class="m-box" id="mBox3"><span>L3</span><b>$0.11</b><small>Leader</small></div>
-        <div class="m-box" id="mBox4"><span>L4</span><b>$0.07</b><small>Manager</small></div>
-        <div class="m-box" id="mBox5"><span>L5</span><b>$0.07</b><small>Manager</small></div>
-      </div>
-      <div class="sub-note">Unearned L2–L5 commissions go straight into <b>Vault Stream #2</b> to burn card excess.</div>
-
-      <div class="ref-bar">
-        <input type="text" id="refUrlInput" class="input" readonly value="https://ghm21.io/?ref=0x71C8...89A2">
-        <button class="ghost-btn" onclick="copyVal('refUrlInput', this)">Copy</button>
-        <button class="ghost-btn" onclick="openMod('certModal')">Certificate</button>
-      </div>
-
-      <div class="row-between mgr-strip">
-        <span><b>24h Manager Pool:</b> <b class="gold" id="mgrPoolTxt">$24.00 USDT</b></span>
-        <button class="ghost-btn" id="mgrClaimBtn" disabled onclick="claimMgrPool()">Claim Share</button>
-      </div>
-    </div>
-
-    <!-- AUTOMATIC V2 BRIDGE -->
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>On-Chain V2 Loyalty &amp; Deficit Bridge</b>
-        <span class="pill-green">Auto-Synced</span>
-      </div>
-      <div class="sub-note">Reads V2 Mainnet (0xa052...236c) automatically. Preserves your V2 team and recovers V2 net deficit with zero impact on $100 cards.</div>
-      <div class="row-between" style="margin-top:8px">
-        <span>V2 Deficit: <b id="v2DefTxt">$42.50</b> &bull; Claimable: <b class="cyan" id="v2ClaimTxt">$8.50</b></span>
-        <button class="primary-btn sm" id="v2ClaimBtn" onclick="claimV2Rebate()">Claim $8.50</button>
-      </div>
-    </div>
-
-  </section>
-
-  <!-- ================= VIEW 3: SIMPLE PROMO FEED ================= -->
-  <section class="view" id="view_feed">
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>Submit Social Promo (+24h Green Light)</b>
-        <span class="muted-mono">Any Platform</span>
-      </div>
-      <div class="sub-note">Share GHM21 on X, Facebook, TikTok, YouTube, or Telegram and paste your link below.</div>
-      <div class="ref-bar" style="margin-top:6px">
-        <input type="url" id="promoLinkInput" class="input" placeholder="https://x.com/... or https://tiktok.com/...">
-        <button class="primary-btn sm" onclick="submitPromo()">Submit</button>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>Community Feed ($1 Tip = $0.70 Creator / $0.30 Vault Burner)</b>
-        <span class="muted-mono" id="feedCntLbl">3 Posts</span>
-      </div>
-      <div class="feed-items" id="feedList"></div>
+    <div class="pos-row">
+      <span>Pos: <b class="cyan" id="hdrPosTxt">—</b></span>
+      <span>Pending: <b class="green" id="hdrPendingTxt">$0.00</b></span>
+      <span>Next: <b id="hdrNextTxt">Provide Help ($20+)</b></span>
     </div>
   </section>
 
-  <!-- ================= VIEW 4: SELF-CLAIMABLE COMPETITIONS ================= -->
-  <section class="view" id="view_comp">
-    <div class="panel">
-      <div class="panel-hdr">
-        <b>Round #1 Sprint Competition</b>
-        <span class="pill-gold" id="compEscrowBadge">$100 Escrowed in Vault</span>
+  <!-- BOX 2: COMPACT SINGLE-ROW PROVIDE HELP DOCK -->
+  <section class="v2-box ph-dock">
+    <div class="ph-top-row">
+      <div class="amt-pills">
+        <button class="amt-pill active" id="amt_20" onclick="pickAmount(20)">$20</button>
+        <button class="amt-pill" id="amt_40" onclick="pickAmount(40)">$40</button>
+        <button class="amt-pill" id="amt_60" onclick="pickAmount(60)">$60</button>
+        <button class="amt-pill" id="amt_80" onclick="pickAmount(80)">$80</button>
+        <button class="amt-pill" id="amt_100" onclick="pickAmount(100)">$100</button>
       </div>
-      <div class="sub-note">Target: <b>3+ Directs &bull; $300+ Team Volume &bull; 2+ Verified Promos</b>. Winners claim USDT directly from the Vault.</div>
-
-      <div class="stats-row" style="margin-top:6px">
-        <div class="stat-box"><span>1st Place</span><b class="gold">$50</b><small class="muted-mono">Claimed</small></div>
-        <div class="stat-box"><span>2nd Place</span><b class="cyan">$30</b><small class="green-mono" id="p2Status">OPEN</small></div>
-        <div class="stat-box"><span>3rd Place</span><b class="green">$20</b><small class="green-mono">OPEN</small></div>
-      </div>
-
-      <div class="row-between" style="margin-top:8px">
-        <span class="muted-mono" id="compProgTxt">Progress: 1/3 Dir &bull; $120/$300 Vol &bull; 1/2 Promos</span>
-        <button class="primary-btn sm" id="compActionBtn" onclick="onCompBtnClick()">Enter Free</button>
-      </div>
+      <button class="action-btn" id="mainPhBtn" onclick="onPrimaryActionClick()">Provide Help ($23)</button>
     </div>
+    <div class="ph-sub-row">
+      <span id="phLeftLine">Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get <b class="green">$26.00</b> (+$3 Net)</span>
+      <span class="green" id="phRightLine">Open: $100.00 | Burner: $0.00</span>
+    </div>
+  </section>
+
+  <!-- BOX 3: MARKETPLACE — ACTIVE $100 CARD + DROPPED-DOWN CONTRIBUTORS -->
+  <section class="v2-box market-box">
+    <div class="mkt-hdr">
+      <span class="lane-title"><i class="dot-green"></i> ACTIVE CARD #<span id="mktCardId">1</span> ($100 FIXED)</span>
+      <input type="text" id="searchInput" class="search-in" placeholder="Search 0x..." oninput="renderMarketplace()">
+    </div>
+
+    <!-- ACTIVE CARD RECIPIENTS -->
+    <div class="cards-stack" id="activeCardStack"></div>
+
+    <!-- DROPPED-DOWN CONTRIBUTORS WAITING NEXT TURN -->
+    <div class="mkt-hdr sub-mkt-hdr">
+      <span class="lane2-title">⚡ NEXT TURN QUEUE (RECENT CONTRIBUTORS)</span>
+      <span class="top-lbl" id="queueCountLbl">0 IN LINE</span>
+    </div>
+    <div class="cards-stack" id="nextQueueStack"></div>
   </section>
 
 </main>
 
-<footer class="foot">
-  <span>GHM21 V3 &bull; Fixed $100 Turn-Taking</span>
-  <div>
-    <span class="foot-lnk" onclick="openMod('rulesModal')">Rules &amp; Vault</span> &bull;
-    <a href="https://t.me/GHM21M" target="_blank" rel="noopener" class="foot-lnk">@GHM21M</a>
+<footer class="foot-strip">
+  <div class="foot-l">
+    <span class="foot-btn" onclick="openModal('vaultModal')">[ Vault ]</span>
+    <span class="foot-btn cyan" onclick="claimTestUsdtNow()" title="Claim 1,000 Testnet tUSDT">[ +1,000 tUSDT ]</span>
+    <a href="https://t.me/GHM21M" target="_blank" rel="noopener" class="icon-cir" title="Telegram">✈</a>
+    <a href="https://t.me/GHM21_letters" target="_blank" rel="noopener" class="icon-cir" title="Letters">✉</a>
+  </div>
+  <div class="foot-r">
+    <span class="dot-green"></span>
+    <a href="https://testnet.bscscan.com/address/0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd" target="_blank" rel="noopener" class="contract-lnk">0x5626...fDFd ↗</a>
+    <button class="copy-ic" onclick="copyStr('0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd', this)" title="Copy Contract">⧉</button>
   </div>
 </footer>
 
-<!-- ================= MODALS ================= -->
-<!-- LOH MODAL -->
-<div class="modal-bg" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
-  <div class="modal">
-    <div class="panel-hdr">
-      <b>Letter of Happiness Required</b>
-      <button class="close-btn" onclick="closeMod('lohModal')">✕</button>
+<!-- ================= POPUP 1: DASHBOARD & TRANSACTION HISTORY ================= -->
+<div class="modal-backdrop" id="dashModal" onclick="if(event.target===this)closeModal('dashModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>My Dashboard</b>
+      <button class="x-btn" onclick="closeModal('dashModal')">✕</button>
     </div>
-    <p class="sub-note">Your full $26.00 per $20 unit has been paid directly to your wallet. Post your free LOH to @GHM21_letters or pay $1 Skip (goes straight into Vault Burner Stream #3).</p>
-    <input type="text" id="lohHandleIn" class="input" value="Member_ZA" placeholder="Name or @Handle">
-    <textarea id="lohTextIn" class="input" style="height:60px">Received full payout directly to my wallet on GHM21 Fixed $100 Card! Code is Law!</textarea>
-    <div class="row-between">
-      <button class="primary-btn" style="flex:1" onclick="submitLoh(false)">Post Free LOH ($0)</button>
-      <button class="ghost-btn" onclick="submitLoh(true)">$1 Instant Skip</button>
+
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Wallet tUSDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
+      <div class="m-stat"><span>Total PH Paid</span><b id="dshTotPh">$0.00</b></div>
+      <div class="m-stat"><span>Total GH Got</span><b class="green" id="dshTotGh">$0.00</b></div>
+      <div class="m-stat"><span>Active Pending</span><b class="gold" id="dshActiveOwed">$0.00</b></div>
+    </div>
+
+    <div class="dash-strip">
+      <span>Node Status: <b id="dshNodeState" class="green">Ready</b></span>
+      <button class="sm-btn cyan" onclick="claimTestUsdtNow()">+1,000 Test USDT</button>
+    </div>
+
+    <!-- ON-CHAIN V2 BRIDGE -->
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>🌉 V2 Loyalty Bridge</b>
+        <span class="tag-green" id="dshV2PoolTag">Pool: $0.00</span>
+      </div>
+      <div class="row-sb muted-sm">
+        <span>Claimed Rebate: <b id="dshV2Claimed">$0.00</b></span>
+        <button class="sm-btn" id="dshV2ClaimBtn" onclick="claimV2RebateTx()">Claim V2 Rebate</button>
+      </div>
+    </div>
+
+    <!-- TRANSACTION HISTORY -->
+    <div class="row-sb" style="margin-top:2px">
+      <b class="muted-sm">RECENT TRANSACTION HISTORY</b>
+      <button class="txt-btn" onclick="loadHistoryLogs()">↻ Refresh</button>
+    </div>
+    <div class="tx-list" id="txHistoryList">
+      <div class="empty-row">Connect wallet to view live Testnet transactions.</div>
     </div>
   </div>
 </div>
 
-<!-- SIMPLE RULES & VAULT MODAL -->
-<div class="modal-bg" id="rulesModal" onclick="if(event.target===this)closeMod('rulesModal')">
-  <div class="modal" style="max-width:480px">
-    <div class="panel-hdr">
-      <b>Simple Plan &amp; Vault Rules</b>
-      <button class="close-btn" onclick="closeMod('rulesModal')">✕</button>
+<!-- ================= POPUP 2: TEAM, RANKS & 5-LEVEL MATRIX ================= -->
+<div class="modal-backdrop" id="teamModal" onclick="if(event.target===this)closeModal('teamModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>My Team &amp; 5-Level Matrix</b>
+      <button class="x-btn" onclick="closeModal('teamModal')">✕</button>
     </div>
-    <div class="rules-body">
-      <div><b>1. Fixed $100 Card:</b> Every card on screen is locked at <b>$100.00</b> (five $20 spots). It never grows bigger.</div>
-      <div><b>2. Genuine Profit From Card 1:</b> Every <b>$20</b> unit costs <b>$23.00</b> ($20 pays the Active Card immediately + $3 fee) and pays you back <b>$26.00</b> (<b>+$3.00 net profit</b>).</div>
-      <div><b>3. $3.00 Fee Split:</b> <b>$1.70</b> Vault Excess Burner &bull; <b>$1.00</b> 5-Level Referrals &bull; <b>$0.20</b> Ops &bull; <b>$0.10</b> V2 Bridge / Comp / Safety Pools.</div>
-      <div><b>4. Clean Turn-Taking + 4 Vault Burner Streams:</b> When a $100 card finishes, the 4 non-debt Vault streams (Checkout $1.70, Unearned Referrals, $1 LOH Skips, $2 Passes &amp; Tips) immediately pay down excess above $100, and the next <b>$100.00</b> moves onto Center Stage in exact turn order.</div>
-      <div><b>5. Fairness &amp; Simplicity:</b> Mandatory LOH + 15m winner cooldown gives newcomers first seats. Solo players never need tasks.</div>
+
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Rank</span><b class="cyan" id="tmRankTxt">Member</b></div>
+      <div class="m-stat"><span>Directs</span><b id="tmDirTxt">0</b></div>
+      <div class="m-stat"><span>Team Vol</span><b id="tmVolTxt">$0</b></div>
+      <div class="m-stat"><span>Matrix Earned</span><b class="green" id="tmRefEarned">$0.00</b></div>
+    </div>
+
+    <div class="inner-box">
+      <div class="row-sb">
+        <span>Builder 24h Green Light: <b id="tmGreenTxt" class="green">—</b></span>
+        <button class="sm-btn cyan" onclick="buyGreenPassTx()">+24h Pass ($2)</button>
+      </div>
+      <div class="muted-xs">Solo players never need tasks. Builders keep Green Light active for L1–L5 commissions.</div>
+    </div>
+
+    <div class="lvl5-row">
+      <div class="lv-box on" id="lv1"><span>L1</span><b>$0.60</b><small>Member</small></div>
+      <div class="lv-box" id="lv2"><span>L2</span><b>$0.15</b><small>Guider</small></div>
+      <div class="lv-box" id="lv3"><span>L3</span><b>$0.11</b><small>Leader</small></div>
+      <div class="lv-box" id="lv4"><span>L4</span><b>$0.07</b><small>Manager</small></div>
+      <div class="lv-box" id="lv5"><span>L5</span><b>$0.07</b><small>Manager</small></div>
+    </div>
+
+    <div class="copy-bar">
+      <input type="text" id="refLinkField" class="in-box" readonly value="https://ghm21.io/?ref=">
+      <button class="sm-btn" onclick="copyStr($('refLinkField').value, this)">Copy Link</button>
+      <button class="sm-btn gold" onclick="openModal('certModal')">Certificate</button>
+    </div>
+
+    <div class="inner-box row-sb">
+      <span>👑 24h Manager Pool: <b class="gold" id="tmMgrPool">$0.00</b></span>
+      <button class="sm-btn" id="tmMgrClaimBtn" onclick="claimManagerShareTx()">Claim Daily</button>
     </div>
   </div>
 </div>
 
-<!-- CERTIFICATE MODAL -->
-<div class="modal-bg" id="certModal" onclick="if(event.target===this)closeMod('certModal')">
-  <div class="modal" style="max-width:520px">
-    <div class="panel-hdr">
-      <b>Official GHM21 Certificate</b>
-      <button class="close-btn" onclick="closeMod('certModal')">✕</button>
+<!-- ================= POPUP 3: TASKS & FEED (COMBINED) ================= -->
+<div class="modal-backdrop" id="tasksModal" onclick="if(event.target===this)closeModal('tasksModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>Tasks &amp; Community Feed</b>
+      <button class="x-btn" onclick="closeModal('tasksModal')">✕</button>
     </div>
-    <canvas id="certCanvas" width="900" height="600" style="width:100%;border-radius:8px;border:1px solid var(--green)"></canvas>
-    <div class="ref-bar">
-      <input type="text" id="certNameIn" class="input" value="BUILDER NODE" oninput="renderCertificate()">
-      <button class="primary-btn sm" onclick="downloadCertificate()">Download</button>
+
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>Submit Social Promo (+24h Green Light)</b>
+        <span class="tag-green" id="tskVerifiedCnt">0 Verified</span>
+      </div>
+      <div class="muted-xs">Post GHM21 on X, Facebook, TikTok, YouTube, or Telegram and paste your unique link.</div>
+      <div class="copy-bar" style="margin-top:6px">
+        <input type="url" id="promoUrlField" class="in-box" placeholder="https://x.com/... or https://t.me/...">
+        <button class="action-btn sm" onclick="submitPromoTx()">Submit</button>
+      </div>
+    </div>
+
+    <div class="row-sb">
+      <b class="muted-sm">COMMUNITY PROMO FEED ($1 TIP = $0.70 CREATOR / $0.30 BURNER)</b>
+      <span class="muted-xs" id="feedTotalLbl">0 Posts</span>
+    </div>
+    <div class="feed-scroll" id="communityFeedBox">
+      <div class="empty-row">No promo links submitted yet.</div>
     </div>
   </div>
 </div>
 
-<!-- WALLET MODAL -->
-<div class="modal-bg" id="walletModal" onclick="if(event.target===this)closeMod('walletModal')">
-  <div class="modal" style="max-width:350px">
-    <div class="panel-hdr">
-      <b>Connect Wallet</b>
-      <button class="close-btn" onclick="closeMod('walletModal')">✕</button>
+<!-- ================= POPUP 4: SELF-CLAIMABLE COMPETITIONS ================= -->
+<div class="modal-backdrop" id="compModal" onclick="if(event.target===this)closeModal('compModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>🏆 Vault Sprint Competition</b>
+      <button class="x-btn" onclick="closeModal('compModal')">✕</button>
     </div>
-    <button class="wallet-row" onclick="useDemoWallet()"><span><b>Demo Wallet ($500 USDT)</b></span><span class="pill-green">Active</span></button>
-    <button class="wallet-row" onclick="connectWeb3('SafePal')"><span><b>SafePal Wallet</b></span><span class="muted-mono">BEP-20</span></button>
-    <button class="wallet-row" onclick="connectWeb3('Trust')"><span><b>Trust Wallet</b></span><span class="muted-mono">BEP-20</span></button>
-    <button class="wallet-row" onclick="connectWeb3('MetaMask')"><span><b>MetaMask / Browser</b></span><span class="muted-mono">BEP-20</span></button>
+
+    <div class="inner-box">
+      <div class="row-sb">
+        <b id="cmpRoundTitle">Round #0</b>
+        <span class="tag-gold" id="cmpEscrowTag">Escrow: $0.00</span>
+      </div>
+      <div class="muted-xs" id="cmpTargetDesc">Waiting for Coordinator to launch Round #1.</div>
+
+      <div class="podium-row">
+        <div class="pod-box"><span>🥇 1st</span><b class="gold" id="cmpP1">$0</b><small id="cmpS1">—</small></div>
+        <div class="pod-box"><span>🥈 2nd</span><b class="cyan" id="cmpP2">$0</b><small id="cmpS2">—</small></div>
+        <div class="pod-box"><span>🥉 3rd</span><b class="green" id="cmpP3">$0</b><small id="cmpS3">—</small></div>
+      </div>
+
+      <div class="row-sb" style="margin-top:6px">
+        <span class="muted-xs" id="cmpMyProg">My Progress: —</span>
+        <button class="action-btn sm" id="cmpMainBtn" onclick="onCompAction()">Enter Free</button>
+      </div>
+    </div>
   </div>
 </div>
 
-<div id="toastBox"></div>
+<!-- ================= POPUP 5: VAULT & 4 BURNER STREAMS ================= -->
+<div class="modal-backdrop" id="vaultModal" onclick="if(event.target===this)closeModal('vaultModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>🛡️ Permanently Locked V3 Vault</b>
+      <button class="x-btn" onclick="closeModal('vaultModal')">✕</button>
+    </div>
+
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Burner Ready</span><b class="green" id="vltBurner">$0.00</b></div>
+      <div class="m-stat"><span>Excess Burned</span><b class="gold" id="vltTotBurned">$0.00</b></div>
+      <div class="m-stat"><span>Comp Pool</span><b class="cyan" id="vltCompPool">$0.00</b></div>
+      <div class="m-stat"><span>90d Safety</span><b id="vltSafety">$0.00</b></div>
+    </div>
+
+    <div class="inner-box">
+      <b>4 Non-Debt Excess Burner Streams</b>
+      <div class="mini-grid4" style="margin-top:6px">
+        <div class="m-stat"><span>1. Checkout</span><b id="vltS1">$0.00</b></div>
+        <div class="m-stat"><span>2. Matrix</span><b id="vltS2">$0.00</b></div>
+        <div class="m-stat"><span>3. LOH Skip</span><b id="vltS3">$0.00</b></div>
+        <div class="m-stat"><span>4. Passes</span><b id="vltS4">$0.00</b></div>
+      </div>
+      <div class="row-sb" style="margin-top:8px">
+        <span class="muted-xs">Vault: 0x6A39...302f (Locked ✓)</span>
+        <button class="sm-btn" onclick="burnExcessTx()">Trigger Excess Burn</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= POPUP 6: SIMPLE RULES ================= -->
+<div class="modal-backdrop" id="rulesModal" onclick="if(event.target===this)closeModal('rulesModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>GHM21 V3 Simple Rules</b>
+      <button class="x-btn" onclick="closeModal('rulesModal')">✕</button>
+    </div>
+    <div class="rules-stack">
+      <div><b>1. Fixed $100 Card:</b> Every Active Card on screen is strictly <b>$100.00</b> ($20 minimum unit).</div>
+      <div><b>2. Clear Profit From Card 1:</b> Pay <b>$23.00</b> ($20 to Active Card + $3 Fee) &rarr; Receive <b>$26.00</b> directly to your wallet (<b>+$3.00 net profit</b>).</div>
+      <div><b>3. Marketplace Drop-Down:</b> When you Provide Help, your card drops into the Next Turn Queue and automatically moves onto the Active $100 Stage in exact FIFO order.</div>
+      <div><b>4. 4-Stream Vault Burner:</b> $1.70/unit checkout fees, unearned L2–L5 commissions, $1 LOH skips, and $2 Fast Passes continuously pay off waiting excess above $100.</div>
+      <div><b>5. Fairness:</b> Mandatory Letter of Happiness ($0 free or $1 skip) + 15-minute cooldown after payout gives newcomers first seats.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= POPUP 7: LETTER OF HAPPINESS ================= -->
+<div class="modal-backdrop" id="lohModal" onclick="if(event.target===this)closeModal('lohModal')">
+  <div class="modal-card" style="max-width:410px">
+    <div class="modal-hdr">
+      <b>📢 Letter of Happiness</b>
+      <button class="x-btn" onclick="closeModal('lohModal')">✕</button>
+    </div>
+    <div class="muted-xs">Your full payout landed in your wallet! Submit your LOH ($0 free) or use $1 Instant Skip (100% feeds Vault Burner).</div>
+    <input type="text" id="lohHandleField" class="in-box" placeholder="Your Name or @Handle">
+    <textarea id="lohMsgField" class="in-box" style="height:64px">Received full payout directly to my wallet on GHM21 V3! Code is Law!</textarea>
+    <div class="row-sb">
+      <button class="action-btn sm" style="flex:1" onclick="submitFreeLohTx()">Submit Free LOH</button>
+      <button class="sm-btn cyan" onclick="skipLohPaidTx()">$1 Instant Skip</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= POPUP 8: OPERATIONS & AUDITOR DRAWER ================= -->
+<div class="modal-backdrop" id="staffModal" onclick="if(event.target===this)closeModal('staffModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>⚡ Operations &amp; Task Auditor</b>
+      <button class="x-btn" onclick="closeModal('staffModal')">✕</button>
+    </div>
+
+    <!-- PENDING PROMOS FOR AUDIT -->
+    <div class="inner-box">
+      <b>Pending Promo Verifications</b>
+      <div class="feed-scroll" id="staffPendingList" style="max-height:150px;margin-top:6px"></div>
+    </div>
+
+    <!-- LAUNCH COMPETITION ROUND -->
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>Launch Sprint Competition</b>
+        <button class="sm-btn cyan" onclick="fundCompPoolTx()">+Fund Comp Pool</button>
+      </div>
+      <div class="mini-grid3" style="margin-top:6px">
+        <input type="number" id="cfgDir" class="in-box" placeholder="Directs (3)" value="3">
+        <input type="number" id="cfgVol" class="in-box" placeholder="Team Vol ($300)" value="300">
+        <input type="number" id="cfgPrm" class="in-box" placeholder="Promos (2)" value="2">
+      </div>
+      <div class="mini-grid4" style="margin-top:5px">
+        <input type="number" id="cfgP1" class="in-box" placeholder="1st ($50)" value="50">
+        <input type="number" id="cfgP2" class="in-box" placeholder="2nd ($30)" value="30">
+        <input type="number" id="cfgP3" class="in-box" placeholder="3rd ($20)" value="20">
+        <input type="number" id="cfgHrs" class="in-box" placeholder="Hours (72)" value="72">
+      </div>
+      <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="launchCompTx()">Start Competition Round</button>
+    </div>
+
+    <!-- ADD / REMOVE TASK AUDITOR (OPERATIONS ONLY) -->
+    <div class="inner-box" id="opsAuditorBox">
+      <b>Manage Task Auditor (Operations Only)</b>
+      <div class="copy-bar" style="margin-top:5px">
+        <input type="text" id="auditorAddrField" class="in-box" placeholder="0x... Auditor Wallet">
+        <button class="sm-btn" onclick="setAuditorTx(true)">Grant</button>
+        <button class="sm-btn" onclick="setAuditorTx(false)">Revoke</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= POPUP 9: CERTIFICATE ================= -->
+<div class="modal-backdrop" id="certModal" onclick="if(event.target===this)closeModal('certModal')">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <b>🎖️ Leadership Certificate</b>
+      <button class="x-btn" onclick="closeModal('certModal')">✕</button>
+    </div>
+    <canvas id="certCv" width="900" height="580" style="width:100%;border-radius:8px;border:1px solid var(--green)"></canvas>
+    <div class="copy-bar">
+      <input type="text" id="certNameField" class="in-box" value="GHM21 LEADER" oninput="drawCert()">
+      <button class="action-btn sm" onclick="downloadCertPng()">Download</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= POPUP 10: CONNECT WALLET ================= -->
+<div class="modal-backdrop" id="walletModal" onclick="if(event.target===this)closeModal('walletModal')">
+  <div class="modal-card" style="max-width:360px">
+    <div class="modal-hdr">
+      <b>Connect Wallet (BNB Testnet)</b>
+      <button class="x-btn" onclick="closeModal('walletModal')">✕</button>
+    </div>
+    <button class="wal-choice" onclick="connectBrowserWallet()"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green">Chain 97</span></button>
+    <button class="wal-choice" onclick="connectBrowserWallet()"><span><b>SafePal / Trust / TokenPocket</b></span><span class="tag-green">DApp</span></button>
+    <div class="muted-xs" style="text-align:center">Auto-switches to BNB Smart Chain Testnet (Chain ID 97)</div>
+  </div>
+</div>
+
+<div id="toastWrap"></div>
 <script src="app.js"></script>
 </body>
 </html>

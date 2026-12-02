@@ -1,470 +1,927 @@
 const $ = id => document.getElementById(id);
 
-const CARD_FIXED_SIZE = 100.00; // Strictly locked at $100.00 forever
-const UNIT_BASE = 20.00;        // $20 minimum unit
-const UNIT_FEE = 3.00;          // $3 fee per $20 unit ($23 checkout -> $26 payout = +$3 net profit)
-const UNIT_PAYOUT = 26.00;      // +30% on $20 base = +$3.00 pure net profit from Card 1
+// LIVE DEPLOYED GHM21 V3 CONTRACTS (BNB SMART CHAIN TESTNET - CHAIN ID 97)
+const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
+const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
+const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
 
-const OPS_ADDR = "0xF926...5dAD";
-const PEERS = ["0x4A91...3E12", "0x8C20...9B44", "0x19F4...7D01", "0xB73E...22C8", "0x65D1...88F0"];
+const BSC_TESTNET_ID_HEX = "0x61"; // 97
+const BSC_TESTNET_RPCS = [
+  "https://bsc-testnet-rpc.publicnode.com",
+  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "https://data-seed-prebsc-2-s1.bnbchain.org:8545"
+];
 
-let state = {};
+const ABI_USDT = [
+  "function claimTestUsdt() external",
+  "function approve(address spender, uint256 amount) external returns (bool)",
+  "function allowance(address owner, address spender) external view returns (uint256)",
+  "function balanceOf(address account) external view returns (uint256)"
+];
 
-function initState() {
-  return {
-    myAddr: "0x71C8...89A2",
-    walletUsdt: 500.00,
-    totalVolume: 100.00,
-    cardsCleared: 0,
-    selectedAmt: 20,
+const ABI_VAULT = [
+  "function getVaultOverview() external view returns (tuple(uint256 burnerReady, uint256 stream1Checkout, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalExcessBurned, uint256 v2BridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 safetyReserve))",
+  "function fundVaultPool(uint8 _poolId, uint256 _amount) external"
+];
 
-    // Strictly Fixed $100.00 Active Card
-    cardId: 1,
-    cardFilled: 0.00,
-    activeRecipients: [
-      { addr: OPS_ADDR, owed: 100.00, received: 0.00, isMe: false }
-    ],
+const ABI_PROTOCOL = [
+  "function operationsWallet() external view returns (address)",
+  "function provideHelp(uint256 _baseAmount, address _sponsor) external",
+  "function burnWaitingExcess() external",
+  "function submitLetterOfHappiness(string _handle, string _message) external",
+  "function skipLetterOfHappiness() external",
+  "function buy24hGreenLightPass() external",
+  "function submitPromoLink(string _promoUrl) external",
+  "function tipPromoCreator(uint32 _promoId) external",
+  "function enterCompetition() external",
+  "function claimCompetitionPrize() external",
+  "function claimManagerDailyShare() external",
+  "function claimV2LoyaltyRebate() external",
+  "function setTaskAuditor(address _auditorWallet, bool _active) external",
+  "function verifyPromoLink(uint32 _promoId, bool _approved, string _feedback) external",
+  "function startCompetitionRound(tuple(uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 firstPrize, uint128 secondPrize, uint128 thirdPrize, uint32 durationHours) _cfg) external",
+  "function getActiveCardRecipients() external view returns (tuple(address wallet, uint128 owed, uint128 received)[])",
+  "function getDashboardSnapshot(address _user) external view returns (tuple(uint256 totalVolume, uint256 cardId, uint256 cardFilled, uint256 cardsCleared, uint256 waitingExcess, uint256 lastActivityTime, bool safetyNetActivated, tuple(address sponsor, bool registered, bool pendingLoh, uint40 cooldownUntil, uint40 greenLightUntil, uint32 directs, uint32 verifiedPromos, uint8 rank, uint128 activeOwed) member, tuple(uint128 teamVolume, uint128 totalCheckoutPaid, uint128 totalPayoutReceived, uint128 totalReferralEarned, uint128 v2RebateClaimed, uint40 lastManagerClaimDay, uint40 lastV2ClaimDay, bool safetyClaimed) accounting, bool isCoordinator))",
+  "function getPromoCount() external view returns (uint256)",
+  "function getPromoById(uint256 _promoId) external view returns (tuple(uint32 id, address author, string url, uint32 tipsCount, uint8 status, string feedback, uint40 submittedAt))",
+  "function getCompetitionSnapshot(address _user) external view returns (tuple(uint32 roundId, bool active, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128[3] prizes, address[3] winners, bool[3] claimed, uint8 winnersCount, uint40 endsAt) _round, tuple(uint32 roundId, bool entered, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint8 podiumSpot) _userProg)",
+  "event ProvideHelpCompleted(address indexed member, uint256 baseAmount, uint256 feeAmount, uint256 indexed cardId)",
+  "event InstantCardPayout(address indexed recipient, uint256 amount, uint256 indexed cardId)",
+  "event QueueExcessBurned(address indexed recipient, uint256 amount)",
+  "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)",
+  "event LetterOfHappinessSkipped(address indexed member, uint256 feeToBurner)"
+];
 
-    // Clean FIFO Turn-Taking Queue (for next $100 card + excess to be burned by Vault)
-    turnQueue: [],
+let readProvider = null;
+let browserProvider = null;
+let signer = null;
+let userAddress = null;
+let selectedBaseUsd = 20;
+let urlSponsor = "0x0000000000000000000000000000000000000000";
 
-    // 4 Non-Debt Vault Burner Streams
-    burner: {
-      ready: 10.00,
-      s1_checkout: 8.50,
-      s2_matrix: 1.50,
-      s3_loh: 0.00,
-      s4_passesTips: 0.00,
-      totalBurned: 0.00
-    },
+let chainState = {
+  opsWallet: "",
+  totalVol: 0,
+  cardId: 1,
+  cardFilled: 0,
+  cardsCleared: 0,
+  waitingExcess: 0,
+  lastAct: 0,
+  usdtBal: 0,
+  member: null,
+  accounting: null,
+  isCoordinator: false,
+  vault: null,
+  activeRecipients: [],
+  nextTurnContributors: [],
+  recipientProfiles: {},
+  promos: [],
+  compRound: null,
+  compProg: null
+};
 
-    // LOH & 15m Cooldown
-    pendingLoh: false,
-    cooldownUntil: 0,
-
-    // Builder Green Light, 5-Level Matrix & Pools
-    greenLightUntil: Math.floor(Date.now() / 1000) + 86340,
-    directs: 2,
-    teamVol: 340,
-    promos: 1,
-    refEarned: 0.00,
-    mgrPool: 24.00,
-    mgrClaimed: false,
-
-    // On-Chain V2 Bridge
-    v2Deficit: 42.50,
-    v2Claimable: 8.50,
-
-    // Self-Claimable Vault Competition
-    comp: {
-      escrow: 100.00,
-      entered: false,
-      qualified: false,
-      claimed: false,
-      dir: 1,
-      vol: 120,
-      prm: 1
-    },
-
-    // Feed
-    feed: [
-      { id: 3, author: "0x4A91...3E12", url: "https://x.com/ghm21_global/status/101", tips: 3, ok: true },
-      { id: 2, author: "0x8C20...9B44", url: "https://tiktok.com/@ghm21/video/202", tips: 1, ok: true },
-      { id: 1, author: "0x19F4...7D01", url: "https://facebook.com/ghm21/posts/303", tips: 0, ok: false }
-    ]
-  };
+function fmtUsd(weiVal, dec = 2) {
+  try {
+    return Number(ethers.formatUnits(weiVal || 0n, 18)).toFixed(dec);
+  } catch {
+    return (0).toFixed(dec);
+  }
 }
 
-function r2(n) {
-  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+function numUsd(weiVal) {
+  try { return Number(ethers.formatUnits(weiVal || 0n, 18)); } catch { return 0; }
+}
+
+function shortAddr(a) {
+  if (!a || a.length < 10) return "—";
+  return a.slice(0, 6) + "..." + a.slice(-4);
 }
 
 function toast(msg) {
-  const box = $('toastBox');
-  if (!box) return;
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.innerText = msg;
-  box.appendChild(el);
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2400);
+  const w = $('toastWrap');
+  if (!w) return;
+  const d = document.createElement('div');
+  d.className = 'toast-msg';
+  d.innerText = msg;
+  w.appendChild(d);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
 }
 
-function showView(v) {
-  ['dash', 'team', 'feed', 'comp'].forEach(k => {
-    $('view_' + k).classList.toggle('active', k === v);
-    $('nav_' + k).classList.toggle('active', k === v);
-  });
-  render();
-}
-
-function openMod(id) {
+function openModal(id) {
   $(id).style.display = 'flex';
-  if (id === 'certModal') renderCertificate();
+  if (id === 'certModal') drawCert();
+  if (id === 'dashModal') loadHistoryLogs();
 }
 
-function closeMod(id) {
+function closeModal(id) {
   $(id).style.display = 'none';
 }
 
-function getRank() {
-  if (state.directs >= 21 && state.teamVol >= 20000 && state.promos >= 21) return 3;
-  if (state.directs >= 10 && state.teamVol >= 5000 && state.promos >= 10) return 2;
-  if (state.directs >= 5 && state.teamVol >= 1000 && state.promos >= 3) return 1;
-  return 0;
+function copyStr(txt, btn) {
+  if (!txt) return;
+  if (navigator.clipboard) navigator.clipboard.writeText(txt);
+  if (btn) {
+    const old = btn.innerText;
+    btn.innerText = "✓";
+    setTimeout(() => btn.innerText = old, 1000);
+  }
+  toast("Copied to clipboard");
 }
 
-function selectPhAmount(amt) {
-  const remOnCard = r2(CARD_FIXED_SIZE - state.cardFilled);
-  if (amt > remOnCard) return;
-  state.selectedAmt = amt;
-  render();
+async function initReadProvider() {
+  for (const url of BSC_TESTNET_RPCS) {
+    try {
+      const p = new ethers.JsonRpcProvider(url, 97);
+      await p.getBlockNumber();
+      readProvider = p;
+      return p;
+    } catch (e) {}
+  }
+  readProvider = new ethers.JsonRpcProvider(BSC_TESTNET_RPCS[0], 97);
+  return readProvider;
 }
 
-// Add non-debt cash into one of the 4 Vault Burner streams & burn waiting excess immediately if available
-function addBurnerStream(streamNum, amount) {
-  const amt = r2(amount);
-  if (amt <= 0) return;
-  state.burner.ready = r2(state.burner.ready + amt);
-  if (streamNum === 1) state.burner.s1_checkout = r2(state.burner.s1_checkout + amt);
-  if (streamNum === 2) state.burner.s2_matrix = r2(state.burner.s2_matrix + amt);
-  if (streamNum === 3) state.burner.s3_loh = r2(state.burner.s3_loh + amt);
-  if (streamNum === 4) state.burner.s4_passesTips = r2(state.burner.s4_passesTips + amt);
-  burnQueueExcessFromVault();
-}
-
-// Pays down any turnQueue excess above $100.00 directly to waiting members' wallets
-function burnQueueExcessFromVault() {
-  const totalQueued = r2(state.turnQueue.reduce((s, item) => s + item.remOwed, 0));
-  const excess = r2(Math.max(0, totalQueued - CARD_FIXED_SIZE));
-  if (excess <= 0 || state.burner.ready < 1.00) return;
-
-  let toBurn = r2(Math.min(excess, state.burner.ready));
-  state.burner.ready = r2(state.burner.ready - toBurn);
-  state.burner.totalBurned = r2(state.burner.totalBurned + toBurn);
-
-  let myBurnPaid = 0;
-  for (let i = 0; i < state.turnQueue.length && toBurn > 0.001; i++) {
-    const q = state.turnQueue[i];
-    const pay = r2(Math.min(q.remOwed, toBurn));
-    q.remOwed = r2(q.remOwed - pay);
-    toBurn = r2(toBurn - pay);
-    if (q.isMe && pay > 0) {
-      state.walletUsdt = r2(state.walletUsdt + pay);
-      myBurnPaid = r2(myBurnPaid + pay);
+async function ensureTestnetNetwork() {
+  if (!window.ethereum) throw new Error("No Web3 wallet detected. Open inside SafePal, Trust Wallet, or MetaMask.");
+  const chainId = await window.ethereum.request({ method: "eth_chainId" });
+  if (chainId !== BSC_TESTNET_ID_HEX) {
+    try {
+      await window.ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: BSC_TESTNET_ID_HEX }]
+      });
+    } catch (switchErr) {
+      if (switchErr.code === 4902) {
+        await window.ethereum.request({
+          method: "wallet_addEthereumChain",
+          params: [{
+            chainId: BSC_TESTNET_ID_HEX,
+            chainName: "BNB Smart Chain Testnet",
+            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+            rpcUrls: ["https://bsc-testnet-rpc.publicnode.com"],
+            blockExplorerUrls: ["https://testnet.bscscan.com"]
+          }]
+        });
+      } else {
+        throw switchErr;
+      }
     }
   }
-  // Clean out fully cleared entries (trigger LOH if user finished via Vault burn)
-  state.turnQueue = state.turnQueue.filter(q => {
-    if (q.remOwed <= 0.009) {
-      if (q.isMe) state.pendingLoh = true;
-      return false;
-    }
-    return true;
-  });
+}
 
-  if (myBurnPaid > 0) {
-    toast(`+$${myBurnPaid.toFixed(2)} USDT Paid Instant by Vault Excess Burner!`);
+async function connectBrowserWallet() {
+  try {
+    await ensureTestnetNetwork();
+    browserProvider = new ethers.BrowserProvider(window.ethereum);
+    const accounts = await browserProvider.send("eth_requestAccounts", []);
+    signer = await browserProvider.getSigner();
+    userAddress = ethers.getAddress(accounts[0]);
+    closeModal('walletModal');
+    toast("Connected: " + shortAddr(userAddress));
+    await refreshChainData();
+  } catch (err) {
+    alert(err.message || "Wallet connection failed.");
   }
 }
 
-// Core Fixed $100 Card Contribution & Turn-Taking Engine
-function processContribution(addr, baseAmt, isMe) {
-  const units = Math.round(baseAmt / UNIT_BASE);
-  const feeTotal = r2(units * UNIT_FEE);
-  const entitlement = r2(units * UNIT_PAYOUT);
+async function ensureUsdtApproval(spender, requiredWei) {
+  const usdtWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
+  const current = await usdtWrite.allowance(userAddress, spender);
+  if (current < requiredWei) {
+    toast("Approving USDT allowance...");
+    const tx = await usdtWrite.approve(spender, ethers.MaxUint256);
+    await tx.wait();
+  }
+}
 
-  // 1. Live Pro-Rata Wallet Payout to Active $100 Card Recipients
-  const remCard = r2(state.activeRecipients.reduce((s, r) => s + Math.max(0, r.owed - r.received), 0));
-  let myLivePayout = 0;
-  if (remCard > 0) {
-    state.activeRecipients.forEach(r => {
-      const rRem = Math.max(0, r.owed - r.received);
-      const share = r2(baseAmt * (rRem / remCard));
-      r.received = r2(Math.min(r.owed, r.received + share));
-      if (r.isMe && share > 0) {
-        state.walletUsdt = r2(state.walletUsdt + share);
-        myLivePayout = r2(myLivePayout + share);
+function pickAmount(usd) {
+  const openUsd = Math.max(0, 100 - chainState.cardFilled);
+  if (usd > openUsd) return;
+  selectedBaseUsd = usd;
+  renderTopAndDock();
+}
+
+async function refreshChainData() {
+  try {
+    const prov = browserProvider || readProvider || await initReadProvider();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, prov);
+    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, prov);
+    const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, prov);
+
+    const lookupUser = userAddress || "0x0000000000000000000000000000000000000001";
+
+    const [snap, vOverview, activeRecs, opsAddr, compSnap, promoCnt] = await Promise.all([
+      proto.getDashboardSnapshot(lookupUser),
+      vault.getVaultOverview(),
+      proto.getActiveCardRecipients(),
+      proto.operationsWallet(),
+      proto.getCompetitionSnapshot(lookupUser),
+      proto.getPromoCount()
+    ]);
+
+    chainState.opsWallet = opsAddr;
+    chainState.totalVol = numUsd(snap.totalVolume);
+    chainState.cardId = Number(snap.cardId);
+    chainState.cardFilled = numUsd(snap.cardFilled);
+    chainState.cardsCleared = Number(snap.cardsCleared);
+    chainState.waitingExcess = numUsd(snap.waitingExcess);
+    chainState.lastAct = Number(snap.lastActivityTime);
+    chainState.member = snap.member;
+    chainState.accounting = snap.accounting;
+    chainState.isCoordinator = Boolean(snap.isCoordinator);
+    chainState.vault = vOverview;
+    chainState.compRound = compSnap._round;
+    chainState.compProg = compSnap._userProg;
+
+    if (userAddress) {
+      const bal = await usdt.balanceOf(userAddress);
+      chainState.usdtBal = numUsd(bal);
+    }
+
+    // Active Card Recipients
+    chainState.activeRecipients = activeRecs.map(r => ({
+      wallet: r.wallet,
+      owed: numUsd(r.owed),
+      received: numUsd(r.received),
+      rem: Math.max(0, numUsd(r.owed) - numUsd(r.received))
+    }));
+
+    // Fetch PH / GH / Team stats for displayed wallets + Dropped-Down Next Turn Contributors from events
+    await hydrateMarketplaceProfilesAndQueue(prov, proto);
+
+    // Fetch up to 15 latest promos for Tasks & Feed
+    const totalP = Number(promoCnt);
+    const fetchCnt = Math.min(15, totalP);
+    const pPromises = [];
+    for (let i = 0; i < fetchCnt; i++) {
+      pPromises.push(proto.getPromoById(totalP - 1 - i));
+    }
+    chainState.promos = await Promise.all(pPromises);
+
+    renderAllUI();
+  } catch (e) {
+    console.error("Sync error:", e);
+  }
+}
+
+async function hydrateMarketplaceProfilesAndQueue(prov, proto) {
+  try {
+    const latest = await prov.getBlockNumber();
+    const fromBlk = Math.max(0, latest - 15000);
+    const phLogs = await proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest);
+
+    // Build Dropped-Down Next Turn Queue from recent contributors whose activeOwed > activeCard share
+    const recentWallets = [];
+    for (let i = phLogs.length - 1; i >= 0; i--) {
+      const w = phLogs[i].args.member;
+      if (!recentWallets.includes(w)) recentWallets.push(w);
+      if (recentWallets.length >= 12) break;
+    }
+
+    const uniqueAddrs = new Set(chainState.activeRecipients.map(r => r.wallet));
+    recentWallets.forEach(w => uniqueAddrs.add(w));
+
+    const addrArr = Array.from(uniqueAddrs);
+    const snaps = await Promise.all(addrArr.map(a => proto.getDashboardSnapshot(a)));
+    const profMap = {};
+    addrArr.forEach((a, idx) => {
+      const s = snaps[idx];
+      profMap[a.toLowerCase()] = {
+        ph: numUsd(s.accounting.totalCheckoutPaid),
+        gh: numUsd(s.accounting.totalPayoutReceived),
+        team: Number(s.member.directs),
+        activeOwed: numUsd(s.member.activeOwed)
+      };
+    });
+    chainState.recipientProfiles = profMap;
+
+    // Contributors who paid and dropped down waiting for next $100 card(s)
+    const activeOnStageMap = {};
+    chainState.activeRecipients.forEach(r => {
+      const k = r.wallet.toLowerCase();
+      activeOnStageMap[k] = (activeOnStageMap[k] || 0) + r.rem;
+    });
+
+    const nextList = [];
+    // Chronological order (oldest waiting first = #1, #2, #3...)
+    const chronoWallets = [...recentWallets].reverse();
+    chronoWallets.forEach(w => {
+      const k = w.toLowerCase();
+      const pf = profMap[k];
+      if (!pf) return;
+      const stageRem = activeOnStageMap[k] || 0;
+      const waitingAmt = Math.max(0, pf.activeOwed - stageRem);
+      if (waitingAmt >= 0.5) {
+        nextList.push({
+          wallet: w,
+          waiting: waitingAmt,
+          ph: pf.ph,
+          gh: pf.gh,
+          team: pf.team
+        });
       }
     });
-  }
-  if (myLivePayout > 0) {
-    toast(`+$${myLivePayout.toFixed(2)} USDT Paid Live to Your Wallet!`);
-  }
-
-  // 2. Add Contributor's $26/unit Entitlement to Clean Turn-Taking Queue
-  const existingQ = state.turnQueue.find(q => q.addr === addr);
-  if (existingQ) {
-    existingQ.remOwed = r2(existingQ.remOwed + entitlement);
-  } else {
-    state.turnQueue.push({ addr, remOwed: entitlement, isMe });
-  }
-
-  // 3. Distribute the $3.00/unit Fee:
-  //    $1.70 -> Stream 1 Vault Burner | $1.00 -> 5-Level Matrix (unearned -> Stream 2) | $0.20 Ops | $0.10 Pools
-  addBurnerStream(1, r2(units * 1.70));
-  addBurnerStream(2, r2(units * 0.30)); // Unearned L2-L5 overflow
-  state.mgrPool = r2(state.mgrPool + units * 0.04);
-
-  // Simulate L1 Direct Commission ($0.60/unit) on peer PH when Green Light is active
-  const now = Math.floor(Date.now() / 1000);
-  if (!isMe && state.greenLightUntil > now && Math.random() < 0.45) {
-    const l1 = r2(units * 0.60);
-    state.walletUsdt = r2(state.walletUsdt + l1);
-    state.refEarned = r2(state.refEarned + l1);
-    state.teamVol = r2(state.teamVol + baseAmt);
-    toast(`+$${l1.toFixed(2)} L1 Referral Paid Instant!`);
-  }
-
-  state.cardFilled = r2(state.cardFilled + baseAmt);
-  state.totalVolume = r2(state.totalVolume + baseAmt + feeTotal);
-
-  // 4. If Active $100.00 Card Reaches $100.00 -> Burn Excess & Lock Next $100.00 Card!
-  if (state.cardFilled >= CARD_FIXED_SIZE - 0.009) {
-    flipFixed100Card();
+    chainState.nextTurnContributors = nextList;
+  } catch (e) {
+    console.warn("Queue log hydration warning:", e);
   }
 }
 
-function flipFixed100Card() {
-  // Check if user was on the finished $100 card and has no remaining split in turnQueue
-  const wasOnCard = state.activeRecipients.some(r => r.isMe);
-  const stillInQueue = state.turnQueue.some(q => q.isMe && q.remOwed > 0.01);
-  if (wasOnCard && !stillInQueue) {
-    state.pendingLoh = true;
+// ================= USER & STAFF TRANSACTIONS =================
+
+async function onPrimaryActionClick() {
+  if (!userAddress || !signer) {
+    openModal('walletModal');
+    return;
   }
+  if (chainState.member && chainState.member.pendingLoh) {
+    openModal('lohModal');
+    return;
+  }
+  await provideHelpTx();
+}
 
-  // Step A: Vault Burner immediately wipes out as much excess above $100 as available!
-  burnQueueExcessFromVault();
+async function provideHelpTx() {
+  try {
+    const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
+    const baseUsd = Math.min(selectedBaseUsd, openUsd);
+    if (baseUsd < 20) return alert("Minimum unit is $20.");
 
-  // Step B: Pull exact $100.00 from front of turnQueue in clean FIFO order
-  const nextRecipients = [];
-  let needed = CARD_FIXED_SIZE;
+    const units = Math.round(baseUsd / 20);
+    const totalCheckoutWei = ethers.parseUnits(String(baseUsd + units * 3), 18);
+    const baseWei = ethers.parseUnits(String(baseUsd), 18);
 
-  while (needed > 0.009 && state.turnQueue.length > 0) {
-    const front = state.turnQueue[0];
-    const take = r2(Math.min(front.remOwed, needed));
-    nextRecipients.push({
-      addr: front.addr,
-      owed: take,
-      received: 0.00,
-      isMe: front.isMe
-    });
-    front.remOwed = r2(front.remOwed - take);
-    needed = r2(needed - take);
-    if (front.remOwed <= 0.009) {
-      state.turnQueue.shift();
+    await ensureUsdtApproval(ADDR_PROTOCOL, totalCheckoutWei);
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast(`Submitting $${baseUsd} Provide Help...`);
+    const tx = await proto.provideHelp(baseWei, urlSponsor);
+    await tx.wait();
+    toast("Provide Help confirmed on-chain!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function claimTestUsdtNow() {
+  if (!userAddress || !signer) return openModal('walletModal');
+  try {
+    const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
+    toast("Claiming 1,000 Testnet tUSDT...");
+    const tx = await usdt.claimTestUsdt();
+    await tx.wait();
+    toast("+1,000 tUSDT minted to your wallet!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function submitFreeLohTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const handle = ($('lohHandleField').value || shortAddr(userAddress)).trim();
+    const msg = ($('lohMsgField').value || "Received payout on GHM21 V3!").trim();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Submitting Letter of Happiness...");
+    const tx = await proto.submitLetterOfHappiness(handle, msg);
+    await tx.wait();
+    closeModal('lohModal');
+    toast("LOH Confirmed! 15m newcomer cooldown started.");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function skipLohPaidTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const fee = ethers.parseUnits("1", 18);
+    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Processing $1 LOH Instant Skip...");
+    const tx = await proto.skipLetterOfHappiness();
+    await tx.wait();
+    closeModal('lohModal');
+    toast("$1 LOH Skip confirmed (sent to Burner)!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function buyGreenPassTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const fee = ethers.parseUnits("2", 18);
+    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Purchasing +24h Green Light Pass ($2)...");
+    const tx = await proto.buy24hGreenLightPass();
+    await tx.wait();
+    toast("+24h Green Light Pass activated!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function submitPromoTx() {
+  if (!signer) return openModal('walletModal');
+  const url = ($('promoUrlField').value || "").trim();
+  if (url.length < 10) return alert("Enter a valid public post URL.");
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Submitting promo link...");
+    const tx = await proto.submitPromoLink(url);
+    await tx.wait();
+    $('promoUrlField').value = "";
+    toast("Promo submitted for verification!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function tipCreatorTx(promoId) {
+  if (!signer) return openModal('walletModal');
+  try {
+    const fee = ethers.parseUnits("1", 18);
+    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Sending $1 Creator Tip...");
+    const tx = await proto.tipPromoCreator(promoId);
+    await tx.wait();
+    toast("$1 Tip sent ($0.70 Creator / $0.30 Burner)!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function onCompAction() {
+  if (!signer) return openModal('walletModal');
+  const r = chainState.compRound;
+  const p = chainState.compProg;
+  if (!r || !r.active) return alert("No active competition round right now.");
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    if (p && Number(p.roundId) === Number(r.roundId) && p.entered && Number(p.podiumSpot) >= 1) {
+      toast("Claiming Competition Prize from Vault...");
+      const tx = await proto.claimCompetitionPrize();
+      await tx.wait();
+      toast("Prize claimed directly to your wallet!");
+    } else {
+      toast("Entering Sprint Competition...");
+      const tx = await proto.enterCompetition();
+      await tx.wait();
+      toast("Entered Competition! Auto-tracking live.");
     }
-  }
-
-  // Fallback if Vault burned queue below $100
-  if (needed > 0.009) {
-    nextRecipients.push({ addr: OPS_ADDR, owed: needed, received: 0.00, isMe: false });
-  }
-
-  state.cardsCleared += 1;
-  state.cardId += 1;
-  state.cardFilled = 0.00;
-  state.activeRecipients = nextRecipients;
-
-  toast(`Card #${state.cardId - 1} Cleared! Locked Card #${state.cardId} at $100.00`);
-}
-
-function executeProvideHelp() {
-  const now = Math.floor(Date.now() / 1000);
-  if (state.pendingLoh) {
-    openMod('lohModal');
-    return;
-  }
-  if (state.cooldownUntil > now) {
-    alert("15-minute newcomer cooldown active. Click 'Skip (Demo)' to test immediately.");
-    return;
-  }
-
-  const rem = r2(CARD_FIXED_SIZE - state.cardFilled);
-  const baseAmt = Math.min(state.selectedAmt, rem);
-  if (baseAmt < 20) return;
-
-  const units = Math.round(baseAmt / UNIT_BASE);
-  const totalCheckout = r2(baseAmt + units * UNIT_FEE);
-
-  if (state.walletUsdt < totalCheckout) {
-    alert("Insufficient Demo USDT. Click Reset at the bottom to refill.");
-    return;
-  }
-
-  state.walletUsdt = r2(state.walletUsdt - totalCheckout);
-  processContribution(state.myAddr, baseAmt, true);
-  render();
-}
-
-function simPeerPh() {
-  const peer = PEERS[Math.floor(Math.random() * PEERS.length)];
-  processContribution(peer, 20.00, false);
-  render();
-}
-
-function simVaultBurnNow() {
-  addBurnerStream(4, 10.00);
-  toast("+$10.00 Added to Vault Burner & Applied to Excess!");
-  render();
-}
-
-function submitLoh(isPaidSkip) {
-  if (isPaidSkip) {
-    if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT.");
-    state.walletUsdt = r2(state.walletUsdt - 1.00);
-    addBurnerStream(3, 1.00); // Stream 3: $1 LOH Skip
-    toast("$1 LOH Skip -> Added to Vault Burner Stream #3!");
-  } else {
-    toast("Free LOH Verified! 15m Cooldown Started.");
-  }
-  state.pendingLoh = false;
-  state.cooldownUntil = Math.floor(Date.now() / 1000) + 900;
-  closeMod('lohModal');
-  render();
-}
-
-function skipCooldownDemo() {
-  state.cooldownUntil = 0;
-  render();
-}
-
-function buyFastPass24h() {
-  if (state.walletUsdt < 2.00) return alert("Need $2.00 USDT.");
-  state.walletUsdt = r2(state.walletUsdt - 2.00);
-  const now = Math.floor(Date.now() / 1000);
-  state.greenLightUntil = Math.max(now, state.greenLightUntil) + 86400;
-  addBurnerStream(4, 2.00); // Stream 4: $2 Fast Pass
-  toast("+24h Green Light Active ($2 -> Vault Stream #4)");
-  render();
-}
-
-function submitPromo() {
-  const u = ($('promoLinkInput').value || "").trim();
-  if (!u.startsWith("http")) return alert("Enter a valid https:// link.");
-  state.feed.unshift({ id: state.feed.length + 1, author: state.myAddr, url: u, tips: 0, ok: false });
-  $('promoLinkInput').value = "";
-  toast("Promo Submitted! Click Approve (Demo) below.");
-  render();
-}
-
-function approvePost(id) {
-  const f = state.feed.find(x => x.id === id);
-  if (!f || f.ok) return;
-  f.ok = true;
-  state.promos += 1;
-  if (state.comp.entered) state.comp.prm += 1;
-  const now = Math.floor(Date.now() / 1000);
-  state.greenLightUntil = Math.max(now, state.greenLightUntil) + 86400;
-  toast("Promo Verified! +24h Green Light Added.");
-  render();
-}
-
-function tipPost(id) {
-  const f = state.feed.find(x => x.id === id);
-  if (!f) return;
-  if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT.");
-  state.walletUsdt = r2(state.walletUsdt - 1.00);
-  f.tips += 1;
-  addBurnerStream(4, 0.30); // $0.70 Creator, $0.30 Stream 4 Vault Burner
-  toast("$1 Tip Sent ($0.70 Creator / $0.30 Vault Burner)");
-  render();
-}
-
-function claimV2Rebate() {
-  if (state.v2Claimable <= 0) return;
-  const amt = state.v2Claimable;
-  state.walletUsdt = r2(state.walletUsdt + amt);
-  state.v2Deficit = r2(Math.max(0, state.v2Deficit - amt));
-  state.v2Claimable = 0.00;
-  toast(`+$${amt.toFixed(2)} V2 Deficit Rebate Claimed!`);
-  render();
-}
-
-function claimMgrPool() {
-  if (getRank() < 3 || state.mgrClaimed) return;
-  const share = r2(state.mgrPool * 0.5);
-  state.mgrPool = r2(state.mgrPool - share);
-  state.walletUsdt = r2(state.walletUsdt + share);
-  state.mgrClaimed = true;
-  toast(`+$${share.toFixed(2)} Manager Pool Claimed!`);
-  render();
-}
-
-function simWinComp() {
-  state.comp.entered = true;
-  state.comp.dir = 3;
-  state.comp.vol = 360;
-  state.comp.prm = 2;
-  state.comp.qualified = true;
-  showView('comp');
-  toast("Qualified 2nd Place! Claim $30 Directly From Vault.");
-  render();
-}
-
-function onCompBtnClick() {
-  if (!state.comp.entered) {
-    state.comp.entered = true;
-    toast("Entered Sprint Competition!");
-    render();
-    return;
-  }
-  if (state.comp.qualified && !state.comp.claimed) {
-    state.comp.claimed = true;
-    state.comp.escrow = r2(state.comp.escrow - 30.00);
-    state.walletUsdt = r2(state.walletUsdt + 30.00);
-    toast("+$30.00 Competition Prize Claimed From Vault!");
-    render();
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
   }
 }
 
-function useDemoWallet() {
-  state.myAddr = "0x71C8...89A2";
-  closeMod('walletModal');
-  render();
+async function claimManagerShareTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    const tx = await proto.claimManagerDailyShare();
+    await tx.wait();
+    toast("Daily Manager share claimed!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
 }
 
-async function connectWeb3(providerName) {
-  if (!window.ethereum) {
-    alert(providerName + " will connect to GHM21 V3 on BNB Smart Chain upon deployment. Demo Wallet active for preview.");
-    closeMod('walletModal');
+async function claimV2RebateTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    const tx = await proto.claimV2LoyaltyRebate();
+    await tx.wait();
+    toast("V2 Loyalty Rebate claimed!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function burnExcessTx() {
+  if (!signer) return openModal('walletModal');
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    const tx = await proto.burnWaitingExcess();
+    await tx.wait();
+    toast("Vault Excess Burn executed!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+// Coordinator (Operations & Task Auditor) Actions
+async function verifyPromoTx(promoId, approve) {
+  if (!signer) return;
+  const reason = approve ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast(approve ? "Approving promo..." : "Rejecting promo...");
+    const tx = await proto.verifyPromoLink(promoId, approve, reason);
+    await tx.wait();
+    toast("Promo review recorded!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function fundCompPoolTx() {
+  if (!signer) return;
+  const amtStr = prompt("Amount of tUSDT to sponsor into Vault Competition Pool:", "100");
+  if (!amtStr || Number(amtStr) <= 0) return;
+  try {
+    const wei = ethers.parseUnits(amtStr, 18);
+    await ensureUsdtApproval(ADDR_VAULT, wei);
+    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, signer);
+    toast(`Sponsoring $${amtStr} into Vault Comp Pool...`);
+    const tx = await vault.fundVaultPool(3, wei);
+    await tx.wait();
+    toast("Competition Pool funded!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function launchCompTx() {
+  if (!signer) return;
+  try {
+    const cfg = {
+      targetDirects: Number($('cfgDir').value || 3),
+      targetTeamVol: ethers.parseUnits(String($('cfgVol').value || 300), 18),
+      targetPromos: Number($('cfgPrm').value || 2),
+      firstPrize: ethers.parseUnits(String($('cfgP1').value || 50), 18),
+      secondPrize: ethers.parseUnits(String($('cfgP2').value || 30), 18),
+      thirdPrize: ethers.parseUnits(String($('cfgP3').value || 20), 18),
+      durationHours: Number($('cfgHrs').value || 72)
+    };
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    toast("Launching Escrowed Competition Round...");
+    const tx = await proto.startCompetitionRound(cfg);
+    await tx.wait();
+    toast("Competition Round Live!");
+    await refreshChainData();
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function setAuditorTx(active) {
+  if (!signer) return;
+  const addr = ($('auditorAddrField').value || "").trim();
+  if (!ethers.isAddress(addr)) return alert("Enter a valid 0x wallet address.");
+  try {
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
+    const tx = await proto.setTaskAuditor(addr, active);
+    await tx.wait();
+    toast(active ? "Task Auditor granted!" : "Task Auditor revoked!");
+    $('auditorAddrField').value = "";
+  } catch (err) {
+    alert(parseRevertReason(err));
+  }
+}
+
+async function loadHistoryLogs() {
+  const box = $('txHistoryList');
+  if (!userAddress) {
+    box.innerHTML = `<div class="empty-row">Connect wallet to view live Testnet transactions.</div>`;
     return;
   }
   try {
-    const accs = await window.ethereum.request({ method: "eth_requestAccounts" });
-    if (accs && accs[0]) {
-      state.myAddr = accs[0].slice(0, 6) + "..." + accs[0].slice(-4);
+    box.innerHTML = `<div class="empty-row">Loading on-chain history...</div>`;
+    const prov = browserProvider || readProvider || await initReadProvider();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, prov);
+    const latest = await prov.getBlockNumber();
+    const fromBlk = Math.max(0, latest - 20000);
+
+    const [phEv, payEv, burnEv, lohEv] = await Promise.all([
+      proto.queryFilter(proto.filters.ProvideHelpCompleted(userAddress), fromBlk, latest),
+      proto.queryFilter(proto.filters.InstantCardPayout(userAddress), fromBlk, latest),
+      proto.queryFilter(proto.filters.QueueExcessBurned(userAddress), fromBlk, latest),
+      proto.queryFilter(proto.filters.LetterOfHappinessSubmitted(userAddress), fromBlk, latest)
+    ]);
+
+    const items = [];
+    phEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Provide Help (Card #${e.args.cardId})`, amt: `-$${fmtUsd(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" }));
+    payEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Card #${e.args.cardId} Instant Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "green" }));
+    burnEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Vault Excess Burner Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "gold" }));
+    lohEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Letter of Happiness`, amt: `Verified ✓`, cls: "green" }));
+
+    items.sort((a, b) => b.blk - a.blk);
+    if (!items.length) {
+      box.innerHTML = `<div class="empty-row">No transactions yet on this wallet.</div>`;
+      return;
     }
-  } catch (e) {}
-  closeMod('walletModal');
-  render();
+    box.innerHTML = items.slice(0, 20).map(it => `
+      <div class="tx-item">
+        <span>${it.lbl}</span>
+        <span>
+          <b class="${it.cls}">${it.amt}</b>
+          <a href="https://testnet.bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">↗</a>
+        </span>
+      </div>
+    `).join("");
+  } catch (e) {
+    box.innerHTML = `<div class="empty-row">Unable to fetch logs right now.</div>`;
+  }
 }
 
-function copyVal(inputId, btn) {
-  const val = $(inputId).value;
-  if (navigator.clipboard) navigator.clipboard.writeText(val);
-  const prev = btn.innerText;
-  btn.innerText = "Copied";
-  setTimeout(() => btn.innerText = prev, 1100);
+function parseRevertReason(err) {
+  const raw = String(err?.shortMessage || err?.message || err);
+  if (raw.includes("PendingLetterOfHappiness")) return "Please submit your Letter of Happiness first.";
+  if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is still active.";
+  if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 pending) reached.";
+  if (raw.includes("InvalidAmount")) return "Invalid $20 unit amount for remaining space on this $100 card.";
+  if (raw.includes("Use member wallet") || raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself — switch to a secondary member wallet to test Provide Help, or check contract state.";
+  return raw.slice(0, 180);
 }
 
-function resetPrototype() {
-  state = initState();
-  toast("Reset to Fixed $100 Card #1");
-  render();
+// ================= UI RENDERING =================
+
+function renderTopAndDock() {
+  const now = Math.floor(Date.now() / 1000);
+  $('walDot').classList.toggle('live', Boolean(userAddress));
+  $('walAddrTxt').innerText = userAddress ? shortAddr(userAddress) : "Connect Wallet";
+  $('staffNavBtn').style.display = chainState.isCoordinator ? 'inline-block' : 'none';
+
+  $('hdrVolTxt').innerText = `${chainState.totalVol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+  if (chainState.lastAct > 0) {
+    const mins = Math.max(0, Math.floor((now - chainState.lastAct) / 60));
+    $('hdrActTxt').innerText = `⚡ Act: ${mins}m ago • BNB`;
+  }
+
+  // Pos / Pending / Next
+  const m = chainState.member;
+  const pendingUsd = m ? numUsd(m.activeOwed) : 0;
+  $('hdrPendingTxt').innerText = `$${pendingUsd.toFixed(2)}`;
+
+  let posLabel = "—";
+  if (userAddress) {
+    const onStage = chainState.activeRecipients.some(r => r.wallet.toLowerCase() === userAddress.toLowerCase() && r.rem > 0.01);
+    if (onStage) {
+      posLabel = `#1 (Active Card #${chainState.cardId})`;
+    } else {
+      const qIdx = chainState.nextTurnContributors.findIndex(q => q.wallet.toLowerCase() === userAddress.toLowerCase());
+      if (qIdx >= 0) posLabel = `#${qIdx + 1} (Next Queue)`;
+    }
+  }
+  $('hdrPosTxt').innerText = posLabel;
+
+  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
+  if (selectedBaseUsd > openUsd && openUsd >= 20) selectedBaseUsd = openUsd;
+
+  [20, 40, 60, 80, 100].forEach(amt => {
+    const btn = $('amt_' + amt);
+    btn.disabled = amt > openUsd;
+    btn.classList.toggle('active', selectedBaseUsd === amt);
+  });
+
+  const units = Math.round(selectedBaseUsd / 20);
+  const fee = units * 3;
+  const checkout = selectedBaseUsd + fee;
+  const ret = units * 26;
+  const net = ret - checkout;
+
+  $('phLeftLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Get <b class="green">$${ret.toFixed(2)}</b> (+$${net} Net)`;
+  const burnerReady = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
+  $('phRightLine').innerText = `Open: $${openUsd.toFixed(2)} | Burner: $${burnerReady.toFixed(2)}`;
+
+  const mainBtn = $('mainPhBtn');
+  if (!userAddress) {
+    $('hdrNextTxt').innerText = "Connect Wallet";
+    mainBtn.innerText = `Provide Help ($${checkout})`;
+    mainBtn.classList.remove('blink');
+    mainBtn.disabled = false;
+  } else if (m && m.pendingLoh) {
+    $('hdrNextTxt').innerText = "Submit LOH";
+    mainBtn.innerText = "📢 Submit LOH";
+    mainBtn.classList.add('blink');
+    mainBtn.disabled = false;
+  } else if (m && Number(m.cooldownUntil) > now) {
+    const remSec = Number(m.cooldownUntil) - now;
+    const mm = Math.floor(remSec / 60), ss = remSec % 60;
+    const tStr = `${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
+    $('hdrNextTxt').innerText = `Cooldown (${tStr})`;
+    mainBtn.innerText = `⏳ ${tStr}`;
+    mainBtn.classList.remove('blink');
+    mainBtn.disabled = true;
+  } else {
+    $('hdrNextTxt').innerText = `Provide Help ($${checkout})`;
+    mainBtn.innerText = `Provide Help ($${checkout})`;
+    mainBtn.classList.remove('blink');
+    mainBtn.disabled = openUsd < 20;
+  }
 }
 
-function fmtSec(s) {
-  if (s <= 0) return "0m 00s";
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m ${sec < 10 ? '0' : ''}${sec}s`;
+function renderMarketplace() {
+  $('mktCardId').innerText = chainState.cardId;
+  const q = ($('searchInput').value || "").trim().toLowerCase();
+
+  // 1. Active $100 Card Recipients
+  const activeFiltered = chainState.activeRecipients.filter(r => !q || r.wallet.toLowerCase().includes(q));
+  const activeBox = $('activeCardStack');
+
+  if (!activeFiltered.length) {
+    activeBox.innerHTML = `<div class="empty-row">Syncing Active Card #${chainState.cardId}...</div>`;
+  } else {
+    activeBox.innerHTML = activeFiltered.map((r, idx) => {
+      const pf = chainState.recipientProfiles[r.wallet.toLowerCase()] || { ph: 0, gh: 0, team: 0 };
+      const isMine = userAddress && r.wallet.toLowerCase() === userAddress.toLowerCase();
+      return `
+        <div class="mkt-card active-card ${isMine ? 'is-mine' : ''}">
+          <div class="mc-left">
+            <span class="mc-rank">#${idx + 1}</span>
+            <span class="mc-addr">👤 ${shortAddr(r.wallet)}</span>
+            <button class="mc-copy" onclick="copyStr('${r.wallet}', this)" title="Copy Address">⧉</button>
+            <span class="mc-meta">PH:$${pf.ph.toFixed(0)} &bull; GH:$${pf.gh.toFixed(0)} &bull; 👥${pf.team}</span>
+          </div>
+          <div class="mc-amt">$${r.rem.toFixed(2)}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // 2. Dropped-Down Contributors Waiting Next Turn
+  const nextFiltered = chainState.nextTurnContributors.filter(c => !q || c.wallet.toLowerCase().includes(q));
+  $('queueCountLbl').innerText = `${chainState.nextTurnContributors.length} IN LINE`;
+  const nextBox = $('nextQueueStack');
+
+  if (!nextFiltered.length) {
+    nextBox.innerHTML = `<div class="empty-row">Contributors who Provide Help drop down here for the next $100 card.</div>`;
+  } else {
+    nextBox.innerHTML = nextFiltered.map((c, idx) => {
+      const isMine = userAddress && c.wallet.toLowerCase() === userAddress.toLowerCase();
+      return `
+        <div class="mkt-card ${isMine ? 'is-mine' : ''}">
+          <div class="mc-left">
+            <span class="mc-rank">#${idx + 1}</span>
+            <span class="mc-addr">👤 ${shortAddr(c.wallet)}</span>
+            <button class="mc-copy" onclick="copyStr('${c.wallet}', this)" title="Copy Address">⧉</button>
+            <span class="mc-meta">PH:$${c.ph.toFixed(0)} &bull; GH:$${c.gh.toFixed(0)} &bull; 👥${c.team}</span>
+          </div>
+          <div class="mc-amt">$${c.waiting.toFixed(2)}</div>
+        </div>
+      `;
+    }).join("");
+  }
 }
 
-function renderCertificate() {
-  const cv = $('certCanvas');
+function renderModals() {
+  const now = Math.floor(Date.now() / 1000);
+  const m = chainState.member;
+  const acc = chainState.accounting;
+  const v = chainState.vault;
+
+  // Dashboard Modal
+  $('dshUsdtBal').innerText = `$${chainState.usdtBal.toFixed(2)}`;
+  $('dshTotPh').innerText = `$${acc ? fmtUsd(acc.totalCheckoutPaid) : '0.00'}`;
+  $('dshTotGh').innerText = `$${acc ? fmtUsd(acc.totalPayoutReceived) : '0.00'}`;
+  $('dshActiveOwed').innerText = `$${m ? fmtUsd(m.activeOwed) : '0.00'}`;
+  $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active Member" : "Not Joined");
+  $('dshV2PoolTag').innerText = `Pool: $${v ? fmtUsd(v.v2BridgePool) : '0.00'}`;
+  $('dshV2Claimed').innerText = `$${acc ? fmtUsd(acc.v2RebateClaimed) : '0.00'}`;
+
+  // Team Modal
+  const rNames = ["Member", "Guider", "Leader", "Manager"];
+  const rk = m ? Number(m.rank) : 0;
+  $('tmRankTxt').innerText = rNames[rk] || "Member";
+  $('tmDirTxt').innerText = m ? Number(m.directs) : 0;
+  $('tmVolTxt').innerText = `$${acc ? numUsd(acc.teamVolume).toFixed(0) : '0'}`;
+  $('tmRefEarned').innerText = `$${acc ? fmtUsd(acc.totalReferralEarned) : '0.00'}`;
+
+  const glRem = m ? Math.max(0, Number(m.greenLightUntil) - now) : 0;
+  const glHrs = Math.floor(glRem / 3600), glMins = Math.floor((glRem % 3600) / 60);
+  $('tmGreenTxt').innerText = glRem > 0 ? (glHrs > 900 ? "Permanent ✓" : `${glHrs}h ${glMins}m`) : "Expired";
+
+  const maxLv = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
+  for (let i = 1; i <= 5; i++) $('lv' + i).classList.toggle('on', i <= maxLv);
+
+  const baseOrigin = window.location.origin && window.location.origin !== "null" ? window.location.origin + window.location.pathname : "https://ghm21.io/";
+  $('refLinkField').value = userAddress ? `${baseOrigin}?ref=${userAddress}` : `${baseOrigin}?ref=`;
+  $('tmMgrPool').innerText = `$${v ? fmtUsd(v.mgrPool) : '0.00'}`;
+  $('tmMgrClaimBtn').disabled = !(rk === 3 && glRem > 0);
+
+  // Tasks & Feed Modal
+  $('tskVerifiedCnt').innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
+  $('feedTotalLbl').innerText = `${chainState.promos.length} Recent`;
+  if (chainState.promos.length) {
+    $('communityFeedBox').innerHTML = chainState.promos.map(p => {
+      const st = Number(p.status);
+      const badge = st === 1 ? '✅' : (st === 2 ? '❌' : '⏳');
+      return `
+        <div class="feed-card">
+          <div style="min-width:0">
+            <b>${badge} ${shortAddr(p.author)}</b>
+            <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px">${p.url}</a>
+          </div>
+          <button class="sm-btn cyan" onclick="tipCreatorTx(${Number(p.id)})">👏 $1 (${Number(p.tipsCount)})</button>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // Staff / Auditor Pending List
+  if (chainState.isCoordinator) {
+    const pending = chainState.promos.filter(p => Number(p.status) === 0);
+    $('staffPendingList').innerHTML = pending.length ? pending.map(p => `
+      <div class="feed-card">
+        <div style="min-width:0">
+          <b>#${Number(p.id)} ${shortAddr(p.author)}</b>
+          <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a>
+        </div>
+        <div class="copy-bar">
+          <button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)}, true)">✓</button>
+          <button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)}, false)">✕</button>
+        </div>
+      </div>
+    `).join("") : `<div class="empty-row">Zero pending promo links!</div>`;
+
+    const isOps = userAddress && chainState.opsWallet && userAddress.toLowerCase() === chainState.opsWallet.toLowerCase();
+    $('opsAuditorBox').style.display = isOps ? 'flex' : 'none';
+  }
+
+  // Vault Modal
+  if (v) {
+    $('vltBurner').innerText = `$${fmtUsd(v.burnerReady)}`;
+    $('vltTotBurned').innerText = `$${fmtUsd(v.totalExcessBurned)}`;
+    $('vltCompPool').innerText = `$${fmtUsd(v.compPool)}`;
+    $('vltSafety').innerText = `$${fmtUsd(v.safetyReserve)}`;
+    $('vltS1').innerText = `$${fmtUsd(v.stream1Checkout)}`;
+    $('vltS2').innerText = `$${fmtUsd(v.stream2Matrix)}`;
+    $('vltS3').innerText = `$${fmtUsd(v.stream3Loh)}`;
+    $('vltS4').innerText = `$${fmtUsd(v.stream4PassesTips)}`;
+  }
+
+  // Competition Modal
+  const cr = chainState.compRound;
+  const cp = chainState.compProg;
+  if (cr && Number(cr.roundId) > 0) {
+    $('cmpRoundTitle').innerText = `Round #${Number(cr.roundId)} ${cr.active ? '(LIVE)' : '(Ended)'}`;
+    $('cmpEscrowTag').innerText = `Escrow: $${v ? fmtUsd(v.compEscrow) : '0.00'}`;
+    $('cmpTargetDesc').innerText = `Target: ${Number(cr.targetDirects)}+ Directs • $${numUsd(cr.targetTeamVol).toFixed(0)}+ Team Vol • ${Number(cr.targetPromos)}+ Promos`;
+    $('cmpP1').innerText = `$${numUsd(cr.prizes[0]).toFixed(0)}`;
+    $('cmpP2').innerText = `$${numUsd(cr.prizes[1]).toFixed(0)}`;
+    $('cmpP3').innerText = `$${numUsd(cr.prizes[2]).toFixed(0)}`;
+    $('cmpS1').innerText = cr.winners[0] !== ethers.ZeroAddress ? shortAddr(cr.winners[0]) : "OPEN";
+    $('cmpS2').innerText = cr.winners[1] !== ethers.ZeroAddress ? shortAddr(cr.winners[1]) : "OPEN";
+    $('cmpS3').innerText = cr.winners[2] !== ethers.ZeroAddress ? shortAddr(cr.winners[2]) : "OPEN";
+
+    const enteredThis = cp && Number(cp.roundId) === Number(cr.roundId) && cp.entered;
+    if (enteredThis && m && acc) {
+      const dG = Math.max(0, Number(m.directs) - Number(cp.baselineDirects));
+      const vG = Math.max(0, numUsd(acc.teamVolume) - numUsd(cp.baselineTeamVol));
+      const pG = Math.max(0, Number(m.verifiedPromos) - Number(cp.baselinePromos));
+      $('cmpMyProg').innerText = `Progress: ${dG}/${Number(cr.targetDirects)} Dir • $${vG.toFixed(0)}/$${numUsd(cr.targetTeamVol).toFixed(0)} • ${pG}/${Number(cr.targetPromos)} Promos`;
+    } else {
+      $('cmpMyProg').innerText = "Enter Free to start tracking on-chain.";
+    }
+
+    const btn = $('cmpMainBtn');
+    const spot = enteredThis ? Number(cp.podiumSpot) : 0;
+    if (spot >= 1 && cr.claimed[spot - 1]) {
+      btn.innerText = "Prize Claimed ✓";
+      btn.disabled = true;
+    } else if (spot >= 1) {
+      btn.innerText = `Claim Spot #${spot} Prize!`;
+      btn.disabled = false;
+    } else if (enteredThis) {
+      btn.innerText = "Auto-Tracking ✓";
+      btn.disabled = true;
+    } else {
+      btn.innerText = "Enter Free";
+      btn.disabled = !cr.active;
+    }
+  }
+}
+
+function renderAllUI() {
+  renderTopAndDock();
+  renderMarketplace();
+  renderModals();
+}
+
+function drawCert() {
+  const cv = $('certCv');
   if (!cv) return;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
   const rNames = ["MEMBER", "GUIDER", "LEADER", "MANAGER"];
-  ctx.fillStyle = "#06080C";
+  const rk = chainState.member ? Number(chainState.member.rank) : 0;
+
+  ctx.fillStyle = "#05080B";
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "#00FFA3";
   ctx.lineWidth = 3;
@@ -472,179 +929,60 @@ function renderCertificate() {
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#00FFA3";
-  ctx.font = "700 15px monospace";
-  ctx.fillText("GHM21 V3 // FIXED $100 PROTOCOL", W / 2, 100);
+  ctx.font = "800 15px monospace";
+  ctx.fillText("GHM21 // FIXED $100 MARKETPLACE PROTOCOL", W / 2, 95);
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "900 34px system-ui, sans-serif";
-  ctx.fillText("OFFICIAL LEADERSHIP CERTIFICATE", W / 2, 155);
+  ctx.fillText("CERTIFICATE OF LEADERSHIP", W / 2, 150);
 
-  const nm = (($('certNameIn')?.value || "BUILDER NODE").trim()).toUpperCase();
+  const nm = (($('certNameField')?.value || "GHM21 LEADER").trim()).toUpperCase();
   ctx.fillStyle = "#FFD700";
   ctx.font = "900 36px system-ui, sans-serif";
-  ctx.fillText(nm, W / 2, 240);
+  ctx.fillText(nm, W / 2, 235);
 
-  ctx.fillStyle = "#8B9BB0";
+  ctx.fillStyle = "#7F90A4";
   ctx.font = "700 16px monospace";
-  ctx.fillText(`WALLET: ${state.myAddr}  •  RANK: ${rNames[getRank()]}`, W / 2, 305);
+  ctx.fillText(`WALLET: ${userAddress ? shortAddr(userAddress) : '0x...'}  •  RANK: ${rNames[rk]}`, W / 2, 300);
 
+  const dir = chainState.member ? Number(chainState.member.directs) : 0;
+  const vol = chainState.accounting ? numUsd(chainState.accounting.teamVolume).toFixed(0) : "0";
   ctx.fillStyle = "#00D1FF";
   ctx.font = "700 15px monospace";
-  ctx.fillText(`DIRECTS: ${state.directs}  •  TEAM VOL: $${state.teamVol}  •  PROMOS: ${state.promos}`, W / 2, 390);
+  ctx.fillText(`DIRECTS: ${dir}  •  TEAM VOLUME: $${vol} USDT`, W / 2, 380);
 
   ctx.fillStyle = "#00FFA3";
   ctx.font = "800 13px monospace";
-  ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W / 2, 525);
+  ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W / 2, 510);
 }
 
-function downloadCertificate() {
-  renderCertificate();
+function downloadCertPng() {
+  drawCert();
   const a = document.createElement('a');
   a.download = "GHM21_Certificate.png";
-  a.href = $('certCanvas').toDataURL("image/png");
+  a.href = $('certCv').toDataURL("image/png");
   a.click();
 }
 
-function render() {
-  const now = Math.floor(Date.now() / 1000);
-  $('walBtnTxt').innerText = state.myAddr;
-  $('statVol').innerText = `$${state.totalVolume.toFixed(2)}`;
-  $('statWallet').innerText = `$${state.walletUsdt.toFixed(2)}`;
-  $('statBurner').innerText = `$${state.burner.ready.toFixed(2)}`;
+window.onload = async () => {
+  const params = new URLSearchParams(window.location.search);
+  const ref = params.get("ref");
+  if (ref && ethers.isAddress(ref)) urlSponsor = ethers.getAddress(ref);
 
-  // Notices
-  $('lohNotice').style.display = state.pendingLoh ? 'flex' : 'none';
-  const inCd = !state.pendingLoh && state.cooldownUntil > now;
-  $('cdNotice').style.display = inCd ? 'flex' : 'none';
-  if (inCd) $('cdTimerTxt').innerText = fmtSec(state.cooldownUntil - now);
-
-  // Auto-cap selected PH amount to remaining space on the fixed $100 card
-  const remCard = r2(CARD_FIXED_SIZE - state.cardFilled);
-  if (state.selectedAmt > remCard && remCard >= 20) {
-    state.selectedAmt = remCard;
+  await initReadProvider();
+  if (window.ethereum) {
+    try {
+      const accs = await window.ethereum.request({ method: "eth_accounts" });
+      if (accs && accs.length > 0) {
+        await ensureTestnetNetwork();
+        browserProvider = new ethers.BrowserProvider(window.ethereum);
+        signer = await browserProvider.getSigner();
+        userAddress = ethers.getAddress(accs[0]);
+      }
+      window.ethereum.on("accountsChanged", () => window.location.reload());
+      window.ethereum.on("chainChanged", () => window.location.reload());
+    } catch (e) {}
   }
-  $('phRemHint').innerText = `$${remCard.toFixed(2)} open on Card #${state.cardId}`;
-
-  [20, 40, 60, 80, 100].forEach(amt => {
-    const b = $('amtBtn_' + amt);
-    b.disabled = amt > remCard;
-    b.classList.toggle('active', state.selectedAmt === amt);
-  });
-
-  const units = Math.round(state.selectedAmt / UNIT_BASE);
-  const checkout = r2(state.selectedAmt + units * UNIT_FEE);
-  const ret = r2(units * UNIT_PAYOUT);
-  const net = r2(ret - checkout);
-  $('phSummaryTxt').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> <small>($${state.selectedAmt} Card + $${(units * UNIT_FEE).toFixed(0)} Fee)</small> &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> <small>(+$${net.toFixed(2)} Net)</small>`;
-
-  const phBtn = $('phSubmitBtn');
-  if (state.pendingLoh) {
-    phBtn.innerText = "Submit LOH First";
-    phBtn.disabled = false;
-  } else if (inCd) {
-    phBtn.innerText = "Cooldown Active";
-    phBtn.disabled = true;
-  } else {
-    phBtn.innerText = `Provide Help ($${checkout.toFixed(0)})`;
-    phBtn.disabled = false;
-  }
-
-  // Active Fixed $100 Card
-  const pct = Math.min(100, Math.round((state.cardFilled / CARD_FIXED_SIZE) * 100));
-  $('cardTitleTxt').innerText = `ACTIVE CARD #${state.cardId}`;
-  $('cardLeftBadge').innerText = `$${remCard.toFixed(2)} Left`;
-  $('cardFilledTxt').innerText = `$${state.cardFilled.toFixed(2)}`;
-  $('cardPctTxt').innerText = `${pct}%`;
-  $('cardBarFill').style.width = `${pct}%`;
-
-  const myCur = state.activeRecipients.find(r => r.isMe);
-  const myCurRem = myCur ? r2(myCur.owed - myCur.received) : 0;
-  const myQueued = state.turnQueue.filter(q => q.isMe).reduce((s, q) => s + q.remOwed, 0);
-  const totQueued = state.turnQueue.reduce((s, q) => s + q.remOwed, 0);
-  const waitingExcess = r2(Math.max(0, totQueued - CARD_FIXED_SIZE));
-
-  $('myActiveShareTxt').innerText = myCur ? `$${myCurRem.toFixed(2)} left` : "$0.00";
-  $('myNextTurnTxt').innerText = `$${myQueued.toFixed(2)}`;
-  $('turnExcessTxt').innerText = `$${waitingExcess.toFixed(2)}`;
-  $('totExcessBurnedTxt').innerText = `$${state.burner.totalBurned.toFixed(2)}`;
-  $('cardsDoneTxt').innerText = `${state.cardsCleared} Card${state.cardsCleared === 1 ? '' : 's'} Cleared`;
-
-  $('recipientList').innerHTML = state.activeRecipients.map((r, idx) => {
-    const left = r2(Math.max(0, r.owed - r.received));
-    return `<div class="rec-row ${r.isMe ? 'me' : ''}">
-      <span>#${idx + 1} ${r.addr} ${r.isMe ? '(You)' : ''}</span>
-      <span>Paid $${r.received.toFixed(2)} &bull; <b class="green">$${left.toFixed(2)} left</b></span>
-    </div>`;
-  }).join("");
-
-  // 4-Stream Vault Burner
-  $('vaultReadyInline').innerText = `Ready: $${state.burner.ready.toFixed(2)} USDT`;
-  $('str1Txt').innerText = `$${state.burner.s1_checkout.toFixed(2)}`;
-  $('str2Txt').innerText = `$${state.burner.s2_matrix.toFixed(2)}`;
-  $('str3Txt').innerText = `$${state.burner.s3_loh.toFixed(2)}`;
-  $('str4Txt').innerText = `$${state.burner.s4_passesTips.toFixed(2)}`;
-
-  // Tasks & Team View
-  const glRem = Math.max(0, state.greenLightUntil - now);
-  $('glStatusBadge').innerText = glRem > 0 ? `Active (${fmtSec(glRem)})` : "Expired";
-  const rk = getRank();
-  const rkNames = ["Member", "Guider", "Leader", "Manager"];
-  $('myRankName').innerText = rkNames[rk];
-  $('myDirVol').innerText = `${state.directs} / $${state.teamVol}`;
-  $('myRefEarned').innerText = `$${state.refEarned.toFixed(2)}`;
-  $('promosCountLbl').innerText = `${state.promos} Promo${state.promos === 1 ? '' : 's'} Verified`;
-
-  const unl = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
-  for (let i = 1; i <= 5; i++) {
-    $('mBox' + i).classList.toggle('unlocked', i <= unl);
-  }
-  $('mgrPoolTxt').innerText = `$${state.mgrPool.toFixed(2)} USDT`;
-  $('mgrClaimBtn').disabled = !(rk === 3 && !state.mgrClaimed && glRem > 0);
-
-  $('v2DefTxt').innerText = `$${state.v2Deficit.toFixed(2)}`;
-  $('v2ClaimTxt').innerText = `$${state.v2Claimable.toFixed(2)}`;
-  $('v2ClaimBtn').disabled = state.v2Claimable <= 0;
-  $('v2ClaimBtn').innerText = state.v2Claimable > 0 ? `Claim $${state.v2Claimable.toFixed(2)}` : "Claimed";
-
-  // Feed View
-  $('feedCntLbl').innerText = `${state.feed.length} Posts`;
-  $('feedList').innerHTML = state.feed.map(f => `
-    <div class="feed-row">
-      <div>
-        <b>${f.ok ? '✓' : '⏳'} ${f.author}</b>
-        <a href="${f.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);font-size:11.5px">${f.url.slice(0, 42)}...</a>
-      </div>
-      <div class="demo-btns">
-        ${!f.ok ? `<button class="ghost-btn" onclick="approvePost(${f.id})">Approve (Demo)</button>` : ''}
-        <button class="ghost-btn" onclick="tipPost(${f.id})">$1 Tip (${f.tips})</button>
-      </div>
-    </div>
-  `).join("");
-
-  // Competition View
-  $('compEscrowBadge').innerText = `$${state.comp.escrow.toFixed(0)} Escrowed in Vault`;
-  $('p2Status').innerText = state.comp.claimed ? "Claimed by You" : "OPEN";
-  $('compProgTxt').innerText = `Progress: ${state.comp.dir}/3 Dir • $${state.comp.vol}/$300 Vol • ${state.comp.prm}/2 Promos`;
-  const cb = $('compActionBtn');
-  if (state.comp.claimed) {
-    cb.innerText = "Paid $30 ✓";
-    cb.disabled = true;
-  } else if (state.comp.qualified) {
-    cb.innerText = "Claim $30 From Vault";
-    cb.disabled = false;
-  } else if (state.comp.entered) {
-    cb.innerText = "Auto-Tracking";
-    cb.disabled = true;
-  } else {
-    cb.innerText = "Enter Free";
-    cb.disabled = false;
-  }
-}
-
-setInterval(() => {
-  if (state.cooldownUntil > 0 || state.greenLightUntil > 0) render();
-}, 1000);
-
-window.onload = () => {
-  state = initState();
-  render();
+  await refreshChainData();
+  setInterval(refreshChainData, 12000);
+  setInterval(renderTopAndDock, 1000);
 };
