@@ -1,476 +1,431 @@
 const $ = id => document.getElementById(id);
 
-const OPS_SHORT = "0xF926...5dAD";
-const V2_MAINNET_PROTOCOL = "0xa0528ffC65E899FF8e62a1A331d3A252E81a236c";
+const CARD_FIXED_SIZE = 100.00; // Strictly locked at $100.00 forever
+const UNIT_BASE = 20.00;        // $20 minimum unit
+const UNIT_FEE = 3.00;          // $3 fee per $20 unit ($23 checkout -> $26 payout = +$3 net profit)
+const UNIT_PAYOUT = 26.00;      // +30% on $20 base = +$3.00 pure net profit from Card 1
 
-const PEER_POOL = [
-  "0x4A91...3E12", "0x8C20...9B44", "0x19F4...7D01", "0xB73E...22C8",
-  "0x65D1...88F0", "0xE02A...41B9", "0x33C9...6A77", "0x91B8...0F53"
-];
+const OPS_ADDR = "0xF926...5dAD";
+const PEERS = ["0x4A91...3E12", "0x8C20...9B44", "0x19F4...7D01", "0xB73E...22C8", "0x65D1...88F0"];
 
 let state = {};
 
-function createInitialState() {
+function initState() {
   return {
     myAddr: "0x71C8...89A2",
-    isDemo: true,
     walletUsdt: 500.00,
-    myTotalSprayed: 0.00,
-    myMatrixEarned: 0.00,
-    totalVolume: 50.00,
-    podsCompleted: 0,
-    zeroSeatBurnedTotal: 0.00,
-    selectedSlices: 1,
+    totalVolume: 100.00,
+    cardsCleared: 0,
+    selectedAmt: 20,
 
-    // Active Pod (#1 Genesis Prime = $50.00)
-    podId: 1,
-    podTarget: 50.00,
-    podFilled: 0.00,
-    coOwners: [
-      { addr: OPS_SHORT, label: "Genesis Prime", owed: 50.00, received: 0.00, isMe: false }
+    // Strictly Fixed $100.00 Active Card
+    cardId: 1,
+    cardFilled: 0.00,
+    activeRecipients: [
+      { addr: OPS_ADDR, owed: 100.00, received: 0.00, isMe: false }
     ],
-    // Contributors building the NEXT Pod
-    nextContributors: [],
-    mySlicesThisPod: 0,
 
-    // LOH & 15m Fairness Cooldown
-    pendingLoh: false,
-    lastCompletedPodPayout: 0.00,
-    cooldownUntil: 0,
+    // Clean FIFO Turn-Taking Queue (for next $100 card + excess to be burned by Vault)
+    turnQueue: [],
 
-    // Team, Green Light & 5-Level Matrix
-    greenLightUntil: Math.floor(Date.now() / 1000) + 86300,
-    directs: 2,
-    teamVol: 340.00,
-    promosApproved: 1,
-    mgrClaimedToday: false,
-
-    // 5 Isolated Vault Buckets
-    vault: {
-      compressor: 18.50,
-      v2Bridge: 34.00,
-      compEscrow: 100.00,
-      mgrPool: 24.60,
-      safetyNet: 19.00
+    // 4 Non-Debt Vault Burner Streams
+    burner: {
+      ready: 10.00,
+      s1_checkout: 8.50,
+      s2_matrix: 1.50,
+      s3_loh: 0.00,
+      s4_passesTips: 0.00,
+      totalBurned: 0.00
     },
 
-    // Automatic V2 Deficit Bridge
-    v2DeficitRem: 42.50,
+    // LOH & 15m Cooldown
+    pendingLoh: false,
+    cooldownUntil: 0,
+
+    // Builder Green Light, 5-Level Matrix & Pools
+    greenLightUntil: Math.floor(Date.now() / 1000) + 86340,
+    directs: 2,
+    teamVol: 340,
+    promos: 1,
+    refEarned: 0.00,
+    mgrPool: 24.00,
+    mgrClaimed: false,
+
+    // On-Chain V2 Bridge
+    v2Deficit: 42.50,
     v2Claimable: 8.50,
 
     // Self-Claimable Vault Competition
     comp: {
+      escrow: 100.00,
       entered: false,
-      qualifiedRank: 0,
+      qualified: false,
       claimed: false,
-      dirGain: 1,
-      volGain: 120,
-      promoGain: 1,
-      spot2Open: true
+      dir: 1,
+      vol: 120,
+      prm: 1
     },
 
-    // Community Promo Feed
+    // Feed
     feed: [
-      { id: 3, author: "0x4A91...3E12", url: "https://x.com/ghm21_global/status/189201", tips: 4, approved: true },
-      { id: 2, author: "0x8C20...9B44", url: "https://tiktok.com/@web3builder/video/9921", tips: 2, approved: true },
-      { id: 1, author: "0x19F4...7D01", url: "https://facebook.com/groups/ghm21/posts/771", tips: 1, approved: false }
-    ],
-
-    logs: [
-      { msg: "🟢 Genesis Pod #1 initialized ($50.00 • 10 Slices)", tag: "LIVE" }
+      { id: 3, author: "0x4A91...3E12", url: "https://x.com/ghm21_global/status/101", tips: 3, ok: true },
+      { id: 2, author: "0x8C20...9B44", url: "https://tiktok.com/@ghm21/video/202", tips: 1, ok: true },
+      { id: 1, author: "0x19F4...7D01", url: "https://facebook.com/ghm21/posts/303", tips: 0, ok: false }
     ]
   };
 }
 
-function round2(n) {
+function r2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 }
 
-function getZoneForRatio(ratio) {
-  if (ratio < 0.50) return { name: "🟢 EARLY ZONE (+15% NET)", mult: 1.38, netPct: 15, idx: 1 };
-  if (ratio < 0.85) return { name: "⚡ MOMENTUM ZONE (+20% NET)", mult: 1.44, netPct: 20, idx: 2 };
-  return { name: "🔥 CLOSER BONUS (+30% NET)", mult: 1.56, netPct: 30, idx: 3 };
-}
-
-function computeRank(s) {
-  if (s.directs >= 21 && s.teamVol >= 20000 && s.promosApproved >= 21) return 3; // Manager
-  if (s.directs >= 10 && s.teamVol >= 5000 && s.promosApproved >= 10) return 2;  // Leader
-  if (s.directs >= 5 && s.teamVol >= 1000 && s.promosApproved >= 3) return 1;    // Guider
-  return 0; // Member
-}
-
-function addLog(msg, tag = "SPRAY") {
-  state.logs.unshift({ msg, tag });
-  if (state.logs.length > 30) state.logs.pop();
-}
-
-function showFloatToast(text) {
-  const box = $('sprayFloatContainer');
+function toast(msg) {
+  const box = $('toastBox');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = 'float-pill';
-  el.innerText = text;
+  el.className = 'toast';
+  el.innerText = msg;
   box.appendChild(el);
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2400);
 }
 
-function switchTab(tab) {
-  ['stage', 'team', 'comp'].forEach(k => {
-    $('pane_' + k).classList.toggle('active', k === tab);
-    $('tabBtn_' + k).classList.toggle('active', k === tab);
+function showView(v) {
+  ['dash', 'team', 'feed', 'comp'].forEach(k => {
+    $('view_' + k).classList.toggle('active', k === v);
+    $('nav_' + k).classList.toggle('active', k === v);
   });
-  renderAll();
+  render();
 }
 
 function openMod(id) {
   $(id).style.display = 'flex';
-  if (id === 'certModal') drawV3Cert();
-  renderAll();
+  if (id === 'certModal') renderCertificate();
 }
 
 function closeMod(id) {
   $(id).style.display = 'none';
 }
 
-function selectSlices(n) {
-  state.selectedSlices = n;
-  document.querySelectorAll('.s-chip').forEach((btn, idx) => {
-    btn.classList.toggle('active', idx + 1 === n);
+function getRank() {
+  if (state.directs >= 21 && state.teamVol >= 20000 && state.promos >= 21) return 3;
+  if (state.directs >= 10 && state.teamVol >= 5000 && state.promos >= 10) return 2;
+  if (state.directs >= 5 && state.teamVol >= 1000 && state.promos >= 3) return 1;
+  return 0;
+}
+
+function selectPhAmount(amt) {
+  const remOnCard = r2(CARD_FIXED_SIZE - state.cardFilled);
+  if (amt > remOnCard) return;
+  state.selectedAmt = amt;
+  render();
+}
+
+// Add non-debt cash into one of the 4 Vault Burner streams & burn waiting excess immediately if available
+function addBurnerStream(streamNum, amount) {
+  const amt = r2(amount);
+  if (amt <= 0) return;
+  state.burner.ready = r2(state.burner.ready + amt);
+  if (streamNum === 1) state.burner.s1_checkout = r2(state.burner.s1_checkout + amt);
+  if (streamNum === 2) state.burner.s2_matrix = r2(state.burner.s2_matrix + amt);
+  if (streamNum === 3) state.burner.s3_loh = r2(state.burner.s3_loh + amt);
+  if (streamNum === 4) state.burner.s4_passesTips = r2(state.burner.s4_passesTips + amt);
+  burnQueueExcessFromVault();
+}
+
+// Pays down any turnQueue excess above $100.00 directly to waiting members' wallets
+function burnQueueExcessFromVault() {
+  const totalQueued = r2(state.turnQueue.reduce((s, item) => s + item.remOwed, 0));
+  const excess = r2(Math.max(0, totalQueued - CARD_FIXED_SIZE));
+  if (excess <= 0 || state.burner.ready < 1.00) return;
+
+  let toBurn = r2(Math.min(excess, state.burner.ready));
+  state.burner.ready = r2(state.burner.ready - toBurn);
+  state.burner.totalBurned = r2(state.burner.totalBurned + toBurn);
+
+  let myBurnPaid = 0;
+  for (let i = 0; i < state.turnQueue.length && toBurn > 0.001; i++) {
+    const q = state.turnQueue[i];
+    const pay = r2(Math.min(q.remOwed, toBurn));
+    q.remOwed = r2(q.remOwed - pay);
+    toBurn = r2(toBurn - pay);
+    if (q.isMe && pay > 0) {
+      state.walletUsdt = r2(state.walletUsdt + pay);
+      myBurnPaid = r2(myBurnPaid + pay);
+    }
+  }
+  // Clean out fully cleared entries (trigger LOH if user finished via Vault burn)
+  state.turnQueue = state.turnQueue.filter(q => {
+    if (q.remOwed <= 0.009) {
+      if (q.isMe) state.pendingLoh = true;
+      return false;
+    }
+    return true;
   });
-  renderAll();
+
+  if (myBurnPaid > 0) {
+    toast(`+$${myBurnPaid.toFixed(2)} USDT Paid Instant by Vault Excess Burner!`);
+  }
 }
 
-// Core Engine: Spray pure USD into the Active Pod (either Seat-creating or Zero-Seat Burn!)
-function sprayIntoActivePod(buyerAddr, baseUsd, isZeroSeat, isMeBuyer) {
-  let remToApply = round2(baseUsd);
-  while (remToApply > 0.001) {
-    const podRem = round2(state.podTarget - state.podFilled);
-    const chunk = round2(Math.min(remToApply, podRem));
-    const fillRatioBefore = state.podTarget > 0 ? (state.podFilled / state.podTarget) : 0;
-    const zone = getZoneForRatio(fillRatioBefore);
+// Core Fixed $100 Card Contribution & Turn-Taking Engine
+function processContribution(addr, baseAmt, isMe) {
+  const units = Math.round(baseAmt / UNIT_BASE);
+  const feeTotal = r2(units * UNIT_FEE);
+  const entitlement = r2(units * UNIT_PAYOUT);
 
-    // Pro-rata instant spray to every co-owner inside the Active Pod!
-    const totalRemainingOwed = state.coOwners.reduce((acc, o) => acc + Math.max(0, o.owed - o.received), 0);
-    let mySprayThisChunk = 0;
-    if (totalRemainingOwed > 0) {
-      state.coOwners.forEach(o => {
-        const oRem = Math.max(0, o.owed - o.received);
-        const share = round2(chunk * (oRem / totalRemainingOwed));
-        o.received = round2(Math.min(o.owed, o.received + share));
-        if (o.isMe && share > 0) {
-          state.walletUsdt = round2(state.walletUsdt + share);
-          state.myTotalSprayed = round2(state.myTotalSprayed + share);
-          mySprayThisChunk = round2(mySprayThisChunk + share);
-        }
-      });
-    }
-
-    if (mySprayThisChunk > 0) {
-      showFloatToast(`💸 +$${mySprayThisChunk.toFixed(2)} USDT Sprayed Live to Your Wallet!`);
-    }
-
-    // Record contributor seat in Next Pod (unless this is a Zero-Seat Burn!)
-    if (!isZeroSeat) {
-      const nextEntitlement = round2(chunk * zone.mult);
-      let existing = state.nextContributors.find(c => c.addr === buyerAddr);
-      if (existing) {
-        existing.owed = round2(existing.owed + nextEntitlement);
-      } else {
-        state.nextContributors.push({
-          addr: buyerAddr,
-          label: isMeBuyer ? "YOU (Co-Owner)" : `Zone +${zone.netPct}%`,
-          owed: nextEntitlement,
-          received: 0.00,
-          isMe: Boolean(isMeBuyer)
-        });
+  // 1. Live Pro-Rata Wallet Payout to Active $100 Card Recipients
+  const remCard = r2(state.activeRecipients.reduce((s, r) => s + Math.max(0, r.owed - r.received), 0));
+  let myLivePayout = 0;
+  if (remCard > 0) {
+    state.activeRecipients.forEach(r => {
+      const rRem = Math.max(0, r.owed - r.received);
+      const share = r2(baseAmt * (rRem / remCard));
+      r.received = r2(Math.min(r.owed, r.received + share));
+      if (r.isMe && share > 0) {
+        state.walletUsdt = r2(state.walletUsdt + share);
+        myLivePayout = r2(myLivePayout + share);
       }
-    } else {
-      state.zeroSeatBurnedTotal = round2(state.zeroSeatBurnedTotal + chunk);
-    }
-
-    state.podFilled = round2(state.podFilled + chunk);
-    remToApply = round2(remToApply - chunk);
-
-    // Check if Active Pod reached 100%!
-    if (state.podFilled >= state.podTarget - 0.009) {
-      flipToNextPod();
-    }
-  }
-
-  const card = $('podStageCard');
-  if (card) {
-    card.classList.add('spraying');
-    setTimeout(() => card.classList.remove('spraying'), 380);
-  }
-}
-
-function flipToNextPod() {
-  const finishedId = state.podId;
-  const myFinishedSeat = state.coOwners.find(o => o.isMe);
-  if (myFinishedSeat) {
-    state.pendingLoh = true;
-    state.lastCompletedPodPayout = myFinishedSeat.owed;
-    showFloatToast(`🎉 Pod #${finishedId} 100% Complete! Submit LOH to Unlock!`);
-  }
-
-  state.podsCompleted += 1;
-  state.podId += 1;
-
-  // Fallback if 100% was cleared purely by Zero-Seat Compressor
-  if (state.nextContributors.length === 0) {
-    state.nextContributors.push({
-      addr: OPS_SHORT,
-      label: "Reactor Seed",
-      owed: 50.00,
-      received: 0.00,
-      isMe: false
     });
   }
+  if (myLivePayout > 0) {
+    toast(`+$${myLivePayout.toFixed(2)} USDT Paid Live to Your Wallet!`);
+  }
 
-  state.coOwners = state.nextContributors.map(c => ({ ...c, received: 0.00 }));
-  state.podTarget = round2(state.coOwners.reduce((s, c) => s + c.owed, 0));
-  state.podFilled = 0.00;
-  state.nextContributors = [];
-  state.mySlicesThisPod = 0;
+  // 2. Add Contributor's $26/unit Entitlement to Clean Turn-Taking Queue
+  const existingQ = state.turnQueue.find(q => q.addr === addr);
+  if (existingQ) {
+    existingQ.remOwed = r2(existingQ.remOwed + entitlement);
+  } else {
+    state.turnQueue.push({ addr, remOwed: entitlement, isMe });
+  }
 
-  addLog(`🚀 POD #${finishedId} 100% CLEARED! Flipped to Pod #${state.podId} ($${state.podTarget.toFixed(2)})`, "FLIP");
+  // 3. Distribute the $3.00/unit Fee:
+  //    $1.70 -> Stream 1 Vault Burner | $1.00 -> 5-Level Matrix (unearned -> Stream 2) | $0.20 Ops | $0.10 Pools
+  addBurnerStream(1, r2(units * 1.70));
+  addBurnerStream(2, r2(units * 0.30)); // Unearned L2-L5 overflow
+  state.mgrPool = r2(state.mgrPool + units * 0.04);
 
-  // Auto-Compressor check: if new Pod > $100 and Compressor Reserve >= $10, auto-burn 20%!
-  if (state.podTarget > 100 && state.vault.compressor >= 10) {
-    const wave = round2(Math.min(state.vault.compressor * 0.5, state.podTarget * 0.22));
-    if (wave >= 5) {
-      state.vault.compressor = round2(state.vault.compressor - wave);
-      addLog(`⚡ Auto-Compressor fired $${wave.toFixed(2)} Zero-Seat Fuel into Pod #${state.podId}!`, "BURN");
-      sprayIntoActivePod("VAULT_COMPRESSOR", wave, true, false);
+  // Simulate L1 Direct Commission ($0.60/unit) on peer PH when Green Light is active
+  const now = Math.floor(Date.now() / 1000);
+  if (!isMe && state.greenLightUntil > now && Math.random() < 0.45) {
+    const l1 = r2(units * 0.60);
+    state.walletUsdt = r2(state.walletUsdt + l1);
+    state.refEarned = r2(state.refEarned + l1);
+    state.teamVol = r2(state.teamVol + baseAmt);
+    toast(`+$${l1.toFixed(2)} L1 Referral Paid Instant!`);
+  }
+
+  state.cardFilled = r2(state.cardFilled + baseAmt);
+  state.totalVolume = r2(state.totalVolume + baseAmt + feeTotal);
+
+  // 4. If Active $100.00 Card Reaches $100.00 -> Burn Excess & Lock Next $100.00 Card!
+  if (state.cardFilled >= CARD_FIXED_SIZE - 0.009) {
+    flipFixed100Card();
+  }
+}
+
+function flipFixed100Card() {
+  // Check if user was on the finished $100 card and has no remaining split in turnQueue
+  const wasOnCard = state.activeRecipients.some(r => r.isMe);
+  const stillInQueue = state.turnQueue.some(q => q.isMe && q.remOwed > 0.01);
+  if (wasOnCard && !stillInQueue) {
+    state.pendingLoh = true;
+  }
+
+  // Step A: Vault Burner immediately wipes out as much excess above $100 as available!
+  burnQueueExcessFromVault();
+
+  // Step B: Pull exact $100.00 from front of turnQueue in clean FIFO order
+  const nextRecipients = [];
+  let needed = CARD_FIXED_SIZE;
+
+  while (needed > 0.009 && state.turnQueue.length > 0) {
+    const front = state.turnQueue[0];
+    const take = r2(Math.min(front.remOwed, needed));
+    nextRecipients.push({
+      addr: front.addr,
+      owed: take,
+      received: 0.00,
+      isMe: front.isMe
+    });
+    front.remOwed = r2(front.remOwed - take);
+    needed = r2(needed - take);
+    if (front.remOwed <= 0.009) {
+      state.turnQueue.shift();
     }
   }
-}
 
-function processSliceFee(slicesCount, buyerLabel) {
-  // $1.00 per slice: $0.50 Matrix (L1 $0.25, L2-L5 $0.25), $0.20 Ops, $0.30 Vault (0.15 Comp, 0.05 V2, 0.04 Prize, 0.03 Mgr, 0.03 Safe)
-  const compAdd = round2(0.15 * slicesCount);
-  const v2Add = round2(0.05 * slicesCount);
-  const prizeAdd = round2(0.04 * slicesCount);
-  const mgrAdd = round2(0.03 * slicesCount);
-  const safeAdd = round2(0.03 * slicesCount);
-
-  state.vault.compressor = round2(state.vault.compressor + compAdd);
-  state.vault.v2Bridge = round2(state.vault.v2Bridge + v2Add);
-  state.vault.compEscrow = round2(state.vault.compEscrow + prizeAdd);
-  state.vault.mgrPool = round2(state.vault.mgrPool + mgrAdd);
-  state.vault.safetyNet = round2(state.vault.safetyNet + safeAdd);
-
-  // Simulate $0.11 of unearned L2-L5 cents spraying straight into Active Pod as Zero-Seat Fuel!
-  const unearnedMatrixDrip = round2(0.11 * slicesCount);
-  if (unearnedMatrixDrip > 0 && state.podTarget - state.podFilled > unearnedMatrixDrip) {
-    sprayIntoActivePod("MATRIX_OVERFLOW", unearnedMatrixDrip, true, false);
+  // Fallback if Vault burned queue below $100
+  if (needed > 0.009) {
+    nextRecipients.push({ addr: OPS_ADDR, owed: needed, received: 0.00, isMe: false });
   }
+
+  state.cardsCleared += 1;
+  state.cardId += 1;
+  state.cardFilled = 0.00;
+  state.activeRecipients = nextRecipients;
+
+  toast(`Card #${state.cardId - 1} Cleared! Locked Card #${state.cardId} at $100.00`);
 }
 
-function buySlicesNow() {
+function executeProvideHelp() {
   const now = Math.floor(Date.now() / 1000);
   if (state.pendingLoh) {
     openMod('lohModal');
     return;
   }
   if (state.cooldownUntil > now) {
-    alert(`⏳ 15m Fairness Cooldown active (${fmtDur(state.cooldownUntil - now)} left). Click 'Skip 15m (Demo)' on the banner to test immediately!`);
-    return;
-  }
-  const n = state.selectedSlices;
-  if (state.mySlicesThisPod + n > 5) {
-    alert(`Whale-Proof Cap: Max 5 slices ($30) per wallet per Pod! You already bought ${state.mySlicesThisPod}/5 slices in Pod #${state.podId}.`);
-    return;
-  }
-  const totalCost = round2(n * 6.00);
-  const baseAmt = round2(n * 5.00);
-  if (state.walletUsdt < totalCost) {
-    alert(`Insufficient Demo USDT ($${state.walletUsdt.toFixed(2)}). Click Reset in top bar to refill!`);
+    alert("15-minute newcomer cooldown active. Click 'Skip (Demo)' to test immediately.");
     return;
   }
 
-  state.walletUsdt = round2(state.walletUsdt - totalCost);
-  state.totalVolume = round2(state.totalVolume + totalCost);
-  state.mySlicesThisPod += n;
+  const rem = r2(CARD_FIXED_SIZE - state.cardFilled);
+  const baseAmt = Math.min(state.selectedAmt, rem);
+  if (baseAmt < 20) return;
 
-  addLog(`⚡ You sprayed ${n}x Slice ($${baseAmt.toFixed(2)} Pod + $${n}.00 Fee) into Pod #${state.podId}`, "YOU");
-  $('lastSprayToast').innerText = `+$${baseAmt.toFixed(2)} Sprayed Live ✓`;
+  const units = Math.round(baseAmt / UNIT_BASE);
+  const totalCheckout = r2(baseAmt + units * UNIT_FEE);
 
-  sprayIntoActivePod(state.myAddr, baseAmt, false, true);
-  processSliceFee(n, "YOU");
-  renderAll();
-}
-
-function simPeerBuy() {
-  const peer = PEER_POOL[Math.floor(Math.random() * PEER_POOL.length)];
-  const n = Math.floor(Math.random() * 3) + 1; // 1 to 3 slices
-  const baseAmt = round2(n * 5.00);
-  const totalCost = round2(n * 6.00);
-  state.totalVolume = round2(state.totalVolume + totalCost);
-
-  // Give user L1 direct commission ($0.25/slice) if Green Light active on 40% of peer buys!
-  const now = Math.floor(Date.now() / 1000);
-  if (state.greenLightUntil > now && Math.random() < 0.45) {
-    const l1Bonus = round2(0.25 * n);
-    state.walletUsdt = round2(state.walletUsdt + l1Bonus);
-    state.myMatrixEarned = round2(state.myMatrixEarned + l1Bonus);
-    state.teamVol = round2(state.teamVol + totalCost);
-    showFloatToast(`💎 +$${l1Bonus.toFixed(2)} L1 Direct Bonus Paid Instant!`);
+  if (state.walletUsdt < totalCheckout) {
+    alert("Insufficient Demo USDT. Click Reset at the bottom to refill.");
+    return;
   }
 
-  addLog(`🤖 Peer ${peer} sprayed ${n}x Slice ($${baseAmt.toFixed(2)}) into Pod #${state.podId}`, "PEER");
-  $('lastSprayToast').innerText = `Peer Sprayed $${baseAmt.toFixed(2)} ✓`;
-
-  sprayIntoActivePod(peer, baseAmt, false, false);
-  processSliceFee(n, peer);
-  renderAll();
+  state.walletUsdt = r2(state.walletUsdt - totalCheckout);
+  processContribution(state.myAddr, baseAmt, true);
+  render();
 }
 
-function simCompressorWave() {
-  if (state.vault.compressor < 5) {
-    state.vault.compressor = round2(state.vault.compressor + 15.00);
-  }
-  const burnAmt = round2(Math.min(15.00, state.vault.compressor, state.podTarget - state.podFilled));
-  state.vault.compressor = round2(state.vault.compressor - burnAmt);
-  addLog(`🛡️ Vault Compressor burned $${burnAmt.toFixed(2)} off Pod #${state.podId} (0 Seats Added!)`, "BURN");
-  showFloatToast(`⚡ Compressor Burned $${burnAmt.toFixed(2)} (Zero Debt Added!)`);
-  sprayIntoActivePod("VAULT_COMPRESSOR", burnAmt, true, false);
-  renderAll();
+function simPeerPh() {
+  const peer = PEERS[Math.floor(Math.random() * PEERS.length)];
+  processContribution(peer, 20.00, false);
+  render();
 }
 
-function completeLoh(usePaidSkip) {
-  if (usePaidSkip) {
-    if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT for Instant LOH Skip.");
-    state.walletUsdt = round2(state.walletUsdt - 1.00);
-    addLog(`⚡ $1.00 LOH Fast-Skip paid ($0.80 Zero-Seat Fuel sprayed into Pod #${state.podId})`, "BURN");
-    sprayIntoActivePod("LOH_SKIP", 0.80, true, false);
+function simVaultBurnNow() {
+  addBurnerStream(4, 10.00);
+  toast("+$10.00 Added to Vault Burner & Applied to Excess!");
+  render();
+}
+
+function submitLoh(isPaidSkip) {
+  if (isPaidSkip) {
+    if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT.");
+    state.walletUsdt = r2(state.walletUsdt - 1.00);
+    addBurnerStream(3, 1.00); // Stream 3: $1 LOH Skip
+    toast("$1 LOH Skip -> Added to Vault Burner Stream #3!");
   } else {
-    const nm = ($('v3LohName').value || "Builder").trim();
-    addLog(`📢 ${nm} posted Verified LOH to @GHM21_letters ($0 Free)`, "LOH");
+    toast("Free LOH Verified! 15m Cooldown Started.");
   }
   state.pendingLoh = false;
-  state.cooldownUntil = Math.floor(Date.now() / 1000) + 900; // 15m Fairness Cooldown
+  state.cooldownUntil = Math.floor(Date.now() / 1000) + 900;
   closeMod('lohModal');
-  showFloatToast("✅ LOH Cleared! 15m Newcomer Head-Start Started.");
-  renderAll();
+  render();
 }
 
-function simSkipCooldown() {
+function skipCooldownDemo() {
   state.cooldownUntil = 0;
-  showFloatToast("⏩ 15m Cooldown Skipped (Demo Mode) — Ready to Buy Slices!");
-  renderAll();
+  render();
 }
 
-function buyBuilderFastPass() {
+function buyFastPass24h() {
   if (state.walletUsdt < 2.00) return alert("Need $2.00 USDT.");
-  state.walletUsdt = round2(state.walletUsdt - 2.00);
+  state.walletUsdt = r2(state.walletUsdt - 2.00);
   const now = Math.floor(Date.now() / 1000);
   state.greenLightUntil = Math.max(now, state.greenLightUntil) + 86400;
-  state.vault.compressor = round2(state.vault.compressor + 0.30);
-  addLog(`⚡ +24h Builder Pass ($2) -> $1.50 sprayed into Pod #${state.podId} as Zero-Seat Fuel!`, "BURN");
-  sprayIntoActivePod("FAST_PASS", 1.50, true, false);
-  showFloatToast("🟢 +24h Builder Green Light Added ($1.50 Pod Burned!)");
-  renderAll();
+  addBurnerStream(4, 2.00); // Stream 4: $2 Fast Pass
+  toast("+24h Green Light Active ($2 -> Vault Stream #4)");
+  render();
 }
 
-function claimV2BridgeNow() {
-  if (state.v2Claimable <= 0 || state.v2DeficitRem <= 0) return alert("No claimable V2 rebate right now.");
-  const amt = round2(Math.min(state.v2Claimable, state.v2DeficitRem, state.vault.v2Bridge));
-  state.walletUsdt = round2(state.walletUsdt + amt);
-  state.v2DeficitRem = round2(state.v2DeficitRem - amt);
-  state.vault.v2Bridge = round2(state.vault.v2Bridge - amt);
+function submitPromo() {
+  const u = ($('promoLinkInput').value || "").trim();
+  if (!u.startsWith("http")) return alert("Enter a valid https:// link.");
+  state.feed.unshift({ id: state.feed.length + 1, author: state.myAddr, url: u, tips: 0, ok: false });
+  $('promoLinkInput').value = "";
+  toast("Promo Submitted! Click Approve (Demo) below.");
+  render();
+}
+
+function approvePost(id) {
+  const f = state.feed.find(x => x.id === id);
+  if (!f || f.ok) return;
+  f.ok = true;
+  state.promos += 1;
+  if (state.comp.entered) state.comp.prm += 1;
+  const now = Math.floor(Date.now() / 1000);
+  state.greenLightUntil = Math.max(now, state.greenLightUntil) + 86400;
+  toast("Promo Verified! +24h Green Light Added.");
+  render();
+}
+
+function tipPost(id) {
+  const f = state.feed.find(x => x.id === id);
+  if (!f) return;
+  if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT.");
+  state.walletUsdt = r2(state.walletUsdt - 1.00);
+  f.tips += 1;
+  addBurnerStream(4, 0.30); // $0.70 Creator, $0.30 Stream 4 Vault Burner
+  toast("$1 Tip Sent ($0.70 Creator / $0.30 Vault Burner)");
+  render();
+}
+
+function claimV2Rebate() {
+  if (state.v2Claimable <= 0) return;
+  const amt = state.v2Claimable;
+  state.walletUsdt = r2(state.walletUsdt + amt);
+  state.v2Deficit = r2(Math.max(0, state.v2Deficit - amt));
   state.v2Claimable = 0.00;
-  addLog(`🌉 Claimed $${amt.toFixed(2)} USDT from V2 Loyalty Bridge Vault!`, "V2");
-  showFloatToast(`🌉 +$${amt.toFixed(2)} V2 Deficit Rebate Sent to Wallet!`);
-  renderAll();
+  toast(`+$${amt.toFixed(2)} V2 Deficit Rebate Claimed!`);
+  render();
 }
 
-function claimManagerPoolV3() {
-  const r = computeRank(state);
-  if (r < 3 || state.mgrClaimedToday) return;
-  const share = round2(state.vault.mgrPool * 0.5);
-  state.vault.mgrPool = round2(state.vault.mgrPool - share);
-  state.walletUsdt = round2(state.walletUsdt + share);
-  state.mgrClaimedToday = true;
-  addLog(`👑 Manager Daily Share ($${share.toFixed(2)} USDT) claimed from Vault!`, "VAULT");
-  showFloatToast(`👑 +$${share.toFixed(2)} 24h Manager Share Paid!`);
-  renderAll();
+function claimMgrPool() {
+  if (getRank() < 3 || state.mgrClaimed) return;
+  const share = r2(state.mgrPool * 0.5);
+  state.mgrPool = r2(state.mgrPool - share);
+  state.walletUsdt = r2(state.walletUsdt + share);
+  state.mgrClaimed = true;
+  toast(`+$${share.toFixed(2)} Manager Pool Claimed!`);
+  render();
 }
 
-function simQualifyComp() {
+function simWinComp() {
   state.comp.entered = true;
-  state.comp.dirGain = 3;
-  state.comp.volGain = 360;
-  state.comp.promoGain = 2;
-  if (!state.comp.claimed) state.comp.qualifiedRank = 2; // 2nd Place ($30 Escrowed!)
-  switchTab('comp');
-  showFloatToast("🥈 Qualified #2nd Place! Click 'Claim $30.00 From Vault'!");
-  renderAll();
+  state.comp.dir = 3;
+  state.comp.vol = 360;
+  state.comp.prm = 2;
+  state.comp.qualified = true;
+  showView('comp');
+  toast("Qualified 2nd Place! Claim $30 Directly From Vault.");
+  render();
 }
 
-function handleCompAction() {
+function onCompBtnClick() {
   if (!state.comp.entered) {
     state.comp.entered = true;
-    showFloatToast("🎯 Entered Sprint Round #1! Auto-Tracking Live.");
-    renderAll();
+    toast("Entered Sprint Competition!");
+    render();
     return;
   }
-  if (state.comp.qualifiedRank === 2 && !state.comp.claimed) {
-    const prize = 30.00;
+  if (state.comp.qualified && !state.comp.claimed) {
     state.comp.claimed = true;
-    state.comp.spot2Open = false;
-    state.vault.compEscrow = round2(Math.max(0, state.vault.compEscrow - prize));
-    state.walletUsdt = round2(state.walletUsdt + prize);
-    addLog(`🏆 Self-Claimed 🥈 2nd Place Prize ($${prize.toFixed(2)} USDT) directly from Vault!`, "COMP");
-    showFloatToast(`🏆 +$${prize.toFixed(2)} USDT Claimed Directly From Vault!`);
-    renderAll();
+    state.comp.escrow = r2(state.comp.escrow - 30.00);
+    state.walletUsdt = r2(state.walletUsdt + 30.00);
+    toast("+$30.00 Competition Prize Claimed From Vault!");
+    render();
   }
 }
 
-function submitPromoProof() {
-  const u = ($('promoUrlIn').value || "").trim();
-  if (!u.startsWith("http")) return alert("Paste a public post/video URL starting with https://");
-  state.feed.unshift({ id: state.feed.length + 1, author: state.myAddr, url: u, tips: 0, approved: false });
-  $('promoUrlIn').value = "";
-  showFloatToast("🚀 Promo Proof Submitted! Click '✓ Approve (Demo)' below to verify.");
-  renderAll();
-}
-
-function approveFeedItem(id) {
-  const it = state.feed.find(f => f.id === id);
-  if (!it || it.approved) return;
-  it.approved = true;
-  state.promosApproved += 1;
-  if (state.comp.entered) state.comp.promoGain += 1;
-  const now = Math.floor(Date.now() / 1000);
-  state.greenLightUntil = Math.max(now, state.greenLightUntil) + 86400;
-  showFloatToast("✅ Promo Verified! +24h Green Light & +1 Lifetime Rank Promo!");
-  renderAll();
-}
-
-function tipFeedItem(id) {
-  const it = state.feed.find(f => f.id === id);
-  if (!it) return;
-  if (state.walletUsdt < 1.00) return alert("Need $1.00 USDT to tip.");
-  state.walletUsdt = round2(state.walletUsdt - 1.00);
-  it.tips += 1;
-  addLog(`👏 $1 Tip sent -> $0.70 to Creator, $0.20 Zero-Seat Fuel sprayed into Pod #${state.podId}!`, "TIP");
-  sprayIntoActivePod("PEER_TIP", 0.20, true, false);
-  showFloatToast("👏 $1 Tip Sent ($0.70 Creator + $0.20 Pod Burn)!");
-  renderAll();
-}
-
-function activateDemoWallet() {
-  state.isDemo = true;
+function useDemoWallet() {
   state.myAddr = "0x71C8...89A2";
   closeMod('walletModal');
-  showFloatToast("🧪 Demo Wallet Active ($500 Test Balance)");
-  renderAll();
+  render();
 }
 
-async function connectLiveWeb3Wallet(type) {
+async function connectWeb3(providerName) {
   if (!window.ethereum) {
-    alert("Prototype Preview Mode: Once GHM21V3Reactor.sol is deployed on BNB Chain, this connects directly to " + type.toUpperCase() + ". Using Interactive Demo Wallet for now!");
+    alert(providerName + " will connect to GHM21 V3 on BNB Smart Chain upon deployment. Demo Wallet active for preview.");
     closeMod('walletModal');
     return;
   }
@@ -478,269 +433,218 @@ async function connectLiveWeb3Wallet(type) {
     const accs = await window.ethereum.request({ method: "eth_requestAccounts" });
     if (accs && accs[0]) {
       state.myAddr = accs[0].slice(0, 6) + "..." + accs[0].slice(-4);
-      closeMod('walletModal');
-      showFloatToast("🟢 Connected " + state.myAddr + " (Sim Engine Active)");
-      renderAll();
     }
-  } catch (e) {
-    closeMod('walletModal');
-  }
+  } catch (e) {}
+  closeMod('walletModal');
+  render();
 }
 
-function resetSimulation() {
-  state = createInitialState();
-  selectSlices(1);
-  showFloatToast("↺ Reset to Genesis Pod #1 ($50.00)");
-  renderAll();
+function copyVal(inputId, btn) {
+  const val = $(inputId).value;
+  if (navigator.clipboard) navigator.clipboard.writeText(val);
+  const prev = btn.innerText;
+  btn.innerText = "Copied";
+  setTimeout(() => btn.innerText = prev, 1100);
 }
 
-function copyText(txt, btn) {
-  if (navigator.clipboard) navigator.clipboard.writeText(txt);
-  if (btn) {
-    const old = btn.innerText;
-    btn.innerText = "Copied ✓";
-    setTimeout(() => btn.innerText = old, 1200);
-  }
+function resetPrototype() {
+  state = initState();
+  toast("Reset to Fixed $100 Card #1");
+  render();
 }
 
-function fmtDur(sec) {
-  if (sec <= 0) return "0m 00s";
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m ${s < 10 ? '0' : ''}${s}s`;
+function fmtSec(s) {
+  if (s <= 0) return "0m 00s";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${sec < 10 ? '0' : ''}${sec}s`;
 }
 
-function drawV3Cert() {
-  const cv = $('v3CertCanvas');
+function renderCertificate() {
+  const cv = $('certCanvas');
   if (!cv) return;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const r = computeRank(state);
-  const rNames = ["MEMBER NODE", "GUIDER RANK", "LEADER RANK", "MANAGER RANK"];
-  ctx.fillStyle = "#060A11";
+  const rNames = ["MEMBER", "GUIDER", "LEADER", "MANAGER"];
+  ctx.fillStyle = "#06080C";
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "#00FFA3";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(28, 28, W - 56, H - 56);
-  ctx.strokeStyle = "#00D1FF";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(40, 40, W - 80, H - 80);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#00FFA3";
-  ctx.font = "800 16px monospace";
-  ctx.fillText("GHM21 V3 // 1-POD REACTOR • BNB SMART CHAIN", W / 2, 110);
+  ctx.font = "700 15px monospace";
+  ctx.fillText("GHM21 V3 // FIXED $100 PROTOCOL", W / 2, 100);
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = "900 38px system-ui, sans-serif";
-  ctx.fillText("CERTIFICATE OF LEADERSHIP", W / 2, 168);
+  ctx.font = "900 34px system-ui, sans-serif";
+  ctx.fillText("OFFICIAL LEADERSHIP CERTIFICATE", W / 2, 155);
 
-  const nm = (($('v3CertName')?.value || "COMMANDER NODE").trim()).toUpperCase();
+  const nm = (($('certNameIn')?.value || "BUILDER NODE").trim()).toUpperCase();
   ctx.fillStyle = "#FFD700";
-  ctx.font = "900 40px system-ui, sans-serif";
-  ctx.fillText(nm, W / 2, 255);
+  ctx.font = "900 36px system-ui, sans-serif";
+  ctx.fillText(nm, W / 2, 240);
 
-  ctx.fillStyle = "#909FB2";
-  ctx.font = "700 18px monospace";
-  ctx.fillText(`VERIFIED WALLET: ${state.myAddr}`, W / 2, 298);
-
-  ctx.fillStyle = "rgba(0,255,163,0.12)";
-  ctx.strokeStyle = "#00FFA3";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(W / 2 - 190, 335, 380, 64);
-  ctx.fillRect(W / 2 - 190, 335, 380, 64);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = "900 26px monospace";
-  ctx.fillText(`★ ${rNames[r]} ★`, W / 2, 376);
+  ctx.fillStyle = "#8B9BB0";
+  ctx.font = "700 16px monospace";
+  ctx.fillText(`WALLET: ${state.myAddr}  •  RANK: ${rNames[getRank()]}`, W / 2, 305);
 
   ctx.fillStyle = "#00D1FF";
-  ctx.font = "700 16px monospace";
-  ctx.fillText(`DIRECTS: ${state.directs}  •  TEAM VOL: $${state.teamVol.toFixed(0)} USDT  •  PROMOS: ${state.promosApproved}`, W / 2, 465);
+  ctx.font = "700 15px monospace";
+  ctx.fillText(`DIRECTS: ${state.directs}  •  TEAM VOL: $${state.teamVol}  •  PROMOS: ${state.promos}`, W / 2, 390);
+
   ctx.fillStyle = "#00FFA3";
-  ctx.font = "800 14px monospace";
-  ctx.fillText("ZERO QUEUES • PERMANENTLY LOCKED VAULT • CODE IS LAW", W / 2, 595);
+  ctx.font = "800 13px monospace";
+  ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W / 2, 525);
 }
 
-function downloadV3Cert() {
-  drawV3Cert();
-  const link = document.createElement('a');
-  link.download = "GHM21_V3_Certificate.png";
-  link.href = $('v3CertCanvas').toDataURL("image/png");
-  link.click();
+function downloadCertificate() {
+  renderCertificate();
+  const a = document.createElement('a');
+  a.download = "GHM21_Certificate.png";
+  a.href = $('certCanvas').toDataURL("image/png");
+  a.click();
 }
 
-function renderAll() {
+function render() {
   const now = Math.floor(Date.now() / 1000);
-  $('walTxt').innerText = state.isDemo ? `Demo ${state.myAddr}` : state.myAddr;
-  $('totVolTxt').innerText = `$${state.totalVolume.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  $('myWalletBalTxt').innerText = `$${state.walletUsdt.toFixed(2)}`;
-  $('myTotSprayedTxt').innerText = `$${state.myTotalSprayed.toFixed(2)}`;
+  $('walBtnTxt').innerText = state.myAddr;
+  $('statVol').innerText = `$${state.totalVolume.toFixed(2)}`;
+  $('statWallet').innerText = `$${state.walletUsdt.toFixed(2)}`;
+  $('statBurner').innerText = `$${state.burner.ready.toFixed(2)}`;
 
-  // Banners
-  $('lohAlertBanner').style.display = state.pendingLoh ? 'flex' : 'none';
-  if (state.pendingLoh) {
-    $('lohAlertSub').innerText = `You received $${state.lastCompletedPodPayout.toFixed(2)} USDT live in your wallet! Post LOH ($0) or $1 Skip.`;
-  }
+  // Notices
+  $('lohNotice').style.display = state.pendingLoh ? 'flex' : 'none';
   const inCd = !state.pendingLoh && state.cooldownUntil > now;
-  $('cdAlertBanner').style.display = inCd ? 'flex' : 'none';
-  if (inCd) $('cdClockTxt').innerText = fmtDur(state.cooldownUntil - now);
+  $('cdNotice').style.display = inCd ? 'flex' : 'none';
+  if (inCd) $('cdTimerTxt').innerText = fmtSec(state.cooldownUntil - now);
 
-  // Stage Pod Card
-  const pct = state.podTarget > 0 ? Math.min(100, (state.podFilled / state.podTarget) * 100) : 0;
-  const remUsd = Math.max(0, round2(state.podTarget - state.podFilled));
-  const zone = getZoneForRatio(pct / 100);
+  // Auto-cap selected PH amount to remaining space on the fixed $100 card
+  const remCard = r2(CARD_FIXED_SIZE - state.cardFilled);
+  if (state.selectedAmt > remCard && remCard >= 20) {
+    state.selectedAmt = remCard;
+  }
+  $('phRemHint').innerText = `$${remCard.toFixed(2)} open on Card #${state.cardId}`;
 
-  $('podIdTxt').innerText = `POD #${state.podId} • ACTIVE STAGE`;
-  $('curZoneBadge').innerText = zone.name;
-  $('podSeatsCountTxt').innerText = `${state.coOwners.length} / 10 Co-Owners`;
-  $('podFilledTxt').innerText = `$${state.podFilled.toFixed(2)}`;
-  $('podTargetTxt').innerText = state.podTarget.toFixed(2);
-  $('podRemTxt').innerText = `$${remUsd.toFixed(2)}`;
-  $('podRemSlicesTxt').innerText = (remUsd / 5).toFixed(1);
-  $('nextPodNumLbl').innerText = `Pod #${state.podId + 1}`;
-  $('podPctTxt').innerText = `${Math.floor(pct)}%`;
-  $('podProgressFill').style.width = `${pct.toFixed(1)}%`;
+  [20, 40, 60, 80, 100].forEach(amt => {
+    const b = $('amtBtn_' + amt);
+    b.disabled = amt > remCard;
+    b.classList.toggle('active', state.selectedAmt === amt);
+  });
 
-  $('zLbl1').className = zone.idx === 1 ? 'active-z' : '';
-  $('zLbl2').className = zone.idx === 2 ? 'active-z' : '';
-  $('zLbl3').className = zone.idx === 3 ? 'active-z' : '';
+  const units = Math.round(state.selectedAmt / UNIT_BASE);
+  const checkout = r2(state.selectedAmt + units * UNIT_FEE);
+  const ret = r2(units * UNIT_PAYOUT);
+  const net = r2(ret - checkout);
+  $('phSummaryTxt').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> <small>($${state.selectedAmt} Card + $${(units * UNIT_FEE).toFixed(0)} Fee)</small> &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> <small>(+$${net.toFixed(2)} Net)</small>`;
 
-  const myCur = state.coOwners.find(o => o.isMe);
-  const myNxt = state.nextContributors.find(c => c.isMe);
-  $('myActiveSeatStatus').innerHTML = myCur
-    ? `🟢 Inside Pod #${state.podId}: <b>$${myCur.received.toFixed(2)} / $${myCur.owed.toFixed(2)} Sprayed</b>`
-    : `⚪ Inside Pod #${state.podId}: <b>$0.00</b>`;
-  $('myNextSeatStatus').innerHTML = myNxt
-    ? `🚀 Locked for Pod #${state.podId + 1}: <b class="green">$${myNxt.owed.toFixed(2)} Target</b>`
-    : `🚀 Queued for Pod #${state.podId + 1}: <b>$0.00</b>`;
+  const phBtn = $('phSubmitBtn');
+  if (state.pendingLoh) {
+    phBtn.innerText = "Submit LOH First";
+    phBtn.disabled = false;
+  } else if (inCd) {
+    phBtn.innerText = "Cooldown Active";
+    phBtn.disabled = true;
+  } else {
+    phBtn.innerText = `Provide Help ($${checkout.toFixed(0)})`;
+    phBtn.disabled = false;
+  }
 
-  $('coOwnersList').innerHTML = state.coOwners.map((o, i) => {
-    const remO = Math.max(0, round2(o.owed - o.received));
-    return `<div class="owner-chip ${o.isMe ? 'is-me' : ''}">
-      <div class="owner-left">
-        <span class="owner-addr">#${i + 1} ${o.addr} ${o.isMe ? '★' : ''}</span>
-        <span class="owner-sub">${o.label} • Paid $${o.received.toFixed(2)}</span>
-      </div>
-      <div class="owner-amt">$${remO.toFixed(2)}<div class="owner-sub">left</div></div>
+  // Active Fixed $100 Card
+  const pct = Math.min(100, Math.round((state.cardFilled / CARD_FIXED_SIZE) * 100));
+  $('cardTitleTxt').innerText = `ACTIVE CARD #${state.cardId}`;
+  $('cardLeftBadge').innerText = `$${remCard.toFixed(2)} Left`;
+  $('cardFilledTxt').innerText = `$${state.cardFilled.toFixed(2)}`;
+  $('cardPctTxt').innerText = `${pct}%`;
+  $('cardBarFill').style.width = `${pct}%`;
+
+  const myCur = state.activeRecipients.find(r => r.isMe);
+  const myCurRem = myCur ? r2(myCur.owed - myCur.received) : 0;
+  const myQueued = state.turnQueue.filter(q => q.isMe).reduce((s, q) => s + q.remOwed, 0);
+  const totQueued = state.turnQueue.reduce((s, q) => s + q.remOwed, 0);
+  const waitingExcess = r2(Math.max(0, totQueued - CARD_FIXED_SIZE));
+
+  $('myActiveShareTxt').innerText = myCur ? `$${myCurRem.toFixed(2)} left` : "$0.00";
+  $('myNextTurnTxt').innerText = `$${myQueued.toFixed(2)}`;
+  $('turnExcessTxt').innerText = `$${waitingExcess.toFixed(2)}`;
+  $('totExcessBurnedTxt').innerText = `$${state.burner.totalBurned.toFixed(2)}`;
+  $('cardsDoneTxt').innerText = `${state.cardsCleared} Card${state.cardsCleared === 1 ? '' : 's'} Cleared`;
+
+  $('recipientList').innerHTML = state.activeRecipients.map((r, idx) => {
+    const left = r2(Math.max(0, r.owed - r.received));
+    return `<div class="rec-row ${r.isMe ? 'me' : ''}">
+      <span>#${idx + 1} ${r.addr} ${r.isMe ? '(You)' : ''}</span>
+      <span>Paid $${r.received.toFixed(2)} &bull; <b class="green">$${left.toFixed(2)} left</b></span>
     </div>`;
   }).join("");
 
-  // Slice Dock
-  const sCnt = state.selectedSlices;
-  const checkoutCost = sCnt * 6;
-  const nextVal = round2(sCnt * 5 * zone.mult);
-  const netGain = round2(nextVal - checkoutCost);
-  $('slicePreviewTxt').innerHTML = `${sCnt} Slice${sCnt > 1 ? 's' : ''} (<b>$${checkoutCost.toFixed(2)}</b>) → Enters Pod #${state.podId + 1} at <b class="green">$${nextVal.toFixed(2)}</b> (+$${netGain.toFixed(2)} / +${zone.netPct}% Net)`;
-  $('mySliceCapTxt').innerText = `My Cap: ${state.mySlicesThisPod}/5 Slices`;
+  // 4-Stream Vault Burner
+  $('vaultReadyInline').innerText = `Ready: $${state.burner.ready.toFixed(2)} USDT`;
+  $('str1Txt').innerText = `$${state.burner.s1_checkout.toFixed(2)}`;
+  $('str2Txt').innerText = `$${state.burner.s2_matrix.toFixed(2)}`;
+  $('str3Txt').innerText = `$${state.burner.s3_loh.toFixed(2)}`;
+  $('str4Txt').innerText = `$${state.burner.s4_passesTips.toFixed(2)}`;
 
-  const buyBtn = $('buySliceBtn');
-  if (state.pendingLoh) {
-    buyBtn.innerText = "📢 Submit LOH First";
-    buyBtn.classList.add('blink');
-    buyBtn.disabled = false;
-  } else if (inCd) {
-    buyBtn.innerText = `⏳ Cooldown (${fmtDur(state.cooldownUntil - now)})`;
-    buyBtn.classList.remove('blink');
-    buyBtn.disabled = true;
-  } else if (state.mySlicesThisPod >= 5) {
-    buyBtn.innerText = "5/5 Pod Cap Reached";
-    buyBtn.classList.remove('blink');
-    buyBtn.disabled = true;
-  } else {
-    buyBtn.innerText = `⚡ Spray $${checkoutCost.toFixed(2)}`;
-    buyBtn.classList.remove('blink');
-    buyBtn.disabled = false;
-  }
-
-  $('compResInlineTxt').innerText = `$${state.vault.compressor.toFixed(2)}`;
-  $('zeroSeatBurnTxt').innerText = `🔥 Zero-Seat Burned: $${state.zeroSeatBurnedTotal.toFixed(2)}`;
-  $('podsClearedTxt').innerText = `${state.podsCompleted} Pod${state.podsCompleted === 1 ? '' : 's'} Completed`;
-
-  $('liveSprayLog').innerHTML = state.logs.map(l =>
-    `<div class="log-row"><span>${l.msg}</span><b class="cyan">${l.tag}</b></div>`
-  ).join("");
-
-  // Tab 2: Team & V2 Bridge
+  // Tasks & Team View
   const glRem = Math.max(0, state.greenLightUntil - now);
-  $('greenLightTxt').innerText = glRem > 0 ? `🟢 24H GREEN LIGHT ACTIVE (${fmtDur(glRem)})` : `🔴 EXPIRED (Post Promo or $2 Pass)`;
-  $('greenLightTxt').style.color = glRem > 0 ? 'var(--green)' : 'var(--red)';
+  $('glStatusBadge').innerText = glRem > 0 ? `Active (${fmtSec(glRem)})` : "Expired";
+  const rk = getRank();
+  const rkNames = ["Member", "Guider", "Leader", "Manager"];
+  $('myRankName').innerText = rkNames[rk];
+  $('myDirVol').innerText = `${state.directs} / $${state.teamVol}`;
+  $('myRefEarned').innerText = `$${state.refEarned.toFixed(2)}`;
+  $('promosCountLbl').innerText = `${state.promos} Promo${state.promos === 1 ? '' : 's'} Verified`;
 
-  const r = computeRank(state);
-  const rLabels = ["👤 Member", "🧭 Guider", "🏅 Leader", "👑 Manager"];
-  $('teamRankTxt').innerText = rLabels[r];
-  $('teamStatsTxt').innerText = `${state.directs} / $${state.teamVol.toFixed(0)}`;
-  $('teamPromosTxt').innerText = `${state.promosApproved} Promo${state.promosApproved === 1 ? '' : 's'}`;
-  $('myMatrixEarnedTxt').innerText = `Earned: $${state.myMatrixEarned.toFixed(2)} USDT`;
-
-  const unlockedLvls = r === 0 ? 1 : (r === 1 ? 2 : (r === 2 ? 3 : 5));
-  for (let lv = 1; lv <= 5; lv++) {
-    const cell = $('mLvl' + lv);
-    const isUnl = lv <= unlockedLvls;
-    cell.classList.toggle('unlocked', isUnl);
-    const pcts = ["5.0%", "2.0%", "1.4%", "0.8%", "0.8%"];
-    cell.querySelector('small').innerText = `${pcts[lv - 1]} / slice ${isUnl ? '✓' : '🔒'}`;
+  const unl = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
+  for (let i = 1; i <= 5; i++) {
+    $('mBox' + i).classList.toggle('unlocked', i <= unl);
   }
+  $('mgrPoolTxt').innerText = `$${state.mgrPool.toFixed(2)} USDT`;
+  $('mgrClaimBtn').disabled = !(rk === 3 && !state.mgrClaimed && glRem > 0);
 
-  $('mgrPoolAmtTxt').innerText = `$${state.vault.mgrPool.toFixed(2)} USDT`;
-  $('claimMgrBtn').disabled = !(r === 3 && !state.mgrClaimedToday && glRem > 0);
+  $('v2DefTxt').innerText = `$${state.v2Deficit.toFixed(2)}`;
+  $('v2ClaimTxt').innerText = `$${state.v2Claimable.toFixed(2)}`;
+  $('v2ClaimBtn').disabled = state.v2Claimable <= 0;
+  $('v2ClaimBtn').innerText = state.v2Claimable > 0 ? `Claim $${state.v2Claimable.toFixed(2)}` : "Claimed";
 
-  $('v2RemDefTxt').innerText = `$${state.v2DeficitRem.toFixed(2)}`;
-  $('v2ClaimableTxt').innerText = `$${state.v2Claimable.toFixed(2)} USDT`;
-  $('v2PoolBalTxt').innerText = `$${state.vault.v2Bridge.toFixed(2)} USDT`;
-  const v2Btn = $('claimV2BridgeBtn');
-  v2Btn.disabled = state.v2Claimable <= 0 || state.v2DeficitRem <= 0;
-  v2Btn.innerText = state.v2Claimable > 0 ? `💸 Claim $${state.v2Claimable.toFixed(2)} V2 Rebate` : "✓ V2 Batch Claimed";
-
-  // Tab 3: Competitions & Promo Feed
-  $('compEscrowTxt').innerText = `$${state.vault.compEscrow.toFixed(2)} USDT`;
-  $('spot2State').innerText = state.comp.spot2Open ? "OPEN 🔥" : "Claimed by YOU ✓";
-  $('myCompProgTxt').innerHTML = `Your Progress: <b>${state.comp.dirGain}/3 Dir</b> • <b>$${state.comp.volGain}/$300 Vol</b> • <b>${state.comp.promoGain}/2 Promos</b>`;
-
-  const cBtn = $('v3CompActionBtn');
-  if (state.comp.claimed) {
-    cBtn.innerText = "🏆 Paid $30.00 From Vault ✓";
-    cBtn.disabled = true;
-    cBtn.classList.remove('blink');
-  } else if (state.comp.qualifiedRank === 2) {
-    cBtn.innerText = "🏆 Claim $30.00 From Vault!";
-    cBtn.disabled = false;
-    cBtn.classList.add('blink');
-  } else if (state.comp.entered) {
-    cBtn.innerText = "⏳ Auto-Tracking On-Chain";
-    cBtn.disabled = true;
-    cBtn.classList.remove('blink');
-  } else {
-    cBtn.innerText = "🎯 Enter Free";
-    cBtn.disabled = false;
-    cBtn.classList.remove('blink');
-  }
-
-  $('feedCountTxt').innerText = `${state.feed.length} Active`;
-  $('v3FeedList').innerHTML = state.feed.map(f => `
-    <div class="feed-item">
+  // Feed View
+  $('feedCntLbl').innerText = `${state.feed.length} Posts`;
+  $('feedList').innerHTML = state.feed.map(f => `
+    <div class="feed-row">
       <div>
-        <b>${f.approved ? '✅' : '⏳'} ${f.author}</b>
-        <a href="${f.url}" target="_blank" rel="noopener" style="color:var(--cyan);font-size:11.5px;display:block">${f.url.slice(0, 44)}... ↗</a>
+        <b>${f.ok ? '✓' : '⏳'} ${f.author}</b>
+        <a href="${f.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);font-size:11.5px">${f.url.slice(0, 42)}...</a>
       </div>
-      <div class="btn-group">
-        ${!f.approved ? `<button class="btn-sm" onclick="approveFeedItem(${f.id})">✓ Approve (Demo)</button>` : ''}
-        <button class="btn-sm cyan" onclick="tipFeedItem(${f.id})">👏 $1 Tip (${f.tips})</button>
+      <div class="demo-btns">
+        ${!f.ok ? `<button class="ghost-btn" onclick="approvePost(${f.id})">Approve (Demo)</button>` : ''}
+        <button class="ghost-btn" onclick="tipPost(${f.id})">$1 Tip (${f.tips})</button>
       </div>
     </div>
   `).join("");
 
-  // Vault Modal Totals
-  const totV = state.vault.compressor + state.vault.v2Bridge + state.vault.compEscrow + state.vault.mgrPool + state.vault.safetyNet;
-  $('totVaultModalTxt').innerText = `$${totV.toFixed(2)} USDT`;
-  $('vbCompTxt').innerText = `$${state.vault.compressor.toFixed(2)}`;
-  $('vbV2Txt').innerText = `$${state.vault.v2Bridge.toFixed(2)}`;
-  $('vbPrizeTxt').innerText = `$${state.vault.compEscrow.toFixed(2)}`;
-  $('vbMgrTxt').innerText = `$${state.vault.mgrPool.toFixed(2)}`;
-  $('vbSafeTxt').innerText = `$${state.vault.safetyNet.toFixed(2)}`;
+  // Competition View
+  $('compEscrowBadge').innerText = `$${state.comp.escrow.toFixed(0)} Escrowed in Vault`;
+  $('p2Status').innerText = state.comp.claimed ? "Claimed by You" : "OPEN";
+  $('compProgTxt').innerText = `Progress: ${state.comp.dir}/3 Dir • $${state.comp.vol}/$300 Vol • ${state.comp.prm}/2 Promos`;
+  const cb = $('compActionBtn');
+  if (state.comp.claimed) {
+    cb.innerText = "Paid $30 ✓";
+    cb.disabled = true;
+  } else if (state.comp.qualified) {
+    cb.innerText = "Claim $30 From Vault";
+    cb.disabled = false;
+  } else if (state.comp.entered) {
+    cb.innerText = "Auto-Tracking";
+    cb.disabled = true;
+  } else {
+    cb.innerText = "Enter Free";
+    cb.disabled = false;
+  }
 }
 
 setInterval(() => {
-  if (state.cooldownUntil > 0 || state.greenLightUntil > 0) renderAll();
+  if (state.cooldownUntil > 0 || state.greenLightUntil > 0) render();
 }, 1000);
 
 window.onload = () => {
-  state = createInitialState();
-  renderAll();
+  state = initState();
+  render();
 };
