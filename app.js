@@ -238,7 +238,6 @@ async function refreshChainData() {
       chainState.usdtBal = numUsd(bal);
     }
 
-    // Active Card Recipients
     chainState.activeRecipients = activeRecs.map(r => ({
       wallet: r.wallet,
       owed: numUsd(r.owed),
@@ -246,10 +245,8 @@ async function refreshChainData() {
       rem: Math.max(0, numUsd(r.owed) - numUsd(r.received))
     }));
 
-    // Fetch PH / GH / Team stats for displayed wallets + Dropped-Down Next Turn Contributors from events
     await hydrateMarketplaceProfilesAndQueue(prov, proto);
 
-    // Fetch up to 15 latest promos for Tasks & Feed
     const totalP = Number(promoCnt);
     const fetchCnt = Math.min(15, totalP);
     const pPromises = [];
@@ -270,7 +267,6 @@ async function hydrateMarketplaceProfilesAndQueue(prov, proto) {
     const fromBlk = Math.max(0, latest - 15000);
     const phLogs = await proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest);
 
-    // Build Dropped-Down Next Turn Queue from recent contributors whose activeOwed > activeCard share
     const recentWallets = [];
     for (let i = phLogs.length - 1; i >= 0; i--) {
       const w = phLogs[i].args.member;
@@ -295,7 +291,6 @@ async function hydrateMarketplaceProfilesAndQueue(prov, proto) {
     });
     chainState.recipientProfiles = profMap;
 
-    // Contributors who paid and dropped down waiting for next $100 card(s)
     const activeOnStageMap = {};
     chainState.activeRecipients.forEach(r => {
       const k = r.wallet.toLowerCase();
@@ -303,7 +298,6 @@ async function hydrateMarketplaceProfilesAndQueue(prov, proto) {
     });
 
     const nextList = [];
-    // Chronological order (oldest waiting first = #1, #2, #3...)
     const chronoWallets = [...recentWallets].reverse();
     chronoWallets.forEach(w => {
       const k = w.toLowerCase();
@@ -356,7 +350,7 @@ async function provideHelpTx() {
     toast(`Submitting $${baseUsd} Provide Help...`);
     const tx = await proto.provideHelp(baseWei, urlSponsor);
     await tx.wait();
-    toast("Provide Help confirmed on-chain!");
+    toast("Provide Help confirmed! Card updated.");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -644,9 +638,9 @@ function parseRevertReason(err) {
   const raw = String(err?.shortMessage || err?.message || err);
   if (raw.includes("PendingLetterOfHappiness")) return "Please submit your Letter of Happiness first.";
   if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is still active.";
-  if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 pending) reached.";
+  if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 expected) reached.";
   if (raw.includes("InvalidAmount")) return "Invalid $20 unit amount for remaining space on this $100 card.";
-  if (raw.includes("Use member wallet") || raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself — switch to a secondary member wallet to test Provide Help, or check contract state.";
+  if (raw.includes("Use member wallet") || raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself — switch to a secondary member wallet to test Provide Help, or verify Vault is locked.";
   return raw.slice(0, 180);
 }
 
@@ -658,28 +652,19 @@ function renderTopAndDock() {
   $('walAddrTxt').innerText = userAddress ? shortAddr(userAddress) : "Connect Wallet";
   $('staffNavBtn').style.display = chainState.isCoordinator ? 'inline-block' : 'none';
 
+  // Unique V3 Pulse Strip
   $('hdrVolTxt').innerText = `${chainState.totalVol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+  $('hdrClearedTxt').innerText = `${chainState.cardsCleared} Card${chainState.cardsCleared === 1 ? '' : 's'}`;
+  const burnerReady = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
+  $('hdrBurnerTxt').innerText = `$${burnerReady.toFixed(2)}`;
+
   if (chainState.lastAct > 0) {
     const mins = Math.max(0, Math.floor((now - chainState.lastAct) / 60));
-    $('hdrActTxt').innerText = `⚡ Act: ${mins}m ago • BNB`;
+    $('hdrActTxt').innerText = `⚡ ${mins}m ago • BNB`;
   }
 
-  // Pos / Pending / Next
   const m = chainState.member;
-  const pendingUsd = m ? numUsd(m.activeOwed) : 0;
-  $('hdrPendingTxt').innerText = `$${pendingUsd.toFixed(2)}`;
-
-  let posLabel = "—";
-  if (userAddress) {
-    const onStage = chainState.activeRecipients.some(r => r.wallet.toLowerCase() === userAddress.toLowerCase() && r.rem > 0.01);
-    if (onStage) {
-      posLabel = `#1 (Active Card #${chainState.cardId})`;
-    } else {
-      const qIdx = chainState.nextTurnContributors.findIndex(q => q.wallet.toLowerCase() === userAddress.toLowerCase());
-      if (qIdx >= 0) posLabel = `#${qIdx + 1} (Next Queue)`;
-    }
-  }
-  $('hdrPosTxt').innerText = posLabel;
+  $('lohNoticeBanner').style.display = (m && m.pendingLoh) ? 'flex' : 'none';
 
   const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
   if (selectedBaseUsd > openUsd && openUsd >= 20) selectedBaseUsd = openUsd;
@@ -696,49 +681,52 @@ function renderTopAndDock() {
   const ret = units * 26;
   const net = ret - checkout;
 
-  $('phLeftLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Get <b class="green">$${ret.toFixed(2)}</b> (+$${net} Net)`;
-  const burnerReady = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
-  $('phRightLine').innerText = `Open: $${openUsd.toFixed(2)} | Burner: $${burnerReady.toFixed(2)}`;
+  $('phLeftLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
+  $('phRightLine').innerText = `$${openUsd.toFixed(2)} Open on Card #${chainState.cardId}`;
 
   const mainBtn = $('mainPhBtn');
   if (!userAddress) {
-    $('hdrNextTxt').innerText = "Connect Wallet";
     mainBtn.innerText = `Provide Help ($${checkout})`;
     mainBtn.classList.remove('blink');
     mainBtn.disabled = false;
   } else if (m && m.pendingLoh) {
-    $('hdrNextTxt').innerText = "Submit LOH";
     mainBtn.innerText = "📢 Submit LOH";
     mainBtn.classList.add('blink');
     mainBtn.disabled = false;
   } else if (m && Number(m.cooldownUntil) > now) {
     const remSec = Number(m.cooldownUntil) - now;
     const mm = Math.floor(remSec / 60), ss = remSec % 60;
-    const tStr = `${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
-    $('hdrNextTxt').innerText = `Cooldown (${tStr})`;
-    mainBtn.innerText = `⏳ ${tStr}`;
+    mainBtn.innerText = `⏳ Cooldown ${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
     mainBtn.classList.remove('blink');
     mainBtn.disabled = true;
   } else {
-    $('hdrNextTxt').innerText = `Provide Help ($${checkout})`;
     mainBtn.innerText = `Provide Help ($${checkout})`;
     mainBtn.classList.remove('blink');
     mainBtn.disabled = openUsd < 20;
   }
 }
 
-function renderMarketplace() {
-  $('mktCardId').innerText = chainState.cardId;
-  const q = ($('searchInput').value || "").trim().toLowerCase();
+function renderStageAndMarketplace() {
+  const filled = Math.min(100, Math.max(0, chainState.cardFilled));
+  const left = Math.max(0, 100 - filled);
+  const pct = Math.min(100, Math.round(filled));
+
+  // Restored Increasing V3 Active Card Progress Header & Bar
+  $('stageCardTitle').innerText = `ACTIVE CARD #${chainState.cardId}`;
+  $('stageLeftBadge').innerText = `$${left.toFixed(2)} Left`;
+  $('stageFilledTxt').innerText = `$${filled.toFixed(2)}`;
+  $('stagePctTxt').innerText = `${pct}%`;
+  $('stageBarFill').style.width = `${pct}%`;
+
+  const myExpected = chainState.member ? numUsd(chainState.member.activeOwed) : 0;
+  $('myShareHint').innerText = myExpected > 0 ? `My Expected: $${myExpected.toFixed(2)}` : "Zero-Custody ✓";
 
   // 1. Active $100 Card Recipients
-  const activeFiltered = chainState.activeRecipients.filter(r => !q || r.wallet.toLowerCase().includes(q));
   const activeBox = $('activeCardStack');
-
-  if (!activeFiltered.length) {
+  if (!chainState.activeRecipients.length) {
     activeBox.innerHTML = `<div class="empty-row">Syncing Active Card #${chainState.cardId}...</div>`;
   } else {
-    activeBox.innerHTML = activeFiltered.map((r, idx) => {
+    activeBox.innerHTML = chainState.activeRecipients.map((r, idx) => {
       const pf = chainState.recipientProfiles[r.wallet.toLowerCase()] || { ph: 0, gh: 0, team: 0 };
       const isMine = userAddress && r.wallet.toLowerCase() === userAddress.toLowerCase();
       return `
@@ -749,21 +737,22 @@ function renderMarketplace() {
             <button class="mc-copy" onclick="copyStr('${r.wallet}', this)" title="Copy Address">⧉</button>
             <span class="mc-meta">PH:$${pf.ph.toFixed(0)} &bull; GH:$${pf.gh.toFixed(0)} &bull; 👥${pf.team}</span>
           </div>
-          <div class="mc-amt">$${r.rem.toFixed(2)}</div>
+          <div class="mc-right">
+            <div class="mc-amt">$${r.rem.toFixed(2)}</div>
+            <div class="mc-sub">Paid $${r.received.toFixed(0)}/$${r.owed.toFixed(0)}</div>
+          </div>
         </div>
       `;
     }).join("");
   }
 
-  // 2. Dropped-Down Contributors Waiting Next Turn
-  const nextFiltered = chainState.nextTurnContributors.filter(c => !q || c.wallet.toLowerCase().includes(q));
-  $('queueCountLbl').innerText = `${chainState.nextTurnContributors.length} IN LINE`;
+  // 2. Dropped-Down Marketplace Queue
+  $('queueCountLbl').innerText = `${chainState.nextTurnContributors.length} WAITING`;
   const nextBox = $('nextQueueStack');
-
-  if (!nextFiltered.length) {
-    nextBox.innerHTML = `<div class="empty-row">Contributors who Provide Help drop down here for the next $100 card.</div>`;
+  if (!chainState.nextTurnContributors.length) {
+    nextBox.innerHTML = `<div class="empty-row">Every member who Provides Help drops down here with their expected payout.</div>`;
   } else {
-    nextBox.innerHTML = nextFiltered.map((c, idx) => {
+    nextBox.innerHTML = chainState.nextTurnContributors.map((c, idx) => {
       const isMine = userAddress && c.wallet.toLowerCase() === userAddress.toLowerCase();
       return `
         <div class="mkt-card ${isMine ? 'is-mine' : ''}">
@@ -773,7 +762,10 @@ function renderMarketplace() {
             <button class="mc-copy" onclick="copyStr('${c.wallet}', this)" title="Copy Address">⧉</button>
             <span class="mc-meta">PH:$${c.ph.toFixed(0)} &bull; GH:$${c.gh.toFixed(0)} &bull; 👥${c.team}</span>
           </div>
-          <div class="mc-amt">$${c.waiting.toFixed(2)}</div>
+          <div class="mc-right">
+            <div class="mc-amt">$${c.waiting.toFixed(2)}</div>
+            <div class="mc-sub">Expected</div>
+          </div>
         </div>
       `;
     }).join("");
@@ -791,7 +783,7 @@ function renderModals() {
   $('dshTotPh').innerText = `$${acc ? fmtUsd(acc.totalCheckoutPaid) : '0.00'}`;
   $('dshTotGh').innerText = `$${acc ? fmtUsd(acc.totalPayoutReceived) : '0.00'}`;
   $('dshActiveOwed').innerText = `$${m ? fmtUsd(m.activeOwed) : '0.00'}`;
-  $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active Member" : "Not Joined");
+  $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active Member" : "Ready");
   $('dshV2PoolTag').innerText = `Pool: $${v ? fmtUsd(v.v2BridgePool) : '0.00'}`;
   $('dshV2Claimed').innerText = `$${acc ? fmtUsd(acc.v2RebateClaimed) : '0.00'}`;
 
@@ -858,6 +850,7 @@ function renderModals() {
   if (v) {
     $('vltBurner').innerText = `$${fmtUsd(v.burnerReady)}`;
     $('vltTotBurned').innerText = `$${fmtUsd(v.totalExcessBurned)}`;
+    $('vltWaitingEx').innerText = `$${chainState.waitingExcess.toFixed(2)}`;
     $('vltCompPool').innerText = `$${fmtUsd(v.compPool)}`;
     $('vltSafety').innerText = `$${fmtUsd(v.safetyReserve)}`;
     $('vltS1').innerText = `$${fmtUsd(v.stream1Checkout)}`;
@@ -910,7 +903,7 @@ function renderModals() {
 
 function renderAllUI() {
   renderTopAndDock();
-  renderMarketplace();
+  renderStageAndMarketplace();
   renderModals();
 }
 
@@ -921,7 +914,7 @@ function drawCert() {
   const rNames = ["MEMBER", "GUIDER", "LEADER", "MANAGER"];
   const rk = chainState.member ? Number(chainState.member.rank) : 0;
 
-  ctx.fillStyle = "#05080B";
+  ctx.fillStyle = "#06080C";
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "#00FFA3";
   ctx.lineWidth = 3;
@@ -930,7 +923,7 @@ function drawCert() {
   ctx.textAlign = "center";
   ctx.fillStyle = "#00FFA3";
   ctx.font = "800 15px monospace";
-  ctx.fillText("GHM21 // FIXED $100 MARKETPLACE PROTOCOL", W / 2, 95);
+  ctx.fillText("GHM21 V3 // FIXED $100 MARKETPLACE PROTOCOL", W / 2, 95);
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "900 34px system-ui, sans-serif";
   ctx.fillText("CERTIFICATE OF LEADERSHIP", W / 2, 150);
@@ -940,7 +933,7 @@ function drawCert() {
   ctx.font = "900 36px system-ui, sans-serif";
   ctx.fillText(nm, W / 2, 235);
 
-  ctx.fillStyle = "#7F90A4";
+  ctx.fillStyle = "#8B9BB0";
   ctx.font = "700 16px monospace";
   ctx.fillText(`WALLET: ${userAddress ? shortAddr(userAddress) : '0x...'}  •  RANK: ${rNames[rk]}`, W / 2, 300);
 
@@ -958,7 +951,7 @@ function drawCert() {
 function downloadCertPng() {
   drawCert();
   const a = document.createElement('a');
-  a.download = "GHM21_Certificate.png";
+  a.download = "GHM21_V3_Certificate.png";
   a.href = $('certCv').toDataURL("image/png");
   a.click();
 }
