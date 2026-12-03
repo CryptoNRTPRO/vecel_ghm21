@@ -1,17 +1,16 @@
 const $ = id => document.getElementById(id);
 
-// LIVE DEPLOYED GHM21 V3 CONTRACTS ON REAL BNB SMART CHAIN (CHAIN ID 56 - REAL BNB GAS + MOCK USDT)
+// REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT TEST DEPLOYMENT
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
 const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
 
-const TARGET_CHAIN_ID = 56;
-const TARGET_CHAIN_HEX = "0x38";
-const BSC_MAINNET_RPCS = [
+const CHAIN_ID = 56;
+const CHAIN_HEX = "0x38";
+const RPCS = [
   "https://bsc-rpc.publicnode.com",
   "https://bsc-dataseed1.bnbchain.org",
-  "https://bsc-dataseed2.bnbchain.org",
-  "https://bsc-dataseed.binance.org"
+  "https://bsc-dataseed2.bnbchain.org"
 ];
 
 const ABI_USDT = [
@@ -26,7 +25,7 @@ const ABI_VAULT = [
   "function fundVaultPool(uint8 _poolId, uint256 _amount) external"
 ];
 
-const ABI_PROTOCOL = [
+const ABI_PROTO = [
   "function operationsWallet() external view returns (address)",
   "function provideHelp(uint256 _baseAmount, address _sponsor) external",
   "function burnWaitingExcess() external",
@@ -42,6 +41,7 @@ const ABI_PROTOCOL = [
   "function setTaskAuditor(address _auditorWallet, bool _active) external",
   "function verifyPromoLink(uint32 _promoId, bool _approved, string _feedback) external",
   "function startCompetitionRound(tuple(uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 firstPrize, uint128 secondPrize, uint128 thirdPrize, uint32 durationHours) _cfg) external",
+  "function finalizeExpiredCompetition() external",
   "function getActiveCardRecipients() external view returns (tuple(address wallet, uint128 owed, uint128 received)[])",
   "function getDashboardSnapshot(address _user) external view returns (tuple(uint256 totalVolume, uint256 cardId, uint256 cardFilled, uint256 cardsCleared, uint256 waitingExcess, uint256 lastActivityTime, bool safetyNetActivated, tuple(address sponsor, bool registered, bool pendingLoh, uint40 cooldownUntil, uint40 greenLightUntil, uint32 directs, uint32 verifiedPromos, uint8 rank, uint128 activeOwed) member, tuple(uint128 teamVolume, uint128 totalCheckoutPaid, uint128 totalPayoutReceived, uint128 totalReferralEarned, uint128 v2RebateClaimed, uint40 lastManagerClaimDay, uint40 lastV2ClaimDay, bool safetyClaimed) accounting, bool isCoordinator))",
   "function getPromoCount() external view returns (uint256)",
@@ -50,621 +50,444 @@ const ABI_PROTOCOL = [
   "event ProvideHelpCompleted(address indexed member, uint256 baseAmount, uint256 feeAmount, uint256 indexed cardId)",
   "event InstantCardPayout(address indexed recipient, uint256 amount, uint256 indexed cardId)",
   "event QueueExcessBurned(address indexed recipient, uint256 amount)",
-  "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)"
+  "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)",
+  "event LetterOfHappinessSkipped(address indexed member, uint256 feeToBurner)"
 ];
 
-let readProvider = null;
-let rawWalletProvider = null;
-let userAddress = null;
-let walletChainId = null;
-let selectedBaseUsd = 20;
-let armedTapUsd = 20;
-let urlSponsor = "0x0000000000000000000000000000000000000000";
-const isTouchDevice = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
+let readProv = null;
+let rawWal = null;
+let userAddr = null;
+let walChain = null;
+let selUsd = 20;
+let armedUsd = 20;
+let sponsorAddr = "0x0000000000000000000000000000000000000000";
+const isTouch = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
-let chainState = {
-  opsWallet: "",
-  totalVol: 0,
+let st = {
+  ops: "",
+  vol: 0,
   cardId: 1,
-  cardFilled: 0,
-  cardsCleared: 0,
-  waitingExcess: 0,
+  filled: 0,
+  cleared: 0,
+  waitEx: 0,
   lastAct: 0,
   usdtBal: 0,
-  member: null,
-  accounting: null,
-  isCoordinator: false,
+  mem: null,
+  acc: null,
+  isCoord: false,
   vault: null,
-  activeRecipients: [],
-  currentCardPayers: [],
-  completedPayouts: [],
+  receivingMembers: [],
+  bookingMembers: [],
+  completedCards: [],
+  liveEvents: [],
   promos: [],
   compRound: null,
-  compProg: null
+  compProg: null,
+  latestBlock: 0
 };
 
-function fmtUsd(weiVal, dec = 2) {
-  try { return Number(ethers.formatUnits(weiVal || 0n, 18)).toFixed(dec); } catch { return (0).toFixed(dec); }
-}
-function numUsd(weiVal) {
-  try { return Number(ethers.formatUnits(weiVal || 0n, 18)); } catch { return 0; }
-}
-function shortAddr(a) {
-  if (!a || a.length < 10) return "—";
-  return a.slice(0, 6) + ".." + a.slice(-4);
-}
+const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
+const fmtU = (v, d = 2) => numU(v).toFixed(d);
+const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + ".." + a.slice(-4));
 
-function toast(msg) {
+function toast(m) {
   const w = $('toastWrap');
   if (!w) return;
   const d = document.createElement('div');
   d.className = 'toast-msg';
-  d.innerText = msg;
+  d.innerText = m;
   w.appendChild(d);
-  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3200);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
 }
 
-function openModal(id) {
+function openMod(id) {
   $(id).style.display = 'flex';
   if (id === 'certModal') drawCert();
-  if (id === 'dashModal') loadHistoryLogs();
+  if (id === 'dashModal') renderHistoryModal();
 }
-function closeModal(id) { $(id).style.display = 'none'; }
+function closeMod(id) { $(id).style.display = 'none'; }
 
-function copyStr(txt, btn) {
-  if (!txt) return;
-  if (navigator.clipboard) navigator.clipboard.writeText(txt);
-  if (btn) {
-    const old = btn.innerText;
-    btn.innerText = "✓";
-    setTimeout(() => btn.innerText = old, 900);
-  }
+function copyTxt(t, b) {
+  if (navigator.clipboard) navigator.clipboard.writeText(t);
+  if (b) { const o = b.innerText; b.innerText = "✓"; setTimeout(() => b.innerText = o, 900); }
   toast("Copied");
 }
 
-// ================= BULLETPROOF BNB SMART CHAIN (56) MULTI-WALLET ENGINE =================
-
-async function getReadProvider() {
-  if (readProvider) return readProvider;
-  for (const url of BSC_MAINNET_RPCS) {
+async function getReader() {
+  if (readProv) return readProv;
+  for (const u of RPCS) {
     try {
-      const p = new ethers.JsonRpcProvider(url, TARGET_CHAIN_ID, { staticNetwork: true });
-      const code = await p.getCode(ADDR_PROTOCOL);
-      if (code && code !== "0x") {
-        readProvider = p;
-        return p;
-      }
-    } catch (e) {}
+      const p = new ethers.JsonRpcProvider(u, CHAIN_ID, { staticNetwork: true });
+      const c = await p.getCode(ADDR_PROTOCOL);
+      if (c && c !== "0x") { readProv = p; return p; }
+    } catch {}
   }
-  // Fallback to first healthy BNB Chain RPC
-  for (const url of BSC_MAINNET_RPCS) {
-    try {
-      const p = new ethers.JsonRpcProvider(url, TARGET_CHAIN_ID, { staticNetwork: true });
-      await p.getBlockNumber();
-      readProvider = p;
-      return p;
-    } catch (e) {}
-  }
-  readProvider = new ethers.JsonRpcProvider(BSC_MAINNET_RPCS[0], TARGET_CHAIN_ID, { staticNetwork: true });
-  return readProvider;
+  readProv = new ethers.JsonRpcProvider(RPCS[0], CHAIN_ID, { staticNetwork: true });
+  return readProv;
 }
 
-function pickInjectedProvider(kind) {
+function getInjected(kind) {
   if (kind === 'tokenpocket' && window.tokenpocket?.ethereum) return window.tokenpocket.ethereum;
   if (kind === 'trust' && window.trustwallet) return window.trustwallet;
   if (kind === 'safepal' && window.safepalProvider) return window.safepalProvider;
   if (window.ethereum?.providers?.length) {
-    if (kind === 'tokenpocket') {
-      const tp = window.ethereum.providers.find(p => p.isTokenPocket);
-      if (tp) return tp;
-    }
-    if (kind === 'trust') {
-      const tw = window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet);
-      if (tw) return tw;
-    }
-    if (kind === 'metamask') {
-      const mm = window.ethereum.providers.find(p => p.isMetaMask && !p.isTokenPocket);
-      if (mm) return mm;
-    }
-    return window.ethereum.providers[0];
+    if (kind === 'tokenpocket') return window.ethereum.providers.find(p => p.isTokenPocket) || window.ethereum;
+    if (kind === 'trust') return window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet) || window.ethereum;
+    if (kind === 'metamask') return window.ethereum.providers.find(p => p.isMetaMask && !p.isTokenPocket) || window.ethereum;
   }
   return window.ethereum || window.tokenpocket?.ethereum || window.trustwallet || null;
 }
 
-async function readWalletChainId(prov) {
-  if (!prov) return null;
-  try {
-    const hex = await prov.request({ method: "eth_chainId" });
-    return typeof hex === "string" ? parseInt(hex, 16) : Number(hex);
-  } catch {
-    return null;
-  }
+async function getWalChain(p) {
+  if (!p) return null;
+  try { const h = await p.request({ method: "eth_chainId" }); return typeof h === "string" ? parseInt(h, 16) : Number(h); } catch { return null; }
 }
 
-async function switchNetworkManual() {
-  const prov = rawWalletProvider || pickInjectedProvider();
-  if (!prov) return openModal('walletModal');
+async function switchChain() {
+  const p = rawWal || getInjected();
+  if (!p) return openMod('walletModal');
   try {
-    await prov.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: TARGET_CHAIN_HEX }]
-    });
-  } catch (err) {
-    if (err.code === 4902 || String(err.message || "").includes("Unrecognized")) {
+    await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+  } catch (e) {
+    if (e.code === 4902) {
       try {
-        await prov.request({
+        await p.request({
           method: "wallet_addEthereumChain",
           params: [{
-            chainId: TARGET_CHAIN_HEX,
+            chainId: CHAIN_HEX,
             chainName: "BNB Smart Chain",
             nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
             rpcUrls: ["https://bsc-rpc.publicnode.com"],
             blockExplorerUrls: ["https://bscscan.com"]
           }]
         });
-      } catch (e2) {}
+      } catch {}
     }
   }
-  walletChainId = await readWalletChainId(prov);
-  renderTopAndDock();
-  if (walletChainId !== TARGET_CHAIN_ID) {
-    alert("Your wallet is currently on Chain ID " + walletChainId + ". Please switch your wallet to BNB Smart Chain (Mainnet / Chain ID 56).");
-  } else {
-    toast("Connected to BNB Smart Chain!");
-    await refreshChainData();
-  }
+  walChain = await getWalChain(p);
+  renderHeaderAndDock();
 }
 
-async function connectWalletKind(kind) {
-  const prov = pickInjectedProvider(kind);
-  if (!prov) {
-    alert("No Web3 wallet detected. Please open inside TokenPocket, Trust Wallet, SafePal, or MetaMask.");
-    return;
-  }
+async function connectWal(kind) {
+  const p = getInjected(kind);
+  if (!p) return alert("Open inside TokenPocket, Trust Wallet, SafePal, or MetaMask.");
   try {
-    rawWalletProvider = prov;
-    const accs = await prov.request({ method: "eth_requestAccounts" });
-    if (!accs || !accs.length) throw new Error("No account returned.");
-    userAddress = ethers.getAddress(accs[0]);
-    walletChainId = await readWalletChainId(prov);
-    closeModal('walletModal');
-
-    if (walletChainId !== TARGET_CHAIN_ID) {
-      await switchNetworkManual();
-    } else {
-      toast("Connected: " + shortAddr(userAddress));
+    rawWal = p;
+    const accs = await p.request({ method: "eth_requestAccounts" });
+    userAddr = ethers.getAddress(accs[0]);
+    walChain = await getWalChain(p);
+    closeMod('walletModal');
+    if (walChain !== CHAIN_ID) await switchChain();
+    toast("Connected: " + sAddr(userAddr));
+    if (p.on) {
+      p.on("accountsChanged", a => { userAddr = a?.[0] ? ethers.getAddress(a[0]) : null; refreshAll(); });
+      p.on("chainChanged", h => { walChain = typeof h === "string" ? parseInt(h, 16) : Number(h); refreshAll(); });
     }
-    bindWalletListeners(prov);
-    await refreshChainData();
-  } catch (err) {
-    alert(err.message || "Connection cancelled.");
-  }
-}
-
-function bindWalletListeners(prov) {
-  if (!prov || !prov.on) return;
-  prov.on("accountsChanged", accs => {
-    userAddress = (accs && accs[0]) ? ethers.getAddress(accs[0]) : null;
-    refreshChainData();
-  });
-  prov.on("chainChanged", hex => {
-    walletChainId = typeof hex === "string" ? parseInt(hex, 16) : Number(hex);
-    renderTopAndDock();
-    refreshChainData();
-  });
-}
-
-async function getVerifiedWriteSigner() {
-  const prov = rawWalletProvider || pickInjectedProvider();
-  if (!prov || !userAddress) {
-    openModal('walletModal');
-    return null;
-  }
-  walletChainId = await readWalletChainId(prov);
-  if (walletChainId !== TARGET_CHAIN_ID) {
-    await switchNetworkManual();
-    walletChainId = await readWalletChainId(prov);
-    if (walletChainId !== TARGET_CHAIN_ID) return null;
-  }
-  const bProv = new ethers.BrowserProvider(prov, TARGET_CHAIN_ID);
-  return await bProv.getSigner();
-}
-
-async function ensureUsdtApproval(signer, spender, requiredWei) {
-  const rProv = await getReadProvider();
-  const usdtRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rProv);
-  let current = 0n;
-  try {
-    current = await usdtRead.allowance(userAddress, spender);
+    await refreshAll();
   } catch (e) {
-    const usdtWalletRead = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    current = await usdtWalletRead.allowance(userAddress, spender);
+    alert(e.message || "Connection cancelled.");
   }
-  if (current < requiredWei) {
-    toast("Approving USDT in wallet...");
-    const usdtWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    const tx = await usdtWrite.approve(spender, ethers.MaxUint256);
+}
+
+async function getSignerVerified() {
+  const p = rawWal || getInjected();
+  if (!p || !userAddr) { openMod('walletModal'); return null; }
+  walChain = await getWalChain(p);
+  if (walChain !== CHAIN_ID) {
+    await switchChain();
+    walChain = await getWalChain(p);
+    if (walChain !== CHAIN_ID) { alert("Switch wallet network to BNB Smart Chain (56)."); return null; }
+  }
+  const bp = new ethers.BrowserProvider(p, CHAIN_ID);
+  return await bp.getSigner();
+}
+
+async function ensureApprove(signer, spender, reqWei) {
+  const rp = await getReader();
+  const uRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
+  const cur = await uRead.allowance(userAddr, spender);
+  if (cur < reqWei) {
+    toast("Approving USDT...");
+    const uWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
+    const tx = await uWrite.approve(spender, ethers.MaxUint256);
     await tx.wait();
   }
 }
 
-// ================= 5 STANDALONE EXPANDABLE BUTTONS LOGIC =================
-
-function hoverAmount(usd) {
-  if (isTouchDevice()) return;
-  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
-  if (usd > openUsd) return;
-  selectedBaseUsd = usd;
-  armedTapUsd = usd;
-  renderTopAndDock();
+// 5 STANDALONE BUTTONS INTERACTION
+function hoverAmt(usd) {
+  if (isTouch()) return;
+  const open = Math.max(0, Math.round(100 - st.filled));
+  if (usd > open) return;
+  selUsd = usd; armedUsd = usd;
+  renderHeaderAndDock();
 }
 
-async function tapAmountBtn(usd) {
-  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
-  if (usd > openUsd) return;
-
-  if (isTouchDevice() && armedTapUsd !== usd) {
-    selectedBaseUsd = usd;
-    armedTapUsd = usd;
-    renderTopAndDock(true);
+async function tapAmt(usd) {
+  const open = Math.max(0, Math.round(100 - st.filled));
+  if (usd > open) return;
+  if (isTouch() && armedUsd !== usd) {
+    selUsd = usd; armedUsd = usd;
+    renderHeaderAndDock(true);
     return;
   }
+  selUsd = usd; armedUsd = usd;
+  renderHeaderAndDock();
 
-  selectedBaseUsd = usd;
-  armedTapUsd = usd;
-  renderTopAndDock();
-
-  if (!userAddress) {
-    openModal('walletModal');
-    return;
-  }
-  if (chainState.member && chainState.member.pendingLoh) {
-    openModal('lohModal');
-    return;
-  }
+  if (!userAddr) return openMod('walletModal');
+  if (st.mem?.pendingLoh) return openMod('lohModal');
   const now = Math.floor(Date.now() / 1000);
-  if (chainState.member && Number(chainState.member.cooldownUntil) > now) {
-    const rem = Number(chainState.member.cooldownUntil) - now;
-    alert(`15-minute newcomer cooldown active (${Math.ceil(rem / 60)}m left).`);
-    return;
+  if (st.mem && Number(st.mem.cooldownUntil) > now) {
+    return alert(`15m newcomer cooldown active (${Math.ceil((Number(st.mem.cooldownUntil) - now)/60)}m left).`);
   }
-
-  await executeProvideHelpTx(usd);
+  await doProvideHelp(usd);
 }
 
-// ================= CHAIN READ ENGINE (BNB SMART CHAIN 56) =================
-
-async function refreshChainData() {
+// REAL-TIME POLLING + ON-CHAIN EVENT ENGINE
+async function refreshAll() {
   try {
-    const rProv = await getReadProvider();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, rProv);
-    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, rProv);
-    const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rProv);
+    const rp = await getReader();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
+    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, rp);
+    const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
+    const who = userAddr || "0x0000000000000000000000000000000000000001";
 
-    const lookupUser = userAddress || "0x0000000000000000000000000000000000000001";
-
-    const [snap, vOverview, activeRecs, opsAddr, compSnap, promoCnt] = await Promise.all([
-      proto.getDashboardSnapshot(lookupUser),
+    const [snap, vOv, recs, opsA, cSnap, pCnt, blk] = await Promise.all([
+      proto.getDashboardSnapshot(who),
       vault.getVaultOverview(),
       proto.getActiveCardRecipients(),
       proto.operationsWallet(),
-      proto.getCompetitionSnapshot(lookupUser),
-      proto.getPromoCount()
+      proto.getCompetitionSnapshot(who),
+      proto.getPromoCount(),
+      rp.getBlockNumber()
     ]);
 
-    chainState.opsWallet = opsAddr;
-    chainState.totalVol = numUsd(snap.totalVolume);
-    chainState.cardId = Number(snap.cardId);
-    chainState.cardFilled = numUsd(snap.cardFilled);
-    chainState.cardsCleared = Number(snap.cardsCleared);
-    chainState.waitingExcess = numUsd(snap.waitingExcess);
-    chainState.lastAct = Number(snap.lastActivityTime);
-    chainState.member = snap.member;
-    chainState.accounting = snap.accounting;
-    chainState.isCoordinator = Boolean(snap.isCoordinator);
-    chainState.vault = vOverview;
-    chainState.compRound = compSnap._round;
-    chainState.compProg = compSnap._userProg;
+    st.ops = opsA;
+    st.vol = numU(snap.totalVolume);
+    st.cardId = Number(snap.cardId);
+    st.filled = numU(snap.cardFilled);
+    st.cleared = Number(snap.cardsCleared);
+    st.waitEx = numU(snap.waitingExcess);
+    st.lastAct = Number(snap.lastActivityTime);
+    st.mem = snap.member;
+    st.acc = snap.accounting;
+    st.isCoord = Boolean(snap.isCoordinator);
+    st.vault = vOv;
+    st.compRound = cSnap._round;
+    st.compProg = cSnap._userProg;
+    st.latestBlock = blk;
 
-    if (userAddress) {
-      const bal = await usdt.balanceOf(userAddress);
-      chainState.usdtBal = numUsd(bal);
-      if (rawWalletProvider) walletChainId = await readWalletChainId(rawWalletProvider);
+    if (userAddr) {
+      st.usdtBal = numU(await usdt.balanceOf(userAddr));
+      if (rawWal) walChain = await getWalChain(rawWal);
     }
 
-    chainState.activeRecipients = activeRecs.map(r => ({
+    st.receivingMembers = recs.map(r => ({
       wallet: r.wallet,
-      owed: numUsd(r.owed),
-      received: numUsd(r.received),
-      rem: Math.max(0, numUsd(r.owed) - numUsd(r.received))
+      owed: numU(r.owed),
+      received: numU(r.received),
+      rem: Math.max(0, numU(r.owed) - numU(r.received))
     }));
 
-    await hydrateLiveCardAndCompletedStream(rProv, proto);
+    await syncLiveEventsAndCards(proto, blk);
 
-    const totalP = Number(promoCnt);
-    const fetchCnt = Math.min(15, totalP);
-    const pPromises = [];
-    for (let i = 0; i < fetchCnt; i++) {
-      pPromises.push(proto.getPromoById(totalP - 1 - i));
-    }
-    chainState.promos = await Promise.all(pPromises);
+    const totP = Number(pCnt), nP = Math.min(15, totP), pArr = [];
+    for (let i = 0; i < nP; i++) pArr.push(proto.getPromoById(totP - 1 - i));
+    st.promos = await Promise.all(pArr);
 
-    renderAllUI();
+    renderAll();
   } catch (e) {
-    console.error("Read sync error:", e);
+    console.error("Sync err:", e);
   }
 }
 
-async function hydrateLiveCardAndCompletedStream(rProv, proto) {
+async function syncLiveEventsAndCards(proto, latestBlk) {
   try {
-    const latest = await rProv.getBlockNumber();
-    const fromBlk = Math.max(0, latest - 15000);
-
-    const [phLogs, payLogs] = await Promise.all([
-      proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest),
-      proto.queryFilter(proto.filters.InstantCardPayout(), fromBlk, latest)
+    const fromBlk = Math.max(0, latestBlk - 9000);
+    const [phEv, payEv, burnEv, lohEv, skipEv] = await Promise.all([
+      proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latestBlk),
+      proto.queryFilter(proto.filters.InstantCardPayout(), fromBlk, latestBlk),
+      proto.queryFilter(proto.filters.QueueExcessBurned(), fromBlk, latestBlk),
+      proto.queryFilter(proto.filters.LetterOfHappinessSubmitted(), fromBlk, latestBlk),
+      proto.queryFilter(proto.filters.LetterOfHappinessSkipped(), fromBlk, latestBlk)
     ]);
 
-    const curId = chainState.cardId;
-    const payersOnCurrent = [];
-    phLogs.forEach(ev => {
-      if (Number(ev.args.cardId) === curId) {
-        payersOnCurrent.push({
-          wallet: ev.args.member,
-          amt: numUsd(ev.args.baseAmount)
-        });
+    // 1. Stage 1 Booking Card (#cardId + 1): contributors booking spots right now during current cardId
+    const booking = [];
+    phEv.forEach(e => {
+      if (Number(e.args.cardId) === st.cardId) {
+        booking.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
       }
     });
-    chainState.currentCardPayers = payersOnCurrent;
+    st.bookingMembers = booking;
 
-    const completedMap = new Map();
-    payLogs.forEach(ev => {
-      const cId = Number(ev.args.cardId);
-      if (cId < curId) {
-        const key = `${cId}_${ev.args.recipient.toLowerCase()}`;
-        const prev = completedMap.get(key) || { cardId: cId, wallet: ev.args.recipient, amt: 0, blk: ev.blockNumber };
-        prev.amt += numUsd(ev.args.amount);
-        prev.blk = Math.max(prev.blk, ev.blockNumber);
-        completedMap.set(key, prev);
+    // 2. Stage 3 Completed Marketplace Cards (grouped by completed cardId < st.cardId, each showing its paid members!)
+    const cardGroups = new Map();
+    payEv.forEach(e => {
+      const cId = Number(e.args.cardId);
+      if (cId < st.cardId) {
+        if (!cardGroups.has(cId)) cardGroups.set(cId, new Map());
+        const mMap = cardGroups.get(cId);
+        const w = e.args.recipient;
+        mMap.set(w, (mMap.get(w) || 0) + numU(e.args.amount));
       }
     });
+    const doneIds = Array.from(cardGroups.keys()).sort((a, b) => b - a).slice(0, 6);
+    st.completedCards = doneIds.map(id => {
+      const entries = Array.from(cardGroups.get(id).entries()).map(([wallet, amt]) => ({ wallet, amt }));
+      const sum = entries.reduce((s, x) => s + x.amt, 0);
+      return { cardId: id, members: entries, total: sum };
+    });
 
-    const completedArr = Array.from(completedMap.values());
-    completedArr.sort((a, b) => (b.cardId - a.cardId) || (b.blk - a.blk));
-    chainState.completedPayouts = completedArr.slice(0, 12);
+    // 3. Unified Real-Time Event Feed (for main page live ticker + Dashboard history!)
+    const evs = [];
+    phEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "PH", txt: `${sAddr(e.args.member)} booked $${numU(e.args.baseAmount).toFixed(0)} spot`, val: `$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "green" }));
+    payEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "GH", txt: `${sAddr(e.args.recipient)} paid on Card #${e.args.cardId}`, val: `+$${fmtU(e.args.amount)}`, cls: "cyan" }));
+    burnEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "VAULT", txt: `Vault cleared excess to ${sAddr(e.args.recipient)}`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" }));
+    lohEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "LOH", txt: `${sAddr(e.args.member)} posted LOH (${e.args.handle})`, val: "Verified", cls: "green" }));
+    skipEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "SKIP", txt: `${sAddr(e.args.member)} used $1 LOH Skip -> Vault`, val: "$1.00", cls: "gold" }));
+
+    evs.sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+    st.liveEvents = evs.slice(0, 35);
   } catch (e) {
-    console.warn("Event stream warning:", e);
+    console.warn("Event sync:", e);
   }
 }
 
-// ================= WRITE TRANSACTIONS (REAL BNB GAS) =================
-
-async function executeProvideHelpTx(baseUsd) {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+// WRITE CALLS
+async function doProvideHelp(baseUsd) {
+  const s = await getSignerVerified();
+  if (!s) return;
   try {
-    const units = Math.round(baseUsd / 20);
-    const totalCheckoutWei = ethers.parseUnits(String(baseUsd + units * 3), 18);
+    const u = Math.round(baseUsd / 20);
+    const totWei = ethers.parseUnits(String(baseUsd + u * 3), 18);
     const baseWei = ethers.parseUnits(String(baseUsd), 18);
-
-    await ensureUsdtApproval(signer, ADDR_PROTOCOL, totalCheckoutWei);
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast(`Confirming $${baseUsd} Provide Help...`);
-    const tx = await proto.provideHelp(baseWei, urlSponsor);
+    await ensureApprove(s, ADDR_PROTOCOL, totWei);
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    toast(`Booking $${baseUsd} Spot...`);
+    const tx = await proto.provideHelp(baseWei, sponsorAddr);
     await tx.wait();
-    toast(`+$${baseUsd} Provide Help Confirmed!`);
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    toast(`+$${baseUsd} Spot Booked & Paid Live!`);
+    await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function claimTestUsdtNow() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function mintMockUsdt() {
+  const s = await getSignerVerified(); if (!s) return;
   try {
-    const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
+    const u = new ethers.Contract(ADDR_USDT, ABI_USDT, s);
     toast("Minting +1,000 Mock USDT...");
-    const tx = await usdt.claimTestUsdt();
-    await tx.wait();
-    toast("+1,000 Mock USDT added to wallet!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const tx = await u.claimTestUsdt(); await tx.wait();
+    toast("+1,000 Mock USDT Minted!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function submitFreeLohTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function freeLohTx() {
+  const s = await getSignerVerified(); if (!s) return;
   try {
-    const handle = ($('lohHandleField').value || shortAddr(userAddress)).trim();
-    const msg = ($('lohMsgField').value || "Received payout on GHM21 V3!").trim();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Submitting Letter of Happiness...");
-    const tx = await proto.submitLetterOfHappiness(handle, msg);
-    await tx.wait();
-    closeModal('lohModal');
-    toast("LOH Confirmed! 15m cooldown started.");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const h = ($('lohHandleIn').value || sAddr(userAddr)).trim();
+    const m = ($('lohMsgIn').value || "Received payout on GHM21 V3!").trim();
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.submitLetterOfHappiness(h, m); await tx.wait();
+    closeMod('lohModal'); toast("LOH Submitted!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function skipLohPaidTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function skipLohTx() {
+  const s = await getSignerVerified(); if (!s) return;
   try {
-    const fee = ethers.parseUnits("1", 18);
-    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Processing $1 LOH Skip...");
-    const tx = await proto.skipLetterOfHappiness();
-    await tx.wait();
-    closeModal('lohModal');
-    toast("$1 Skip Confirmed!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const w = ethers.parseUnits("1", 18);
+    await ensureApprove(s, ADDR_PROTOCOL, w);
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.skipLetterOfHappiness(); await tx.wait();
+    closeMod('lohModal'); toast("$1 Skip Confirmed!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function buyGreenPassTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function buyPassTx() {
+  const s = await getSignerVerified(); if (!s) return;
   try {
-    const fee = ethers.parseUnits("2", 18);
-    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Activating +24h Pass ($2)...");
-    const tx = await proto.buy24hGreenLightPass();
-    await tx.wait();
-    toast("+24h Green Light Active!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const w = ethers.parseUnits("2", 18);
+    await ensureApprove(s, ADDR_PROTOCOL, w);
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.buy24hGreenLightPass(); await tx.wait();
+    toast("+24h Green Light Activated!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
 async function submitPromoTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  const url = ($('promoUrlField').value || "").trim();
-  if (url.length < 10) return alert("Enter a valid public post URL.");
+  const s = await getSignerVerified(); if (!s) return;
+  const u = ($('promoUrlField').value || "").trim();
+  if (u.length < 10) return alert("Enter valid URL.");
   try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Submitting promo link...");
-    const tx = await proto.submitPromoLink(url);
-    await tx.wait();
-    $('promoUrlField').value = "";
-    toast("Promo submitted!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.submitPromoLink(u); await tx.wait();
+    $('promoUrlField').value = ""; toast("Promo Submitted!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function tipCreatorTx(promoId) {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function tipTx(id) {
+  const s = await getSignerVerified(); if (!s) return;
   try {
-    const fee = ethers.parseUnits("1", 18);
-    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Sending $1 Tip...");
-    const tx = await proto.tipPromoCreator(promoId);
-    await tx.wait();
-    toast("$1 Tip Confirmed!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    await ensureApprove(s, ADDR_PROTOCOL, ethers.parseUnits("1", 18));
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.tipPromoCreator(id); await tx.wait();
+    toast("$1 Tip Sent!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function onCompAction() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  const r = chainState.compRound;
-  const p = chainState.compProg;
-  if (!r || !r.active) return alert("No active competition round right now.");
+async function compActionTx() {
+  const s = await getSignerVerified(); if (!s) return;
+  const r = st.compRound, cp = st.compProg;
+  if (!r || !r.active) return alert("No active competition.");
   try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    if (p && Number(p.roundId) === Number(r.roundId) && p.entered && Number(p.podiumSpot) >= 1) {
-      toast("Claiming Prize from Vault...");
-      const tx = await proto.claimCompetitionPrize();
-      await tx.wait();
-      toast("Prize Claimed to Wallet!");
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    if (cp && Number(cp.roundId) === Number(r.roundId) && cp.entered && Number(cp.podiumSpot) >= 1) {
+      const tx = await p.claimCompetitionPrize(); await tx.wait(); toast("Prize Claimed!");
     } else {
-      toast("Entering Competition...");
-      const tx = await proto.enterCompetition();
-      await tx.wait();
-      toast("Entered Competition!");
+      const tx = await p.enterCompetition(); await tx.wait(); toast("Entered Competition!");
     }
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function claimManagerShareTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function claimMgrTx() {
+  const s = await getSignerVerified(); if (!s) return;
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimManagerDailyShare(); await tx.wait(); toast("Claimed!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+}
+
+async function claimV2Tx() {
+  const s = await getSignerVerified(); if (!s) return;
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimV2LoyaltyRebate(); await tx.wait(); toast("V2 Rebate Claimed!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+}
+
+async function clearExcessTx() {
+  const s = await getSignerVerified(); if (!s) return;
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.burnWaitingExcess(); await tx.wait(); toast("Excess Cleared!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+}
+
+// MONITOR / COORDINATOR ACTIONS
+async function verifyPromoTx(id, ok) {
+  const s = await getSignerVerified(); if (!s) return;
+  const note = ok ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.verifyPromoLink(id, ok, note); await tx.wait(); toast("Saved!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+}
+
+async function sponsorPoolTx(poolId) {
+  const s = await getSignerVerified(); if (!s) return;
+  const amt = prompt(poolId === 1 ? "Amount to add to Vault Excess Reserve:" : "Amount to add to Competition Pool:", "100");
+  if (!amt || Number(amt) <= 0) return;
   try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.claimManagerDailyShare();
-    await tx.wait();
-    toast("Manager Share Claimed!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const w = ethers.parseUnits(amt, 18);
+    await ensureApprove(s, ADDR_VAULT, w);
+    const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
+    const tx = await v.fundVaultPool(poolId, w); await tx.wait();
+    toast("Vault Pool Funded!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
 }
 
-async function claimV2RebateTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.claimV2LoyaltyRebate();
-    await tx.wait();
-    toast("V2 Rebate Claimed!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
-}
-
-async function burnExcessTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.burnWaitingExcess();
-    await tx.wait();
-    toast("Vault Reserve Applied!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
-}
-
-async function verifyPromoTx(promoId, approve) {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  const reason = approve ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
-  try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.verifyPromoLink(promoId, approve, reason);
-    await tx.wait();
-    toast("Verification saved!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
-}
-
-async function fundCompPoolTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  const amtStr = prompt("Amount of USDT to add to Competition Pool:", "100");
-  if (!amtStr || Number(amtStr) <= 0) return;
-  try {
-    const wei = ethers.parseUnits(amtStr, 18);
-    await ensureUsdtApproval(signer, ADDR_VAULT, wei);
-    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, signer);
-    const tx = await vault.fundVaultPool(3, wei);
-    await tx.wait();
-    toast("Competition Pool Funded!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
-}
-
-async function launchCompTx() {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
+async function startCompTx() {
+  const s = await getSignerVerified(); if (!s) return;
   try {
     const cfg = {
       targetDirects: Number($('cfgDir').value || 3),
@@ -675,399 +498,287 @@ async function launchCompTx() {
       thirdPrize: ethers.parseUnits(String($('cfgP3').value || 20), 18),
       durationHours: Number($('cfgHrs').value || 72)
     };
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.startCompetitionRound(cfg);
-    await tx.wait();
-    toast("Competition Round Started!");
-    await refreshChainData();
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.startCompetitionRound(cfg); await tx.wait();
+    toast("Competition Started!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
+}
+
+async function finalizeCompTx() {
+  const s = await getSignerVerified(); if (!s) return;
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.finalizeExpiredCompetition(); await tx.wait(); toast("Finalized!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
 }
 
 async function setAuditorTx(active) {
-  const signer = await getVerifiedWriteSigner();
-  if (!signer) return;
-  const addr = ($('auditorAddrField').value || "").trim();
-  if (!ethers.isAddress(addr)) return alert("Enter a valid 0x address.");
-  try {
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    const tx = await proto.setTaskAuditor(addr, active);
-    await tx.wait();
-    toast(active ? "Task Auditor granted!" : "Task Auditor revoked!");
-    $('auditorAddrField').value = "";
-  } catch (err) {
-    alert(parseRevertReason(err));
-  }
+  const s = await getSignerVerified(); if (!s) return;
+  const a = ($('audAddrIn').value || "").trim();
+  if (!ethers.isAddress(a)) return alert("Invalid 0x address.");
+  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.setTaskAuditor(a, active); await tx.wait(); toast("Updated!"); $('audAddrIn').value = ""; } catch (e) { alert(cleanErr(e)); }
 }
 
-async function loadHistoryLogs() {
-  const box = $('txHistoryList');
-  if (!userAddress) {
-    box.innerHTML = `<div class="empty-row">Connect wallet to view live BNB Chain transactions.</div>`;
-    return;
-  }
-  try {
-    box.innerHTML = `<div class="empty-row">Loading on-chain history...</div>`;
-    const rProv = await getReadProvider();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, rProv);
-    const latest = await rProv.getBlockNumber();
-    const fromBlk = Math.max(0, latest - 15000);
-
-    const [phEv, payEv, burnEv, lohEv] = await Promise.all([
-      proto.queryFilter(proto.filters.ProvideHelpCompleted(userAddress), fromBlk, latest),
-      proto.queryFilter(proto.filters.InstantCardPayout(userAddress), fromBlk, latest),
-      proto.queryFilter(proto.filters.QueueExcessBurned(userAddress), fromBlk, latest),
-      proto.queryFilter(proto.filters.LetterOfHappinessSubmitted(userAddress), fromBlk, latest)
-    ]);
-
-    const items = [];
-    phEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Provide Help (Card #${e.args.cardId})`, amt: `-$${fmtUsd(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" }));
-    payEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Card #${e.args.cardId} Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "green" }));
-    burnEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Vault Reserve Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "gold" }));
-    lohEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Letter of Happiness`, amt: `Verified`, cls: "green" }));
-
-    items.sort((a, b) => b.blk - a.blk);
-    box.innerHTML = items.length ? items.slice(0, 20).map(it => `
-      <div class="tx-item">
-        <span>${it.lbl}</span>
-        <span>
-          <b class="${it.cls}">${it.amt}</b>
-          <a href="https://bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">&#8599;</a>
-        </span>
-      </div>
-    `).join("") : `<div class="empty-row">No transactions yet on this wallet.</div>`;
-  } catch (e) {
-    box.innerHTML = `<div class="empty-row">Unable to fetch logs right now.</div>`;
-  }
+function cleanErr(err) {
+  const r = String(err?.shortMessage || err?.message || err);
+  if (r.includes("PendingLetterOfHappiness")) return "Submit your Letter of Happiness first.";
+  if (r.includes("CooldownActive")) return "15-minute newcomer cooldown is active.";
+  if (r.includes("CapExceeded")) return "Max $100 active spot limit reached.";
+  if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
+  if (r.includes("InvalidState")) return "Note: Operations wallet cannot Provide Help to itself (switch to a member wallet), and confirm Vault is locked.";
+  return r.slice(0, 180);
 }
 
-function parseRevertReason(err) {
-  const raw = String(err?.shortMessage || err?.message || err);
-  if (raw.includes("PendingLetterOfHappiness")) return "Please submit your Letter of Happiness first.";
-  if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is active.";
-  if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 expected) reached.";
-  if (raw.includes("InvalidAmount")) return "Amount exceeds remaining open space on this $100 card.";
-  if (raw.includes("Insufficient balance")) return "Insufficient Mock USDT in this wallet! Open 'Dashboard' and tap '+1,000 Mock USDT' (or transfer Mock USDT to this wallet).";
-  if (raw.includes("InvalidState") || raw.includes("Only locked protocol")) return "Note: Operations root wallet cannot Provide Help to itself (switch to a member wallet), and make sure lockProtocolPermanently() was called on GHM21V3Vault.";
-  return raw.slice(0, 190);
-}
-
-// ================= UI RENDERING =================
-
-function renderTopAndDock(justArmedTouch = false) {
+// UI RENDERING
+function renderHeaderAndDock(armedTouch = false) {
   const now = Math.floor(Date.now() / 1000);
-  const wrongNet = Boolean(userAddress && walletChainId && walletChainId !== TARGET_CHAIN_ID);
+  const badNet = Boolean(userAddr && walChain && walChain !== CHAIN_ID);
 
-  $('walDot').className = 'status-dot' + (userAddress ? (wrongNet ? ' warn' : ' live') : '');
-  $('walAddrTxt').innerText = userAddress ? shortAddr(userAddress) : "Connect Wallet";
-  $('netWarnBanner').style.display = wrongNet ? 'flex' : 'none';
-  if (wrongNet) {
-    $('netWarnSub').innerText = `Connected wallet is on Chain ID ${walletChainId}. Switch to BNB Smart Chain (56) to transact.`;
-  }
+  $('walDot').className = 'status-dot' + (userAddr ? (badNet ? ' warn' : ' live') : '');
+  $('walAddrTxt').innerText = userAddr ? sAddr(userAddr) : "Connect Wallet";
+  $('netWarnBanner').style.display = badNet ? 'flex' : 'none';
+  $('monitorNavBtn').style.display = st.isCoord ? 'inline-block' : 'none';
 
-  $('staffNavBtn').style.display = chainState.isCoordinator ? 'inline-block' : 'none';
+  $('hdrVolTxt').innerText = `${st.vol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+  $('hdrClearedTxt').innerText = `#${st.cleared}`;
+  $('hdrVaultTxt').innerText = `$${st.vault ? fmtU(st.vault.burnerReady) : '0.00'}`;
+  if (st.lastAct > 0) $('hdrActTxt').innerText = `⚡ ${Math.max(0, Math.floor((now - st.lastAct)/60))}m ago • BNB`;
 
-  // Top Pulse Bar
-  $('hdrVolTxt').innerText = `${chainState.totalVol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
-  $('hdrClearedTxt').innerText = `#${chainState.cardsCleared}`;
-  const vReserve = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
-  $('hdrVaultTxt').innerText = `$${vReserve.toFixed(2)}`;
+  const m = st.mem;
+  $('lohNoticeBanner').style.display = m?.pendingLoh ? 'flex' : 'none';
 
-  if (chainState.lastAct > 0) {
-    const mins = Math.max(0, Math.floor((now - chainState.lastAct) / 60));
-    $('hdrActTxt').innerText = `⚡ ${mins}m ago • BNB`;
-  }
+  const open = Math.max(0, Math.round(100 - st.filled));
+  $('phOpenTxt').innerText = `Open: $${open.toFixed(2)}`;
+  if (selUsd > open && open >= 20) { selUsd = open; armedUsd = open; }
 
-  const m = chainState.member;
-  $('lohNoticeBanner').style.display = (m && m.pendingLoh) ? 'flex' : 'none';
-
-  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
-  $('phOpenTxt').innerText = `Open: $${openUsd.toFixed(2)}`;
-
-  if (selectedBaseUsd > openUsd && openUsd >= 20) {
-    selectedBaseUsd = openUsd;
-    armedTapUsd = openUsd;
-  }
-
-  const inCooldown = m && Number(m.cooldownUntil) > now;
-  [20, 40, 60, 80, 100].forEach(amt => {
-    const btn = $('amt_' + amt);
-    btn.disabled = (amt > openUsd) || Boolean(inCooldown);
-    btn.classList.toggle('selected', selectedBaseUsd === amt && amt <= openUsd);
+  const inCd = m && Number(m.cooldownUntil) > now;
+  [20, 40, 60, 80, 100].forEach(a => {
+    const b = $('amt_' + a);
+    b.disabled = (a > open) || Boolean(inCd);
+    b.classList.toggle('selected', selUsd === a && a <= open);
   });
 
-  const units = Math.round(selectedBaseUsd / 20);
-  const fee = units * 3;
-  const checkout = selectedBaseUsd + fee;
-  const ret = units * 26;
-  const net = ret - checkout;
-
-  if (inCooldown) {
-    const remSec = Number(m.cooldownUntil) - now;
-    const mm = Math.floor(remSec / 60), ss = remSec % 60;
-    $('phDynamicLine').innerHTML = `Newcomer Head-Start Cooldown: <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b> remaining`;
-  } else if (justArmedTouch) {
-    $('phDynamicLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selectedBaseUsd} again</b>`;
+  const u = Math.round(selUsd / 20), fee = u * 3, pay = selUsd + fee, get = u * 26, net = get - pay;
+  if (inCd) {
+    const s = Number(m.cooldownUntil) - now;
+    $('phDynamicLine').innerHTML = `Newcomer Cooldown: <b class="cyan">${Math.floor(s/60)}m ${s%60}s</b>`;
+  } else if (armedTouch) {
+    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selUsd} again</b>`;
   } else {
-    $('phDynamicLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
+    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
   }
 }
 
-function renderStageAndPaidStream() {
-  const filled = Math.min(100, Math.max(0, chainState.cardFilled));
+function renderMarketplaceAndStreams() {
+  const filled = Math.min(100, Math.max(0, st.filled));
   const left = Math.max(0, 100 - filled);
   const pct = Math.min(100, Math.round(filled));
 
-  $('stageCardTitle').innerText = `ACTIVE CARD #${chainState.cardId}`;
-  $('stageLeftBadge').innerText = `$${left.toFixed(2)} Left`;
-  $('stageFilledTxt').innerText = `$${filled.toFixed(2)}`;
-  $('stagePctTxt').innerText = `${pct}%`;
-  $('stageBarFill').style.width = `${pct}%`;
+  // STAGE 1: ACTIVE BOOKING CARD (#cardId + 1) — clean, no progress bar
+  const bookingId = st.cardId + 1;
+  $('bookingCardNum').innerText = bookingId;
+  $('bookingSpotsLbl').innerText = `$${filled.toFixed(0)} / $100 Booked`;
 
-  const bar = $('unifiedCardBar');
-  const chips = [];
-
-  if (chainState.currentCardPayers.length > 0) {
-    chainState.currentCardPayers.forEach(p => {
-      const mine = userAddress && p.wallet.toLowerCase() === userAddress.toLowerCase();
-      chips.push(`<span class="u-chip ${mine ? 'mine' : ''}">[${shortAddr(p.wallet)} &bull; <b>$${p.amt.toFixed(0)}</b>]</span>`);
-    });
-  } else if (chainState.activeRecipients.length > 0) {
-    chainState.activeRecipients.forEach(r => {
-      const mine = userAddress && r.wallet.toLowerCase() === userAddress.toLowerCase();
-      chips.push(`<span class="u-chip ${mine ? 'mine' : ''}">[${shortAddr(r.wallet)} &bull; <b>$${r.rem.toFixed(0)}</b>]</span>`);
-    });
+  if (!st.bookingMembers.length) {
+    $('bookingCardBox').innerHTML = `
+      <div class="c-left">
+        <span class="c-badge">#${bookingId}</span>
+        <span class="muted-xs">Empty &mdash; tap $20&ndash;$100 above to book the first spot</span>
+      </div>
+      <div class="c-amt">$0.00</div>
+    `;
+  } else {
+    const pills = st.bookingMembers.map(b => {
+      const me = userAddr && b.wallet.toLowerCase() === userAddr.toLowerCase();
+      return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${sAddr(b.wallet)} <small>($${b.amt.toFixed(0)})</small></span>`;
+    }).join(" &bull; ");
+    $('bookingCardBox').innerHTML = `
+      <div class="c-left"><span class="c-badge">#${bookingId}</span>${pills}</div>
+      <div class="c-amt">$${filled.toFixed(2)}</div>
+    `;
   }
 
-  bar.innerHTML = chips.length ? chips.join("") : `<span class="muted-xs">Ready for first $20&ndash;$100 contribution</span>`;
+  // STAGE 2: RECEIVING PAYOUT CARD (#cardId) — translucent progress bar fills inside this card!
+  $('receivingCardNum').innerText = st.cardId;
+  $('receivingPctLbl').innerText = `${pct}% ($${left.toFixed(2)} Left)`;
+  $('receivingFillBar').style.width = `${pct}%`;
 
-  const prevCardNum = chainState.cardId - 1;
-  $('completedHdrTxt').innerText = prevCardNum >= 1
-    ? `✅ COMPLETED CARD #${prevCardNum} (PAID OUT)`
-    : `✅ COMPLETED & PAID OUT`;
+  const recPills = st.receivingMembers.map(r => {
+    const me = userAddr && r.wallet.toLowerCase() === userAddr.toLowerCase();
+    const isOpsSeed = st.ops && r.wallet.toLowerCase() === st.ops.toLowerCase() && st.cardId === 1;
+    const lbl = isOpsSeed ? "Genesis Seed" : sAddr(r.wallet);
+    return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${lbl} <small>($${r.owed.toFixed(0)})</small></span>`;
+  }).join(" &bull; ");
 
-  $('completedCountLbl').innerText = `${chainState.cardsCleared} PAID`;
-  const paidBox = $('completedPaidStack');
+  $('receivingInnerContent').innerHTML = `
+    <div class="c-left">
+      <span class="c-badge">#${st.cardId}</span>
+      ${recPills || '<span class="muted-xs">Syncing...</span>'}
+    </div>
+    <div class="c-amt">$${left.toFixed(2)}</div>
+  `;
 
-  if (!chainState.completedPayouts.length) {
-    paidBox.innerHTML = `<div class="empty-row">Paid-out recipients flow downward here as each $100 card completes.</div>`;
+  // STAGE 3: COMPLETED MARKETPLACE CARDS (plain V2 dark-slate cards stepping downward)
+  $('doneCardsCnt').innerText = `${st.cleared} CLEARED`;
+  if (!st.completedCards.length) {
+    $('completedCardsList').innerHTML = `<div class="v2-card"><div class="empty-row">Completed $100 cards step down here once filled 100%.</div></div>`;
   } else {
-    paidBox.innerHTML = chainState.completedPayouts.map(item => {
-      const mine = userAddress && item.wallet.toLowerCase() === userAddress.toLowerCase();
+    $('completedCardsList').innerHTML = st.completedCards.map(c => {
+      const mStr = c.members.map(x => {
+        const me = userAddr && x.wallet.toLowerCase() === userAddr.toLowerCase();
+        return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${sAddr(x.wallet)} <small>($${x.amt.toFixed(0)})</small></span>`;
+      }).join(" &bull; ");
       return `
-        <div class="paid-row ${mine ? 'mine' : ''}">
-          <div class="pr-left">
-            <span class="green">&#10003;</span>
-            <b>${shortAddr(item.wallet)}</b>
-            <button class="mc-copy" onclick="copyStr('${item.wallet}', this)" title="Copy">&#10697;</button>
-          </div>
-          <span class="pr-card-lbl">Card #${item.cardId}</span>
-          <span class="pr-amt">+$${item.amt.toFixed(2)} &#10003;</span>
+        <div class="v2-card">
+          <div class="c-left"><span class="c-badge">#${c.cardId}</span>${mStr}</div>
+          <div class="c-amt green">$${c.total.toFixed(2)} &#10003;</div>
         </div>
       `;
     }).join("");
   }
+
+  // REAL-TIME GLOBAL TRANSACTIONS TICKER
+  $('liveBlockLbl').innerText = st.latestBlock ? `Block #${st.latestBlock}` : "Live";
+  $('globalTxStream').innerHTML = st.liveEvents.length ? st.liveEvents.slice(0, 12).map(ev => `
+    <div class="stream-row">
+      <span><b class="${ev.cls}">[${ev.type}]</b> ${ev.txt}</span>
+      <span><b class="${ev.cls}">${ev.val}</b><a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener">&#8599;</a></span>
+    </div>
+  `).join("") : `<div class="empty-row">Listening for live BNB Smart Chain transactions...</div>`;
+}
+
+function renderHistoryModal() {
+  const box = $('myTxHistoryList');
+  if (!box) return;
+  const list = userAddr
+    ? st.liveEvents.filter(e => e.who && e.who.toLowerCase() === userAddr.toLowerCase())
+    : st.liveEvents;
+  const show = list.length ? list : st.liveEvents;
+  box.innerHTML = show.length ? show.slice(0, 20).map(ev => `
+    <div class="tx-item">
+      <span><b class="${ev.cls}">[${ev.type}]</b> ${ev.txt}</span>
+      <span><b class="${ev.cls}">${ev.val}</b> <a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener" style="color:var(--cyan)">&#8599;</a></span>
+    </div>
+  `).join("") : `<div class="empty-row">No transactions recorded in recent blocks yet.</div>`;
 }
 
 function renderModals() {
   const now = Math.floor(Date.now() / 1000);
-  const m = chainState.member;
-  const acc = chainState.accounting;
-  const v = chainState.vault;
+  const m = st.mem, acc = st.acc, v = st.vault;
 
-  $('dshUsdtBal').innerText = `$${chainState.usdtBal.toFixed(2)}`;
-  $('dshTotPh').innerText = `$${acc ? fmtUsd(acc.totalCheckoutPaid) : '0.00'}`;
-  $('dshTotGh').innerText = `$${acc ? fmtUsd(acc.totalPayoutReceived) : '0.00'}`;
-  $('dshActiveOwed').innerText = `$${m ? fmtUsd(m.activeOwed) : '0.00'}`;
-  $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active Member" : "Ready");
-  $('dshV2PoolTag').innerText = `Pool: $${v ? fmtUsd(v.v2BridgePool) : '0.00'}`;
-  $('dshV2Claimed').innerText = `$${acc ? fmtUsd(acc.v2RebateClaimed) : '0.00'}`;
+  $('dshUsdtBal').innerText = `$${st.usdtBal.toFixed(2)}`;
+  $('dshTotPh').innerText = `$${acc ? fmtU(acc.totalCheckoutPaid) : '0.00'}`;
+  $('dshTotGh').innerText = `$${acc ? fmtU(acc.totalPayoutReceived) : '0.00'}`;
+  $('dshActiveOwed').innerText = `$${m ? fmtU(m.activeOwed) : '0.00'}`;
+  $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active" : "Ready");
+  $('dshV2Pool').innerText = `$${v ? fmtU(v.v2BridgePool) : '0.00'}`;
+  $('dshV2Got').innerText = `$${acc ? fmtU(acc.v2RebateClaimed) : '0.00'}`;
+  renderHistoryModal();
 
   const rNames = ["Member", "Guider", "Leader", "Manager"];
   const rk = m ? Number(m.rank) : 0;
   $('tmRankTxt').innerText = rNames[rk] || "Member";
   $('tmDirTxt').innerText = m ? Number(m.directs) : 0;
-  $('tmVolTxt').innerText = `$${acc ? numUsd(acc.teamVolume).toFixed(0) : '0'}`;
-  $('tmRefEarned').innerText = `$${acc ? fmtUsd(acc.totalReferralEarned) : '0.00'}`;
-
-  const glRem = m ? Math.max(0, Number(m.greenLightUntil) - now) : 0;
-  const glHrs = Math.floor(glRem / 3600), glMins = Math.floor((glRem % 3600) / 60);
-  $('tmGreenTxt').innerText = glRem > 0 ? (glHrs > 900 ? "Permanent ✓" : `${glHrs}h ${glMins}m`) : "Expired";
+  $('tmVolTxt').innerText = `$${acc ? numU(acc.teamVolume).toFixed(0) : '0'}`;
+  $('tmRefEarned').innerText = `$${acc ? fmtU(acc.totalReferralEarned) : '0.00'}`;
+  const gl = m ? Math.max(0, Number(m.greenLightUntil) - now) : 0;
+  $('tmGreenTxt').innerText = gl > 0 ? (gl > 3000000 ? "Permanent ✓" : `${Math.floor(gl/3600)}h ${Math.floor((gl%3600)/60)}m`) : "Expired";
 
   const maxLv = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
   for (let i = 1; i <= 5; i++) $('lv' + i).classList.toggle('on', i <= maxLv);
+  const orig = window.location.origin && window.location.origin !== "null" ? window.location.origin + window.location.pathname : "https://ghm21.io/";
+  $('refLinkField').value = userAddr ? `${orig}?ref=${userAddr}` : `${orig}?ref=`;
+  $('tmMgrPool').innerText = `$${v ? fmtU(v.mgrPool) : '0.00'}`;
+  $('tmMgrBtn').disabled = !(rk === 3 && gl > 0);
 
-  const baseOrigin = window.location.origin && window.location.origin !== "null" ? window.location.origin + window.location.pathname : "https://ghm21.io/";
-  $('refLinkField').value = userAddress ? `${baseOrigin}?ref=${userAddress}` : `${baseOrigin}?ref=`;
-  $('tmMgrPool').innerText = `$${v ? fmtUsd(v.mgrPool) : '0.00'}`;
-  $('tmMgrClaimBtn').disabled = !(rk === 3 && glRem > 0);
-
-  $('tskVerifiedCnt').innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
-  $('feedTotalLbl').innerText = `${chainState.promos.length} Recent`;
-  if (chainState.promos.length) {
-    $('communityFeedBox').innerHTML = chainState.promos.map(p => {
-      const st = Number(p.status);
-      const badge = st === 1 ? '✅' : (st === 2 ? '❌' : '⏳');
-      return `
-        <div class="feed-card">
-          <div style="min-width:0">
-            <b>${badge} ${shortAddr(p.author)}</b>
-            <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px">${p.url}</a>
-          </div>
-          <button class="sm-btn cyan" onclick="tipCreatorTx(${Number(p.id)})">$1 Tip (${Number(p.tipsCount)})</button>
-        </div>
-      `;
-    }).join("");
-  }
-
-  if (chainState.isCoordinator) {
-    const pending = chainState.promos.filter(p => Number(p.status) === 0);
-    $('staffPendingList').innerHTML = pending.length ? pending.map(p => `
-      <div class="feed-card">
-        <div style="min-width:0">
-          <b>#${Number(p.id)} ${shortAddr(p.author)}</b>
-          <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a>
-        </div>
-        <div class="copy-bar">
-          <button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)}, true)">&#10003;</button>
-          <button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)}, false)">&#10005;</button>
-        </div>
-      </div>
-    `).join("") : `<div class="empty-row">Zero pending promo links!</div>`;
-
-    const isOps = userAddress && chainState.opsWallet && userAddress.toLowerCase() === chainState.opsWallet.toLowerCase();
-    $('opsAuditorBox').style.display = isOps ? 'flex' : 'none';
-  }
+  $('tskVerCnt').innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
+  $('communityFeedBox').innerHTML = st.promos.length ? st.promos.map(p => {
+    const s = Number(p.status);
+    const b = s === 1 ? '✅' : (s === 2 ? '❌' : '⏳');
+    return `<div class="feed-card"><div style="min-width:0"><b>${b} ${sAddr(p.author)}</b><a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a></div><button class="sm-btn cyan" onclick="tipTx(${Number(p.id)})">$1 Tip (${Number(p.tipsCount)})</button></div>`;
+  }).join("") : `<div class="empty-row">No promos submitted yet.</div>`;
 
   if (v) {
-    $('vltBurner').innerText = `$${fmtUsd(v.burnerReady)}`;
-    $('vltTotBurned').innerText = `$${fmtUsd(v.totalExcessBurned)}`;
-    $('vltWaitingEx').innerText = `$${chainState.waitingExcess.toFixed(2)}`;
-    $('vltCompPool').innerText = `$${fmtUsd(v.compPool)}`;
-    $('vltSafety').innerText = `$${fmtUsd(v.safetyReserve)}`;
-    $('vltS1').innerText = `$${fmtUsd(v.stream1Checkout)}`;
-    $('vltS2').innerText = `$${fmtUsd(v.stream2Matrix)}`;
-    $('vltS3').innerText = `$${fmtUsd(v.stream3Loh)}`;
-    $('vltS4').innerText = `$${fmtUsd(v.stream4PassesTips)}`;
+    $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
+    $('vltCleared').innerText = `$${fmtU(v.totalExcessBurned)}`;
+    $('vltWait').innerText = `$${st.waitEx.toFixed(2)}`;
+    $('vltSafe').innerText = `$${fmtU(v.safetyReserve)}`;
+    $('vltS1').innerText = `$${fmtU(v.stream1Checkout)}`;
+    $('vltS2').innerText = `$${fmtU(v.stream2Matrix)}`;
+    $('vltS3').innerText = `$${fmtU(v.stream3Loh)}`;
+    $('vltS4').innerText = `$${fmtU(v.stream4PassesTips)}`;
   }
 
-  const cr = chainState.compRound;
-  const cp = chainState.compProg;
+  // Operations Monitor Control Panel
+  if (st.isCoord) {
+    $('monCardTxt').innerText = `#${st.cardId} (${Math.round(st.filled)}%)`;
+    $('monResTxt').innerText = `$${v ? fmtU(v.burnerReady) : '0.00'}`;
+    $('monWaitTxt').innerText = `$${st.waitEx.toFixed(2)}`;
+    $('monCompTxt').innerText = `$${v ? fmtU(v.compPool) : '0.00'}`;
+    const pend = st.promos.filter(p => Number(p.status) === 0);
+    $('monPendingPromos').innerHTML = pend.length ? pend.map(p => `
+      <div class="feed-card">
+        <div style="min-width:0"><b>#${Number(p.id)} ${sAddr(p.author)}</b><a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a></div>
+        <div class="copy-bar"><button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)},true)">&#10003;</button><button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)},false)">&#10005;</button></div>
+      </div>
+    `).join("") : `<div class="empty-row">Zero pending promos</div>`;
+    $('monOpsOnlyBox').style.display = (userAddr && st.ops && userAddr.toLowerCase() === st.ops.toLowerCase()) ? 'flex' : 'none';
+  }
+
+  // Competition
+  const cr = st.compRound, cp = st.compProg;
   if (cr && Number(cr.roundId) > 0) {
-    $('cmpRoundTitle').innerText = `Round #${Number(cr.roundId)} ${cr.active ? '(LIVE)' : '(Ended)'}`;
-    $('cmpEscrowTag').innerText = `Escrow: $${v ? fmtUsd(v.compEscrow) : '0.00'}`;
-    $('cmpTargetDesc').innerText = `Target: ${Number(cr.targetDirects)}+ Directs • $${numUsd(cr.targetTeamVol).toFixed(0)}+ Team Vol • ${Number(cr.targetPromos)}+ Promos`;
-    $('cmpP1').innerText = `$${numUsd(cr.prizes[0]).toFixed(0)}`;
-    $('cmpP2').innerText = `$${numUsd(cr.prizes[1]).toFixed(0)}`;
-    $('cmpP3').innerText = `$${numUsd(cr.prizes[2]).toFixed(0)}`;
-    $('cmpS1').innerText = cr.winners[0] !== ethers.ZeroAddress ? shortAddr(cr.winners[0]) : "OPEN";
-    $('cmpS2').innerText = cr.winners[1] !== ethers.ZeroAddress ? shortAddr(cr.winners[1]) : "OPEN";
-    $('cmpS3').innerText = cr.winners[2] !== ethers.ZeroAddress ? shortAddr(cr.winners[2]) : "OPEN";
+    $('cmpTitle').innerText = `Round #${Number(cr.roundId)} ${cr.active ? '(LIVE)' : '(Ended)'}`;
+    $('cmpEscrow').innerText = `Escrow: $${v ? fmtU(v.compEscrow) : '0.00'}`;
+    $('cmpDesc').innerText = `Target: ${Number(cr.targetDirects)}+ Dir • $${numU(cr.targetTeamVol).toFixed(0)}+ Vol • ${Number(cr.targetPromos)}+ Promos`;
+    $('cmpP1').innerText = `$${numU(cr.prizes[0]).toFixed(0)}`;
+    $('cmpP2').innerText = `$${numU(cr.prizes[1]).toFixed(0)}`;
+    $('cmpP3').innerText = `$${numU(cr.prizes[2]).toFixed(0)}`;
+    $('cmpS1').innerText = cr.winners[0] !== ethers.ZeroAddress ? sAddr(cr.winners[0]) : "OPEN";
+    $('cmpS2').innerText = cr.winners[1] !== ethers.ZeroAddress ? sAddr(cr.winners[1]) : "OPEN";
+    $('cmpS3').innerText = cr.winners[2] !== ethers.ZeroAddress ? sAddr(cr.winners[2]) : "OPEN";
 
-    const enteredThis = cp && Number(cp.roundId) === Number(cr.roundId) && cp.entered;
-    if (enteredThis && m && acc) {
-      const dG = Math.max(0, Number(m.directs) - Number(cp.baselineDirects));
-      const vG = Math.max(0, numUsd(acc.teamVolume) - numUsd(cp.baselineTeamVol));
-      const pG = Math.max(0, Number(m.verifiedPromos) - Number(cp.baselinePromos));
-      $('cmpMyProg').innerText = `Progress: ${dG}/${Number(cr.targetDirects)} Dir • $${vG.toFixed(0)}/$${numUsd(cr.targetTeamVol).toFixed(0)} • ${pG}/${Number(cr.targetPromos)} Promos`;
-    } else {
-      $('cmpMyProg').innerText = "Enter Free to start tracking on-chain.";
-    }
-
-    const btn = $('cmpMainBtn');
-    const spot = enteredThis ? Number(cp.podiumSpot) : 0;
-    if (spot >= 1 && cr.claimed[spot - 1]) {
-      btn.innerText = "Prize Claimed ✓";
-      btn.disabled = true;
-    } else if (spot >= 1) {
-      btn.innerText = `Claim Spot #${spot} Prize!`;
-      btn.disabled = false;
-    } else if (enteredThis) {
-      btn.innerText = "Auto-Tracking ✓";
-      btn.disabled = true;
-    } else {
-      btn.innerText = "Enter Free";
-      btn.disabled = !cr.active;
-    }
+    const ent = cp && Number(cp.roundId) === Number(cr.roundId) && cp.entered;
+    const spot = ent ? Number(cp.podiumSpot) : 0;
+    const btn = $('cmpBtn');
+    if (spot >= 1 && cr.claimed[spot - 1]) { btn.innerText = "Claimed ✓"; btn.disabled = true; }
+    else if (spot >= 1) { btn.innerText = `Claim #${spot} Prize!`; btn.disabled = false; }
+    else if (ent) { btn.innerText = "Auto-Tracking ✓"; btn.disabled = true; }
+    else { btn.innerText = "Enter Free"; btn.disabled = !cr.active; }
   }
 }
 
-function renderAllUI() {
-  renderTopAndDock();
-  renderStageAndPaidStream();
+function renderAll() {
+  renderHeaderAndDock();
+  renderMarketplaceAndStreams();
   renderModals();
 }
 
 function drawCert() {
-  const cv = $('certCv');
-  if (!cv) return;
+  const cv = $('certCv'); if (!cv) return;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
   const rNames = ["MEMBER", "GUIDER", "LEADER", "MANAGER"];
-  const rk = chainState.member ? Number(chainState.member.rank) : 0;
-
-  ctx.fillStyle = "#06080C";
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#00FFA3";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 24, W - 48, H - 48);
-
+  const rk = st.mem ? Number(st.mem.rank) : 0;
+  ctx.fillStyle = "#05080B"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#00FFA3"; ctx.lineWidth = 3; ctx.strokeRect(24, 24, W - 48, H - 48);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#00FFA3";
-  ctx.font = "800 15px monospace";
-  ctx.fillText("GHM21 V3 // FIXED $100 MARKETPLACE PROTOCOL", W / 2, 95);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = "900 34px system-ui, sans-serif";
-  ctx.fillText("CERTIFICATE OF LEADERSHIP", W / 2, 150);
-
-  const nm = (($('certNameField')?.value || "GHM21 LEADER").trim()).toUpperCase();
-  ctx.fillStyle = "#FFD700";
-  ctx.font = "900 36px system-ui, sans-serif";
-  ctx.fillText(nm, W / 2, 235);
-
-  ctx.fillStyle = "#8B9BB0";
-  ctx.font = "700 16px monospace";
-  ctx.fillText(`WALLET: ${userAddress ? shortAddr(userAddress) : '0x...'}  •  RANK: ${rNames[rk]}`, W / 2, 300);
-
-  const dir = chainState.member ? Number(chainState.member.directs) : 0;
-  const vol = chainState.accounting ? numUsd(chainState.accounting.teamVolume).toFixed(0) : "0";
-  ctx.fillStyle = "#00D1FF";
-  ctx.font = "700 15px monospace";
-  ctx.fillText(`DIRECTS: ${dir}  •  TEAM VOLUME: $${vol} USDT`, W / 2, 380);
-
-  ctx.fillStyle = "#00FFA3";
-  ctx.font = "800 13px monospace";
-  ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W / 2, 510);
+  ctx.fillStyle = "#00FFA3"; ctx.font = "800 15px monospace"; ctx.fillText("GHM21 V3 // MARKETPLACE PROTOCOL", W/2, 95);
+  ctx.fillStyle = "#FFF"; ctx.font = "900 34px system-ui, sans-serif"; ctx.fillText("CERTIFICATE OF LEADERSHIP", W/2, 150);
+  ctx.fillStyle = "#FFD700"; ctx.font = "900 36px system-ui, sans-serif"; ctx.fillText((($('certNameIn')?.value || "GHM21 LEADER").trim()).toUpperCase(), W/2, 235);
+  ctx.fillStyle = "#7F90A4"; ctx.font = "700 16px monospace"; ctx.fillText(`WALLET: ${userAddr ? sAddr(userAddr) : '0x...'} • RANK: ${rNames[rk]}`, W/2, 300);
+  ctx.fillStyle = "#00FFA3"; ctx.font = "800 13px monospace"; ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W/2, 510);
 }
-
-function downloadCertPng() {
-  drawCert();
-  const a = document.createElement('a');
-  a.download = "GHM21_V3_Certificate.png";
-  a.href = $('certCv').toDataURL("image/png");
-  a.click();
-}
+function dlCert() { drawCert(); const a = document.createElement('a'); a.download = "GHM21_Certificate.png"; a.href = $('certCv').toDataURL("image/png"); a.click(); }
 
 window.onload = async () => {
-  const params = new URLSearchParams(window.location.search);
-  const ref = params.get("ref");
-  if (ref && ethers.isAddress(ref)) urlSponsor = ethers.getAddress(ref);
-
-  await getReadProvider();
-  const autoProv = pickInjectedProvider();
-  if (autoProv) {
+  const ref = new URLSearchParams(window.location.search).get("ref");
+  if (ref && ethers.isAddress(ref)) sponsorAddr = ethers.getAddress(ref);
+  await getReader();
+  const p = getInjected();
+  if (p) {
     try {
-      const accs = await autoProv.request({ method: "eth_accounts" });
-      if (accs && accs.length > 0) {
-        rawWalletProvider = autoProv;
-        userAddress = ethers.getAddress(accs[0]);
-        walletChainId = await readWalletChainId(autoProv);
-        bindWalletListeners(autoProv);
-      }
-    } catch (e) {}
+      const a = await p.request({ method: "eth_accounts" });
+      if (a?.length) { rawWal = p; userAddr = ethers.getAddress(a[0]); walChain = await getWalChain(p); }
+    } catch {}
   }
-
-  await refreshChainData();
-  setInterval(refreshChainData, 12000);
-  setInterval(() => renderTopAndDock(), 1000);
+  await refreshAll();
+  setInterval(refreshAll, 5000); // Fast 5-second real-time sync!
+  setInterval(() => renderHeaderAndDock(), 1000);
 };
