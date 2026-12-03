@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 
-// REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT TEST DEPLOYMENT
+// REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT DEPLOYMENT
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
 const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
@@ -12,6 +12,8 @@ const RPCS = [
   "https://bsc-dataseed1.bnbchain.org",
   "https://bsc-dataseed2.bnbchain.org"
 ];
+
+const CACHE_KEY = "ghm21_v3_chain56_cache_v6";
 
 const ABI_USDT = [
   "function claimTestUsdt() external",
@@ -60,6 +62,7 @@ let userAddr = null;
 let walChain = null;
 let selUsd = 20;
 let armedUsd = 20;
+let showOnlyMyTx = true;
 let sponsorAddr = "0x0000000000000000000000000000000000000000";
 const isTouch = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
@@ -82,13 +85,13 @@ let st = {
   liveEvents: [],
   promos: [],
   compRound: null,
-  compProg: null,
-  latestBlock: 0
+  compProg: null
 };
 
 const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
 const fmtU = (v, d = 2) => numU(v).toFixed(d);
 const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + ".." + a.slice(-4));
+const sHash = h => (!h || h.length < 12) ? "—" : (h.slice(0, 6) + ".." + h.slice(-4));
 
 function toast(m) {
   const w = $('toastWrap');
@@ -107,10 +110,28 @@ function openMod(id) {
 }
 function closeMod(id) { $(id).style.display = 'none'; }
 
+function toggleTxScope() {
+  showOnlyMyTx = !showOnlyMyTx;
+  renderHistoryModal();
+}
+
 function copyTxt(t, b) {
   if (navigator.clipboard) navigator.clipboard.writeText(t);
   if (b) { const o = b.innerText; b.innerText = "✓"; setTimeout(() => b.innerText = o, 900); }
   toast("Copied");
+}
+
+function loadCachedLogs() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : { cards: {}, evs: {} };
+  } catch {
+    return { cards: {}, evs: {} };
+  }
+}
+
+function saveCachedLogs(cacheObj) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(cacheObj)); } catch {}
 }
 
 async function getReader() {
@@ -243,7 +264,7 @@ async function tapAmt(usd) {
   await doProvideHelp(usd);
 }
 
-// REAL-TIME POLLING + ON-CHAIN EVENT ENGINE
+// REAL-TIME POLLING + ON-CHAIN EVENT ENGINE WITH PERSISTENT CACHE
 async function refreshAll() {
   try {
     const rp = await getReader();
@@ -275,7 +296,6 @@ async function refreshAll() {
     st.vault = vOv;
     st.compRound = cSnap._round;
     st.compProg = cSnap._userProg;
-    st.latestBlock = blk;
 
     if (userAddr) {
       st.usdtBal = numU(await usdt.balanceOf(userAddr));
@@ -301,57 +321,87 @@ async function refreshAll() {
   }
 }
 
-async function syncLiveEventsAndCards(proto, latestBlk) {
+async function queryLogsSafe(proto, filter, latestBlk) {
   try {
-    const fromBlk = Math.max(0, latestBlk - 9000);
-    const [phEv, payEv, burnEv, lohEv, skipEv] = await Promise.all([
-      proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latestBlk),
-      proto.queryFilter(proto.filters.InstantCardPayout(), fromBlk, latestBlk),
-      proto.queryFilter(proto.filters.QueueExcessBurned(), fromBlk, latestBlk),
-      proto.queryFilter(proto.filters.LetterOfHappinessSubmitted(), fromBlk, latestBlk),
-      proto.queryFilter(proto.filters.LetterOfHappinessSkipped(), fromBlk, latestBlk)
-    ]);
-
-    // 1. Stage 1 Booking Card (#cardId + 1): contributors booking spots right now during current cardId
-    const booking = [];
-    phEv.forEach(e => {
-      if (Number(e.args.cardId) === st.cardId) {
-        booking.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
-      }
-    });
-    st.bookingMembers = booking;
-
-    // 2. Stage 3 Completed Marketplace Cards (grouped by completed cardId < st.cardId, each showing its paid members!)
-    const cardGroups = new Map();
-    payEv.forEach(e => {
-      const cId = Number(e.args.cardId);
-      if (cId < st.cardId) {
-        if (!cardGroups.has(cId)) cardGroups.set(cId, new Map());
-        const mMap = cardGroups.get(cId);
-        const w = e.args.recipient;
-        mMap.set(w, (mMap.get(w) || 0) + numU(e.args.amount));
-      }
-    });
-    const doneIds = Array.from(cardGroups.keys()).sort((a, b) => b - a).slice(0, 6);
-    st.completedCards = doneIds.map(id => {
-      const entries = Array.from(cardGroups.get(id).entries()).map(([wallet, amt]) => ({ wallet, amt }));
-      const sum = entries.reduce((s, x) => s + x.amt, 0);
-      return { cardId: id, members: entries, total: sum };
-    });
-
-    // 3. Unified Real-Time Event Feed (for main page live ticker + Dashboard history!)
-    const evs = [];
-    phEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "PH", txt: `${sAddr(e.args.member)} booked $${numU(e.args.baseAmount).toFixed(0)} spot`, val: `$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "green" }));
-    payEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "GH", txt: `${sAddr(e.args.recipient)} paid on Card #${e.args.cardId}`, val: `+$${fmtU(e.args.amount)}`, cls: "cyan" }));
-    burnEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "VAULT", txt: `Vault cleared excess to ${sAddr(e.args.recipient)}`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" }));
-    lohEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "LOH", txt: `${sAddr(e.args.member)} posted LOH (${e.args.handle})`, val: "Verified", cls: "green" }));
-    skipEv.forEach(e => evs.push({ blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "SKIP", txt: `${sAddr(e.args.member)} used $1 LOH Skip -> Vault`, val: "$1.00", cls: "gold" }));
-
-    evs.sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
-    st.liveEvents = evs.slice(0, 35);
-  } catch (e) {
-    console.warn("Event sync:", e);
+    return await proto.queryFilter(filter, Math.max(0, latestBlk - 25000), latestBlk);
+  } catch {
+    try {
+      return await proto.queryFilter(filter, Math.max(0, latestBlk - 4500), latestBlk);
+    } catch {
+      return [];
+    }
   }
+}
+
+async function syncLiveEventsAndCards(proto, latestBlk) {
+  const cache = loadCachedLogs();
+
+  const [phEv, payEv, burnEv, lohEv, skipEv] = await Promise.all([
+    queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
+    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk),
+    queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk),
+    queryLogsSafe(proto, proto.filters.LetterOfHappinessSubmitted(), latestBlk),
+    queryLogsSafe(proto, proto.filters.LetterOfHappinessSkipped(), latestBlk)
+  ]);
+
+  // 1. Booking Card (#cardId + 1) members booking right now
+  const booking = [];
+  phEv.forEach(e => {
+    if (Number(e.args.cardId) === st.cardId) {
+      booking.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
+    }
+    const k = `ph_${e.transactionHash}_${e.index || 0}`;
+    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "PH", txt: `${sAddr(e.args.member)} booked $${numU(e.args.baseAmount).toFixed(0)}`, val: `-$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" };
+  });
+  st.bookingMembers = booking;
+
+  // 2. Completed Cards (each completed cardId < st.cardId stored with its paid members + latest tx hash!)
+  const freshCards = {};
+  payEv.forEach(e => {
+    const cId = Number(e.args.cardId);
+    const w = e.args.recipient;
+    const amt = numU(e.args.amount);
+    if (cId < st.cardId) {
+      if (!freshCards[cId]) freshCards[cId] = { cardId: cId, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
+      freshCards[cId].members[w] = (freshCards[cId].members[w] || 0) + amt;
+      if (e.blockNumber >= freshCards[cId].blk) {
+        freshCards[cId].blk = e.blockNumber;
+        freshCards[cId].txHash = e.transactionHash;
+      }
+    }
+    const k = `gh_${e.transactionHash}_${e.index || 0}`;
+    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: w, type: "GH", txt: `${sAddr(w)} received Card #${cId} payout`, val: `+$${fmtU(e.args.amount)}`, cls: "green" };
+  });
+
+  Object.keys(freshCards).forEach(cId => { cache.cards[cId] = freshCards[cId]; });
+
+  burnEv.forEach(e => {
+    const k = `bn_${e.transactionHash}_${e.index || 0}`;
+    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "VAULT", txt: `${sAddr(e.args.recipient)} Vault excess payout`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" };
+  });
+  lohEv.forEach(e => {
+    const k = `lh_${e.transactionHash}_${e.index || 0}`;
+    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "LOH", txt: `${sAddr(e.args.member)} LOH (${e.args.handle})`, val: "Verified", cls: "green" };
+  });
+  skipEv.forEach(e => {
+    const k = `sk_${e.transactionHash}_${e.index || 0}`;
+    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "SKIP", txt: `${sAddr(e.args.member)} $1 LOH Skip -> Vault`, val: "$1.00", cls: "gold" };
+  });
+
+  saveCachedLogs(cache);
+
+  const doneList = Object.values(cache.cards)
+    .filter(c => Number(c.cardId) < st.cardId)
+    .sort((a, b) => Number(b.cardId) - Number(a.cardId))
+    .map(c => ({
+      cardId: Number(c.cardId),
+      txHash: c.txHash,
+      members: Object.entries(c.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
+    }));
+  st.completedCards = doneList;
+
+  const allEvs = Object.values(cache.evs).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+  st.liveEvents = allEvs.slice(0, 60);
 }
 
 // WRITE CALLS
@@ -367,7 +417,7 @@ async function doProvideHelp(baseUsd) {
     toast(`Booking $${baseUsd} Spot...`);
     const tx = await proto.provideHelp(baseWei, sponsorAddr);
     await tx.wait();
-    toast(`+$${baseUsd} Spot Booked & Paid Live!`);
+    toast(`+$${baseUsd} Spot Booked!`);
     await refreshAll();
   } catch (e) { alert(cleanErr(e)); }
 }
@@ -566,97 +616,101 @@ function renderHeaderAndDock(armedTouch = false) {
   }
 }
 
-function renderMarketplaceAndStreams() {
+function renderMarketplace() {
   const filled = Math.min(100, Math.max(0, st.filled));
   const left = Math.max(0, 100 - filled);
   const pct = Math.min(100, Math.round(filled));
 
-  // STAGE 1: ACTIVE BOOKING CARD (#cardId + 1) — clean, no progress bar
+  // STAGE 1: ACTIVE BOOKING CARD (#cardId + 1) — WITH TRANSLUCENT PROGRESS BAR FILLING LIVE!
   const bookingId = st.cardId + 1;
   $('bookingCardNum').innerText = bookingId;
-  $('bookingSpotsLbl').innerText = `$${filled.toFixed(0)} / $100 Booked`;
+  $('bookingPctLbl').innerText = `${pct}% ($${filled.toFixed(0)} / $100)`;
+  $('bookingFillBar').style.width = `${pct}%`;
 
   if (!st.bookingMembers.length) {
-    $('bookingCardBox').innerHTML = `
+    $('bookingInnerContent').innerHTML = `
       <div class="c-left">
         <span class="c-badge">#${bookingId}</span>
-        <span class="muted-xs">Empty &mdash; tap $20&ndash;$100 above to book the first spot</span>
+        <span class="muted-xs">Open &mdash; tap $20&ndash;$100 above to book a spot</span>
       </div>
-      <div class="c-amt">$0.00</div>
+      <div class="c-status">$${left.toFixed(2)} Open</div>
     `;
   } else {
     const pills = st.bookingMembers.map(b => {
       const me = userAddr && b.wallet.toLowerCase() === userAddr.toLowerCase();
-      return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${sAddr(b.wallet)} <small>($${b.amt.toFixed(0)})</small></span>`;
+      return `<span class="m-pill ${me ? 'me' : ''}">${sAddr(b.wallet)}<small>($${b.amt.toFixed(0)})</small></span>`;
     }).join(" &bull; ");
-    $('bookingCardBox').innerHTML = `
+    $('bookingInnerContent').innerHTML = `
       <div class="c-left"><span class="c-badge">#${bookingId}</span>${pills}</div>
-      <div class="c-amt">$${filled.toFixed(2)}</div>
+      <div class="c-status">$${left.toFixed(2)} Open</div>
     `;
   }
 
-  // STAGE 2: RECEIVING PAYOUT CARD (#cardId) — translucent progress bar fills inside this card!
+  // STAGE 2: RECEIVING CARD (#cardId) — CALM DISPLAY OF RECIPIENTS BEING CLEARED
   $('receivingCardNum').innerText = st.cardId;
-  $('receivingPctLbl').innerText = `${pct}% ($${left.toFixed(2)} Left)`;
-  $('receivingFillBar').style.width = `${pct}%`;
+  $('receivingLeftLbl').innerText = `$${left.toFixed(2)} Left`;
 
   const recPills = st.receivingMembers.map(r => {
     const me = userAddr && r.wallet.toLowerCase() === userAddr.toLowerCase();
-    const isOpsSeed = st.ops && r.wallet.toLowerCase() === st.ops.toLowerCase() && st.cardId === 1;
-    const lbl = isOpsSeed ? "Genesis Seed" : sAddr(r.wallet);
-    return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${lbl} <small>($${r.owed.toFixed(0)})</small></span>`;
+    const isSeed = st.ops && r.wallet.toLowerCase() === st.ops.toLowerCase() && st.cardId === 1;
+    const lbl = isSeed ? "Genesis Seed" : sAddr(r.wallet);
+    return `<span class="m-pill ${me ? 'me' : ''}">${lbl}<small>($${r.owed.toFixed(0)})</small></span>`;
   }).join(" &bull; ");
 
-  $('receivingInnerContent').innerHTML = `
+  $('receivingCardBox').innerHTML = `
     <div class="c-left">
       <span class="c-badge">#${st.cardId}</span>
       ${recPills || '<span class="muted-xs">Syncing...</span>'}
     </div>
-    <div class="c-amt">$${left.toFixed(2)}</div>
+    <div class="c-status">Receiving</div>
   `;
 
-  // STAGE 3: COMPLETED MARKETPLACE CARDS (plain V2 dark-slate cards stepping downward)
-  $('doneCardsCnt').innerText = `${st.cleared} CLEARED`;
-  if (!st.completedCards.length) {
-    $('completedCardsList').innerHTML = `<div class="v2-card"><div class="empty-row">Completed $100 cards step down here once filled 100%.</div></div>`;
+  // STAGE 3: COMPACT FLOWING COMPLETED CARDS + LIVE SEARCH (#CARD OR 0x WALLET)
+  const rawQuery = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
+  const filteredDone = st.completedCards.filter(c => {
+    if (!rawQuery) return true;
+    if (String(c.cardId) === rawQuery || String(c.cardId).includes(rawQuery)) return true;
+    return c.members.some(m => m.wallet.toLowerCase().includes(rawQuery));
+  });
+
+  if (!filteredDone.length) {
+    $('completedCardsList').innerHTML = `<div class="done-row"><div class="empty-row">${rawQuery ? 'No matching card or wallet found.' : 'Completed cards flow downward here with BscScan verification hashes.'}</div></div>`;
   } else {
-    $('completedCardsList').innerHTML = st.completedCards.map(c => {
-      const mStr = c.members.map(x => {
-        const me = userAddr && x.wallet.toLowerCase() === userAddr.toLowerCase();
-        return `<span class="m-pill ${me ? 'me' : ''}">&#128100; ${sAddr(x.wallet)} <small>($${x.amt.toFixed(0)})</small></span>`;
-      }).join(" &bull; ");
+    $('completedCardsList').innerHTML = filteredDone.slice(0, 25).map(c => {
+      const mine = userAddr && c.members.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
+      const memStr = c.members.map(m => `${sAddr(m.wallet)} <small>($${m.amt.toFixed(0)})</small>`).join(" &bull; ");
+      const hashTxt = c.txHash ? `Tx ${sHash(c.txHash)} &#8599;` : `BscScan &#8599;`;
+      const hashUrl = c.txHash ? `https://bscscan.com/tx/${c.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
       return `
-        <div class="v2-card">
-          <div class="c-left"><span class="c-badge">#${c.cardId}</span>${mStr}</div>
-          <div class="c-amt green">$${c.total.toFixed(2)} &#10003;</div>
+        <div class="done-row ${mine ? 'mine' : ''}">
+          <div class="done-left">
+            <span class="done-id">#${c.cardId}</span>
+            <span class="done-members">${memStr}</span>
+          </div>
+          <a href="${hashUrl}" target="_blank" rel="noopener" class="tx-hash-lnk" title="Verify on BscScan">${hashTxt}</a>
         </div>
       `;
     }).join("");
   }
-
-  // REAL-TIME GLOBAL TRANSACTIONS TICKER
-  $('liveBlockLbl').innerText = st.latestBlock ? `Block #${st.latestBlock}` : "Live";
-  $('globalTxStream').innerHTML = st.liveEvents.length ? st.liveEvents.slice(0, 12).map(ev => `
-    <div class="stream-row">
-      <span><b class="${ev.cls}">[${ev.type}]</b> ${ev.txt}</span>
-      <span><b class="${ev.cls}">${ev.val}</b><a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener">&#8599;</a></span>
-    </div>
-  `).join("") : `<div class="empty-row">Listening for live BNB Smart Chain transactions...</div>`;
 }
 
 function renderHistoryModal() {
   const box = $('myTxHistoryList');
+  const fBtn = $('txFilterBtn');
   if (!box) return;
-  const list = userAddr
+  if (fBtn) fBtn.innerText = (userAddr && showOnlyMyTx) ? "Showing: Mine" : "Showing: All";
+
+  const list = (userAddr && showOnlyMyTx)
     ? st.liveEvents.filter(e => e.who && e.who.toLowerCase() === userAddr.toLowerCase())
     : st.liveEvents;
-  const show = list.length ? list : st.liveEvents;
-  box.innerHTML = show.length ? show.slice(0, 20).map(ev => `
+
+  const finalItems = list.length ? list : st.liveEvents;
+  box.innerHTML = finalItems.length ? finalItems.slice(0, 30).map(ev => `
     <div class="tx-item">
       <span><b class="${ev.cls}">[${ev.type}]</b> ${ev.txt}</span>
-      <span><b class="${ev.cls}">${ev.val}</b> <a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener" style="color:var(--cyan)">&#8599;</a></span>
+      <span><b class="${ev.cls}">${ev.val}</b> <a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:4px">&#8599;</a></span>
     </div>
-  `).join("") : `<div class="empty-row">No transactions recorded in recent blocks yet.</div>`;
+  `).join("") : `<div class="empty-row">Listening for live BNB Smart Chain transactions...</div>`;
 }
 
 function renderModals() {
@@ -722,7 +776,6 @@ function renderModals() {
     $('monOpsOnlyBox').style.display = (userAddr && st.ops && userAddr.toLowerCase() === st.ops.toLowerCase()) ? 'flex' : 'none';
   }
 
-  // Competition
   const cr = st.compRound, cp = st.compProg;
   if (cr && Number(cr.roundId) > 0) {
     $('cmpTitle').innerText = `Round #${Number(cr.roundId)} ${cr.active ? '(LIVE)' : '(Ended)'}`;
@@ -736,6 +789,15 @@ function renderModals() {
     $('cmpS3').innerText = cr.winners[2] !== ethers.ZeroAddress ? sAddr(cr.winners[2]) : "OPEN";
 
     const ent = cp && Number(cp.roundId) === Number(cr.roundId) && cp.entered;
+    if (ent && m && acc) {
+      const dG = Math.max(0, Number(m.directs) - Number(cp.baselineDirects));
+      const vG = Math.max(0, numU(acc.teamVolume) - numU(cp.baselineTeamVol));
+      const pG = Math.max(0, Number(m.verifiedPromos) - Number(cp.baselinePromos));
+      $('cmpProg').innerText = `Progress: ${dG}/${Number(cr.targetDirects)} Dir • $${vG.toFixed(0)}/$${numU(cr.targetTeamVol).toFixed(0)} • ${pG}/${Number(cr.targetPromos)} Promos`;
+    } else {
+      $('cmpProg').innerText = "Enter Free to start tracking on-chain.";
+    }
+
     const spot = ent ? Number(cp.podiumSpot) : 0;
     const btn = $('cmpBtn');
     if (spot >= 1 && cr.claimed[spot - 1]) { btn.innerText = "Claimed ✓"; btn.disabled = true; }
@@ -747,7 +809,7 @@ function renderModals() {
 
 function renderAll() {
   renderHeaderAndDock();
-  renderMarketplaceAndStreams();
+  renderMarketplace();
   renderModals();
 }
 
@@ -779,6 +841,6 @@ window.onload = async () => {
     } catch {}
   }
   await refreshAll();
-  setInterval(refreshAll, 5000); // Fast 5-second real-time sync!
+  setInterval(refreshAll, 5000);
   setInterval(() => renderHeaderAndDock(), 1000);
 };

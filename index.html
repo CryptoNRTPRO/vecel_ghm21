@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#06080C">
+<meta name="theme-color" content="#05080B">
 <title>GHM21 // Marketplace Protocol</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2306080C'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
 </head>
@@ -89,47 +89,38 @@
     </div>
   </section>
 
-  <!-- 3-STAGE V2-STYLE MARKETPLACE -->
+  <!-- UNIFIED 3-STAGE MARKETPLACE BOX -->
   <section class="panel market-box">
 
-    <!-- STAGE 1: ACTIVE BOOKING CARD (NEW SPOTS ENTERING — NO PROGRESS BAR HERE) -->
+    <!-- STAGE 1: ACTIVE BOOKING CARD (TRANSLUCENT PROGRESS BAR FILLING LIVE INSIDE THIS CARD) -->
     <div class="mkt-hdr">
       <span class="lane-title"><i class="dot-green"></i> ACTIVE BOOKING CARD #<span id="bookingCardNum">2</span></span>
-      <span class="top-lbl" id="bookingSpotsLbl">$0 / $100 Booked</span>
+      <span class="cyan-mono" id="bookingPctLbl">0% ($0 / $100)</span>
     </div>
-    <div class="v2-card booking-card" id="bookingCardBox"></div>
+    <div class="v2-card booking-progress-card" id="bookingCardBox">
+      <div class="card-fill-layer" id="bookingFillBar" style="width:0%"></div>
+      <div class="card-inner-content" id="bookingInnerContent"></div>
+    </div>
 
-    <!-- STAGE 2: RECEIVING PAYOUT CARD (TRANSLUCENT PROGRESS BAR FILLING INSIDE THIS CARD!) -->
+    <!-- STAGE 2: RECEIVING CARD (CALM CARD DISPLAYING MEMBERS CURRENTLY RECEIVING PAYOUT) -->
     <div class="mkt-hdr sub-gap">
-      <span class="lane2-title">&#9889; RECEIVING PAYOUT CARD #<span id="receivingCardNum">1</span></span>
-      <span class="cyan-mono" id="receivingPctLbl">0% ($100 Left)</span>
+      <span class="lane2-title">&#9889; RECEIVING CARD #<span id="receivingCardNum">1</span> (CLEARING TO WALLETS)</span>
+      <span class="top-lbl" id="receivingLeftLbl">Receiving</span>
     </div>
-    <div class="v2-card receiving-card" id="receivingCardBox">
-      <div class="card-fill-layer" id="receivingFillBar" style="width:0%"></div>
-      <div class="card-inner-content" id="receivingInnerContent"></div>
-    </div>
+    <div class="v2-card receiving-calm-card" id="receivingCardBox"></div>
 
-    <!-- STAGE 3: COMPLETED MARKETPLACE CARDS (PLAIN DARK-SLATE V2 CARDS STEPPING DOWN) -->
+    <!-- STAGE 3: COMPACT FLOWING COMPLETED CARDS + SEARCH -->
     <div class="mkt-hdr sub-gap">
-      <span class="done-title">&#9989; COMPLETED MARKETPLACE CARDS</span>
-      <span class="top-lbl" id="doneCardsCnt">RECENT</span>
+      <span class="done-title">&#9989; COMPLETED CARDS</span>
+      <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # or 0x..." oninput="renderMarketplace()">
     </div>
-    <div class="cards-stack" id="completedCardsList"></div>
+    <div class="completed-stream" id="completedCardsList"></div>
 
-  </section>
-
-  <!-- LIVE REAL-TIME NETWORK ACTIVITY TICKER -->
-  <section class="panel live-feed-panel">
-    <div class="mkt-hdr">
-      <span class="lane-title"><i class="dot-green"></i> REAL-TIME TRANSACTIONS</span>
-      <span class="top-lbl" id="liveBlockLbl">Syncing...</span>
-    </div>
-    <div class="live-tx-stream" id="globalTxStream"></div>
   </section>
 
 </main>
 
-<!-- FOOTER: SOCIAL ICONS ON LEFT, [ VAULT ] + CONTRACT ON RIGHT -->
+<!-- FOOTER: BRAND SOCIAL ICONS ON LEFT, [ VAULT ] + CONTRACT ON RIGHT -->
 <footer class="foot-strip">
   <div class="foot-l">
     <a href="https://facebook.com" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook">
@@ -154,7 +145,7 @@
   </div>
 </footer>
 
-<!-- POPUP 1: DASHBOARD & REAL-TIME PERSONAL HISTORY -->
+<!-- POPUP 1: DASHBOARD & REAL-TIME TRANSACTION HISTORY -->
 <div class="modal-backdrop" id="dashModal" onclick="if(event.target===this)closeMod('dashModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>My Dashboard</b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
@@ -173,8 +164,11 @@
       <button class="sm-btn" onclick="claimV2Tx()">Claim V2</button>
     </div>
     <div class="row-sb">
-      <b class="muted-sm">LIVE WALLET &amp; PROTOCOL TRANSACTIONS</b>
-      <span class="tag-green" id="histLiveBadge">LIVE AUTO-SYNC</span>
+      <b class="muted-sm">REAL-TIME TRANSACTION HISTORY</b>
+      <div class="copy-bar">
+        <button class="sm-btn" id="txFilterBtn" onclick="toggleTxScope()">My Tx / All</button>
+        <button class="sm-btn cyan" onclick="refreshAll()">&#8635; Sync</button>
+      </div>
     </div>
     <div class="tx-list" id="myTxHistoryList"></div>
   </div>
@@ -275,35 +269,28 @@
   </div>
 </div>
 
-<!-- POPUP 6: OPERATIONS MONITOR & CONTROL PANEL (V2-STYLE) -->
+<!-- POPUP 6: OPERATIONS MONITOR & CONTROL PANEL -->
 <div class="modal-backdrop" id="monitorModal" onclick="if(event.target===this)closeMod('monitorModal')">
   <div class="modal-card" style="max-width:540px">
     <div class="modal-hdr"><b>&#9889; Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
-
-    <!-- SYSTEM HEALTH OVERVIEW -->
     <div class="mini-grid4">
-      <div class="m-stat"><span>Active Card</span><b class="green" id="monCardTxt">#1</b></div>
+      <div class="m-stat"><span>Receiving</span><b class="green" id="monCardTxt">#1</b></div>
       <div class="m-stat"><span>Vault Reserve</span><b class="cyan" id="monResTxt">$0.00</b></div>
       <div class="m-stat"><span>Waiting Excess</span><b class="gold" id="monWaitTxt">$0.00</b></div>
       <div class="m-stat"><span>Comp Pool</span><b id="monCompTxt">$0.00</b></div>
     </div>
-
     <div class="inner-box row-sb">
-      <span class="muted-xs">Fund Vault Pools (1=Reserve, 2=V2 Bridge, 3=Comp):</span>
+      <span class="muted-xs">Fund Vault Pools:</span>
       <div class="copy-bar">
         <button class="sm-btn" onclick="sponsorPoolTx(1)">+Reserve</button>
         <button class="sm-btn cyan" onclick="sponsorPoolTx(3)">+Comp Pool</button>
         <button class="sm-btn gold" onclick="clearExcessTx()">Burn Excess</button>
       </div>
     </div>
-
-    <!-- PENDING PROMO VERIFICATIONS -->
     <div class="inner-box">
       <b>Pending Promo Verifications</b>
       <div class="feed-scroll" id="monPendingPromos" style="max-height:140px;margin-top:5px"></div>
     </div>
-
-    <!-- COMPETITION LAUNCHER -->
     <div class="inner-box">
       <div class="row-sb">
         <b>Launch / Finalize Sprint Competition</b>
@@ -322,8 +309,6 @@
       </div>
       <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="startCompTx()">Start Competition Round</button>
     </div>
-
-    <!-- TASK AUDITOR MANAGEMENT (OPERATIONS WALLET ONLY) -->
     <div class="inner-box" id="monOpsOnlyBox">
       <b>Task Auditor Access (Operations Only)</b>
       <div class="copy-bar" style="margin-top:5px">
@@ -340,9 +325,9 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 V3 Simple Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Booking Card:</b> Tap any pulsing amount ($20&ndash;$100). Your wallet immediately books a spot on the Active Booking Card.</div>
-      <div><b>2. Receiving Card Progress:</b> Every $20 booked fills the translucent green bar inside the Receiving Card below it ($0 &rarr; $100), paying its members directly to wallet.</div>
-      <div><b>3. Stepping Down:</b> At 100%, the Receiving Card steps down into Completed Marketplace Cards, and the Booking Card steps into Receiving!</div>
+      <div><b>1. Active Booking Card:</b> Tap any pulsing amount ($20&ndash;$100). Your address books a spot on the Booking Card as its green progress bar fills ($0 &rarr; $100).</div>
+      <div><b>2. Receiving Card:</b> Displays the members currently receiving instant wallet payouts from those bookings.</div>
+      <div><b>3. Completed Cards:</b> Once a card reaches 100%, the Receiving Card steps down into the compact Completed Cards stream with a direct BscScan verification hash.</div>
       <div><b>4. Profit &amp; Vault:</b> Pay $23 ($20 Card + $3 Fee) &rarr; Receive $26 (+$3 Net). 4 Vault streams clear excess automatically.</div>
     </div>
   </div>
