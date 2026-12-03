@@ -5,7 +5,8 @@ const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
 const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
 
-const BSC_TESTNET_ID_HEX = "0x61"; // 97
+const TARGET_CHAIN_ID = 97;
+const TARGET_CHAIN_HEX = "0x61";
 const BSC_TESTNET_RPCS = [
   "https://bsc-testnet-rpc.publicnode.com",
   "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
@@ -48,16 +49,17 @@ const ABI_PROTOCOL = [
   "event ProvideHelpCompleted(address indexed member, uint256 baseAmount, uint256 feeAmount, uint256 indexed cardId)",
   "event InstantCardPayout(address indexed recipient, uint256 amount, uint256 indexed cardId)",
   "event QueueExcessBurned(address indexed recipient, uint256 amount)",
-  "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)",
-  "event LetterOfHappinessSkipped(address indexed member, uint256 feeToBurner)"
+  "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)"
 ];
 
 let readProvider = null;
-let browserProvider = null;
-let signer = null;
+let rawWalletProvider = null;
 let userAddress = null;
+let walletChainId = null;
 let selectedBaseUsd = 20;
+let armedTapUsd = 20;
 let urlSponsor = "0x0000000000000000000000000000000000000000";
+const isTouchDevice = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
 let chainState = {
   opsWallet: "",
@@ -73,28 +75,22 @@ let chainState = {
   isCoordinator: false,
   vault: null,
   activeRecipients: [],
-  nextTurnContributors: [],
-  recipientProfiles: {},
+  currentCardPayers: [],
+  completedPayouts: [],
   promos: [],
   compRound: null,
   compProg: null
 };
 
 function fmtUsd(weiVal, dec = 2) {
-  try {
-    return Number(ethers.formatUnits(weiVal || 0n, 18)).toFixed(dec);
-  } catch {
-    return (0).toFixed(dec);
-  }
+  try { return Number(ethers.formatUnits(weiVal || 0n, 18)).toFixed(dec); } catch { return (0).toFixed(dec); }
 }
-
 function numUsd(weiVal) {
   try { return Number(ethers.formatUnits(weiVal || 0n, 18)); } catch { return 0; }
 }
-
 function shortAddr(a) {
   if (!a || a.length < 10) return "—";
-  return a.slice(0, 6) + "..." + a.slice(-4);
+  return a.slice(0, 6) + ".." + a.slice(-4);
 }
 
 function toast(msg) {
@@ -104,7 +100,7 @@ function toast(msg) {
   d.className = 'toast-msg';
   d.innerText = msg;
   w.appendChild(d);
-  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3200);
 }
 
 function openModal(id) {
@@ -112,10 +108,7 @@ function openModal(id) {
   if (id === 'certModal') drawCert();
   if (id === 'dashModal') loadHistoryLogs();
 }
-
-function closeModal(id) {
-  $(id).style.display = 'none';
-}
+function closeModal(id) { $(id).style.display = 'none'; }
 
 function copyStr(txt, btn) {
   if (!txt) return;
@@ -123,90 +116,215 @@ function copyStr(txt, btn) {
   if (btn) {
     const old = btn.innerText;
     btn.innerText = "✓";
-    setTimeout(() => btn.innerText = old, 1000);
+    setTimeout(() => btn.innerText = old, 900);
   }
-  toast("Copied to clipboard");
+  toast("Copied");
 }
 
-async function initReadProvider() {
+// ================= BULLETPROOF MULTI-WALLET & RPC SEPARATION =================
+
+async function getReadProvider() {
+  if (readProvider) return readProvider;
   for (const url of BSC_TESTNET_RPCS) {
     try {
-      const p = new ethers.JsonRpcProvider(url, 97);
+      const p = new ethers.JsonRpcProvider(url, TARGET_CHAIN_ID, { staticNetwork: true });
       await p.getBlockNumber();
       readProvider = p;
       return p;
     } catch (e) {}
   }
-  readProvider = new ethers.JsonRpcProvider(BSC_TESTNET_RPCS[0], 97);
+  readProvider = new ethers.JsonRpcProvider(BSC_TESTNET_RPCS[0], TARGET_CHAIN_ID, { staticNetwork: true });
   return readProvider;
 }
 
-async function ensureTestnetNetwork() {
-  if (!window.ethereum) throw new Error("No Web3 wallet detected. Open inside SafePal, Trust Wallet, or MetaMask.");
-  const chainId = await window.ethereum.request({ method: "eth_chainId" });
-  if (chainId !== BSC_TESTNET_ID_HEX) {
-    try {
-      await window.ethereum.request({
-        method: "wallet_switchEthereumChain",
-        params: [{ chainId: BSC_TESTNET_ID_HEX }]
-      });
-    } catch (switchErr) {
-      if (switchErr.code === 4902) {
-        await window.ethereum.request({
+function pickInjectedProvider(kind) {
+  if (kind === 'tokenpocket' && window.tokenpocket?.ethereum) return window.tokenpocket.ethereum;
+  if (kind === 'trust' && window.trustwallet) return window.trustwallet;
+  if (kind === 'safepal' && window.safepalProvider) return window.safepalProvider;
+  if (window.ethereum?.providers?.length) {
+    if (kind === 'tokenpocket') {
+      const tp = window.ethereum.providers.find(p => p.isTokenPocket);
+      if (tp) return tp;
+    }
+    if (kind === 'trust') {
+      const tw = window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet);
+      if (tw) return tw;
+    }
+    if (kind === 'metamask') {
+      const mm = window.ethereum.providers.find(p => p.isMetaMask && !p.isTokenPocket);
+      if (mm) return mm;
+    }
+    return window.ethereum.providers[0];
+  }
+  return window.ethereum || window.tokenpocket?.ethereum || window.trustwallet || null;
+}
+
+async function readWalletChainId(prov) {
+  if (!prov) return null;
+  try {
+    const hex = await prov.request({ method: "eth_chainId" });
+    return typeof hex === "string" ? parseInt(hex, 16) : Number(hex);
+  } catch {
+    return null;
+  }
+}
+
+async function switchNetworkManual() {
+  const prov = rawWalletProvider || pickInjectedProvider();
+  if (!prov) return openModal('walletModal');
+  try {
+    await prov.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: TARGET_CHAIN_HEX }]
+    });
+  } catch (err) {
+    if (err.code === 4902 || String(err.message || "").includes("Unrecognized")) {
+      try {
+        await prov.request({
           method: "wallet_addEthereumChain",
           params: [{
-            chainId: BSC_TESTNET_ID_HEX,
+            chainId: TARGET_CHAIN_HEX,
             chainName: "BNB Smart Chain Testnet",
             nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
             rpcUrls: ["https://bsc-testnet-rpc.publicnode.com"],
             blockExplorerUrls: ["https://testnet.bscscan.com"]
           }]
         });
-      } else {
-        throw switchErr;
-      }
+      } catch (e2) {}
     }
   }
-}
-
-async function connectBrowserWallet() {
-  try {
-    await ensureTestnetNetwork();
-    browserProvider = new ethers.BrowserProvider(window.ethereum);
-    const accounts = await browserProvider.send("eth_requestAccounts", []);
-    signer = await browserProvider.getSigner();
-    userAddress = ethers.getAddress(accounts[0]);
-    closeModal('walletModal');
-    toast("Connected: " + shortAddr(userAddress));
+  walletChainId = await readWalletChainId(prov);
+  renderTopAndDock();
+  if (walletChainId !== TARGET_CHAIN_ID) {
+    alert("Your wallet is still on Chain ID " + walletChainId + ". Please open your wallet extension (e.g. TokenPocket top network menu) and select 'BNB Smart Chain Testnet (Chain 97)' manually.");
+  } else {
+    toast("Switched to BNB Testnet (97)!");
     await refreshChainData();
-  } catch (err) {
-    alert(err.message || "Wallet connection failed.");
   }
 }
 
-async function ensureUsdtApproval(spender, requiredWei) {
-  const usdtWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-  const current = await usdtWrite.allowance(userAddress, spender);
+async function connectWalletKind(kind) {
+  const prov = pickInjectedProvider(kind);
+  if (!prov) {
+    alert("No Web3 wallet detected. Please open inside TokenPocket, Trust Wallet, SafePal, or MetaMask.");
+    return;
+  }
+  try {
+    rawWalletProvider = prov;
+    const accs = await prov.request({ method: "eth_requestAccounts" });
+    if (!accs || !accs.length) throw new Error("No account returned.");
+    userAddress = ethers.getAddress(accs[0]);
+    walletChainId = await readWalletChainId(prov);
+    closeModal('walletModal');
+
+    if (walletChainId !== TARGET_CHAIN_ID) {
+      await switchNetworkManual();
+    } else {
+      toast("Connected: " + shortAddr(userAddress));
+    }
+    bindWalletListeners(prov);
+    await refreshChainData();
+  } catch (err) {
+    alert(err.message || "Connection cancelled.");
+  }
+}
+
+function bindWalletListeners(prov) {
+  if (!prov || !prov.on) return;
+  prov.on("accountsChanged", accs => {
+    userAddress = (accs && accs[0]) ? ethers.getAddress(accs[0]) : null;
+    refreshChainData();
+  });
+  prov.on("chainChanged", hex => {
+    walletChainId = typeof hex === "string" ? parseInt(hex, 16) : Number(hex);
+    renderTopAndDock();
+    refreshChainData();
+  });
+}
+
+// Pre-flight guard before ANY write transaction — prevents `could not decode result data` 100%!
+async function getVerifiedWriteSigner() {
+  const prov = rawWalletProvider || pickInjectedProvider();
+  if (!prov || !userAddress) {
+    openModal('walletModal');
+    return null;
+  }
+  walletChainId = await readWalletChainId(prov);
+  if (walletChainId !== TARGET_CHAIN_ID) {
+    await switchNetworkManual();
+    walletChainId = await readWalletChainId(prov);
+    if (walletChainId !== TARGET_CHAIN_ID) return null;
+  }
+  const bProv = new ethers.BrowserProvider(prov, TARGET_CHAIN_ID);
+  return await bProv.getSigner();
+}
+
+// Uses dedicated Testnet readProvider to check allowance so wallet RPC quirks never throw BAD_DATA!
+async function ensureUsdtApproval(signer, spender, requiredWei) {
+  const rProv = await getReadProvider();
+  const usdtRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rProv);
+  const current = await usdtRead.allowance(userAddress, spender);
   if (current < requiredWei) {
-    toast("Approving USDT allowance...");
+    toast("Approving USDT in wallet...");
+    const usdtWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
     const tx = await usdtWrite.approve(spender, ethers.MaxUint256);
     await tx.wait();
   }
 }
 
-function pickAmount(usd) {
-  const openUsd = Math.max(0, 100 - chainState.cardFilled);
+// ================= 5 STANDALONE EXPANDABLE BUTTONS LOGIC =================
+
+function hoverAmount(usd) {
+  if (isTouchDevice()) return;
+  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
   if (usd > openUsd) return;
   selectedBaseUsd = usd;
+  armedTapUsd = usd;
   renderTopAndDock();
 }
 
+async function tapAmountBtn(usd) {
+  const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
+  if (usd > openUsd) return;
+
+  // On touch screens, if tapping a newly chosen amount first time, preview its breakdown & arm it
+  if (isTouchDevice() && armedTapUsd !== usd) {
+    selectedBaseUsd = usd;
+    armedTapUsd = usd;
+    renderTopAndDock(true);
+    return;
+  }
+
+  selectedBaseUsd = usd;
+  armedTapUsd = usd;
+  renderTopAndDock();
+
+  if (!userAddress) {
+    openModal('walletModal');
+    return;
+  }
+  if (chainState.member && chainState.member.pendingLoh) {
+    openModal('lohModal');
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (chainState.member && Number(chainState.member.cooldownUntil) > now) {
+    const rem = Number(chainState.member.cooldownUntil) - now;
+    alert(`15-minute newcomer cooldown active (${Math.ceil(rem / 60)}m left).`);
+    return;
+  }
+
+  await executeProvideHelpTx(usd);
+}
+
+// ================= CHAIN READ ENGINE (100% READ-PROVIDER) =================
+
 async function refreshChainData() {
   try {
-    const prov = browserProvider || readProvider || await initReadProvider();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, prov);
-    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, prov);
-    const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, prov);
+    const rProv = await getReadProvider();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, rProv);
+    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, rProv);
+    const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rProv);
 
     const lookupUser = userAddress || "0x0000000000000000000000000000000000000001";
 
@@ -236,6 +354,7 @@ async function refreshChainData() {
     if (userAddress) {
       const bal = await usdt.balanceOf(userAddress);
       chainState.usdtBal = numUsd(bal);
+      if (rawWalletProvider) walletChainId = await readWalletChainId(rawWalletProvider);
     }
 
     chainState.activeRecipients = activeRecs.map(r => ({
@@ -245,7 +364,7 @@ async function refreshChainData() {
       rem: Math.max(0, numUsd(r.owed) - numUsd(r.received))
     }));
 
-    await hydrateMarketplaceProfilesAndQueue(prov, proto);
+    await hydrateLiveCardAndCompletedStream(rProv, proto);
 
     const totalP = Number(promoCnt);
     const fetchCnt = Math.min(15, totalP);
@@ -257,100 +376,70 @@ async function refreshChainData() {
 
     renderAllUI();
   } catch (e) {
-    console.error("Sync error:", e);
+    console.error("Read sync error:", e);
   }
 }
 
-async function hydrateMarketplaceProfilesAndQueue(prov, proto) {
+async function hydrateLiveCardAndCompletedStream(rProv, proto) {
   try {
-    const latest = await prov.getBlockNumber();
-    const fromBlk = Math.max(0, latest - 15000);
-    const phLogs = await proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest);
+    const latest = await rProv.getBlockNumber();
+    const fromBlk = Math.max(0, latest - 20000);
 
-    const recentWallets = [];
-    for (let i = phLogs.length - 1; i >= 0; i--) {
-      const w = phLogs[i].args.member;
-      if (!recentWallets.includes(w)) recentWallets.push(w);
-      if (recentWallets.length >= 12) break;
-    }
+    const [phLogs, payLogs] = await Promise.all([
+      proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest),
+      proto.queryFilter(proto.filters.InstantCardPayout(), fromBlk, latest)
+    ]);
 
-    const uniqueAddrs = new Set(chainState.activeRecipients.map(r => r.wallet));
-    recentWallets.forEach(w => uniqueAddrs.add(w));
-
-    const addrArr = Array.from(uniqueAddrs);
-    const snaps = await Promise.all(addrArr.map(a => proto.getDashboardSnapshot(a)));
-    const profMap = {};
-    addrArr.forEach((a, idx) => {
-      const s = snaps[idx];
-      profMap[a.toLowerCase()] = {
-        ph: numUsd(s.accounting.totalCheckoutPaid),
-        gh: numUsd(s.accounting.totalPayoutReceived),
-        team: Number(s.member.directs),
-        activeOwed: numUsd(s.member.activeOwed)
-      };
-    });
-    chainState.recipientProfiles = profMap;
-
-    const activeOnStageMap = {};
-    chainState.activeRecipients.forEach(r => {
-      const k = r.wallet.toLowerCase();
-      activeOnStageMap[k] = (activeOnStageMap[k] || 0) + r.rem;
-    });
-
-    const nextList = [];
-    const chronoWallets = [...recentWallets].reverse();
-    chronoWallets.forEach(w => {
-      const k = w.toLowerCase();
-      const pf = profMap[k];
-      if (!pf) return;
-      const stageRem = activeOnStageMap[k] || 0;
-      const waitingAmt = Math.max(0, pf.activeOwed - stageRem);
-      if (waitingAmt >= 0.5) {
-        nextList.push({
-          wallet: w,
-          waiting: waitingAmt,
-          ph: pf.ph,
-          gh: pf.gh,
-          team: pf.team
+    // 1. Contributors who paid on the CURRENT Active Card
+    const curId = chainState.cardId;
+    const payersOnCurrent = [];
+    phLogs.forEach(ev => {
+      if (Number(ev.args.cardId) === curId) {
+        payersOnCurrent.push({
+          wallet: ev.args.member,
+          amt: numUsd(ev.args.baseAmount)
         });
       }
     });
-    chainState.nextTurnContributors = nextList;
+    chainState.currentCardPayers = payersOnCurrent;
+
+    // 2. Completed & Paid Out Stream (aggregated per wallet + completed cardId < activeCardId, flowing newest downward)
+    const completedMap = new Map();
+    payLogs.forEach(ev => {
+      const cId = Number(ev.args.cardId);
+      if (cId < curId) {
+        const key = `${cId}_${ev.args.recipient.toLowerCase()}`;
+        const prev = completedMap.get(key) || { cardId: cId, wallet: ev.args.recipient, amt: 0, blk: ev.blockNumber };
+        prev.amt += numUsd(ev.args.amount);
+        prev.blk = Math.max(prev.blk, ev.blockNumber);
+        completedMap.set(key, prev);
+      }
+    });
+
+    const completedArr = Array.from(completedMap.values());
+    completedArr.sort((a, b) => (b.cardId - a.cardId) || (b.blk - a.blk));
+    chainState.completedPayouts = completedArr.slice(0, 12);
   } catch (e) {
-    console.warn("Queue log hydration warning:", e);
+    console.warn("Event stream warning:", e);
   }
 }
 
-// ================= USER & STAFF TRANSACTIONS =================
+// ================= WRITE TRANSACTIONS =================
 
-async function onPrimaryActionClick() {
-  if (!userAddress || !signer) {
-    openModal('walletModal');
-    return;
-  }
-  if (chainState.member && chainState.member.pendingLoh) {
-    openModal('lohModal');
-    return;
-  }
-  await provideHelpTx();
-}
-
-async function provideHelpTx() {
+async function executeProvideHelpTx(baseUsd) {
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
-    const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
-    const baseUsd = Math.min(selectedBaseUsd, openUsd);
-    if (baseUsd < 20) return alert("Minimum unit is $20.");
-
     const units = Math.round(baseUsd / 20);
     const totalCheckoutWei = ethers.parseUnits(String(baseUsd + units * 3), 18);
     const baseWei = ethers.parseUnits(String(baseUsd), 18);
 
-    await ensureUsdtApproval(ADDR_PROTOCOL, totalCheckoutWei);
+    await ensureUsdtApproval(signer, ADDR_PROTOCOL, totalCheckoutWei);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast(`Submitting $${baseUsd} Provide Help...`);
+    toast(`Confirming $${baseUsd} Provide Help...`);
     const tx = await proto.provideHelp(baseWei, urlSponsor);
     await tx.wait();
-    toast("Provide Help confirmed! Card updated.");
+    toast(`+$${baseUsd} Provide Help Confirmed!`);
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -358,13 +447,14 @@ async function provideHelpTx() {
 }
 
 async function claimTestUsdtNow() {
-  if (!userAddress || !signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    toast("Claiming 1,000 Testnet tUSDT...");
+    toast("Minting 1,000 Testnet tUSDT...");
     const tx = await usdt.claimTestUsdt();
     await tx.wait();
-    toast("+1,000 tUSDT minted to your wallet!");
+    toast("+1,000 tUSDT added to wallet!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -372,7 +462,8 @@ async function claimTestUsdtNow() {
 }
 
 async function submitFreeLohTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const handle = ($('lohHandleField').value || shortAddr(userAddress)).trim();
     const msg = ($('lohMsgField').value || "Received payout on GHM21 V3!").trim();
@@ -381,7 +472,7 @@ async function submitFreeLohTx() {
     const tx = await proto.submitLetterOfHappiness(handle, msg);
     await tx.wait();
     closeModal('lohModal');
-    toast("LOH Confirmed! 15m newcomer cooldown started.");
+    toast("LOH Confirmed! 15m cooldown started.");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -389,16 +480,17 @@ async function submitFreeLohTx() {
 }
 
 async function skipLohPaidTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const fee = ethers.parseUnits("1", 18);
-    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Processing $1 LOH Instant Skip...");
+    toast("Processing $1 LOH Skip...");
     const tx = await proto.skipLetterOfHappiness();
     await tx.wait();
     closeModal('lohModal');
-    toast("$1 LOH Skip confirmed (sent to Burner)!");
+    toast("$1 Skip Confirmed!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -406,15 +498,16 @@ async function skipLohPaidTx() {
 }
 
 async function buyGreenPassTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const fee = ethers.parseUnits("2", 18);
-    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Purchasing +24h Green Light Pass ($2)...");
+    toast("Activating +24h Pass ($2)...");
     const tx = await proto.buy24hGreenLightPass();
     await tx.wait();
-    toast("+24h Green Light Pass activated!");
+    toast("+24h Green Light Active!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -422,7 +515,8 @@ async function buyGreenPassTx() {
 }
 
 async function submitPromoTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   const url = ($('promoUrlField').value || "").trim();
   if (url.length < 10) return alert("Enter a valid public post URL.");
   try {
@@ -431,7 +525,7 @@ async function submitPromoTx() {
     const tx = await proto.submitPromoLink(url);
     await tx.wait();
     $('promoUrlField').value = "";
-    toast("Promo submitted for verification!");
+    toast("Promo submitted!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -439,15 +533,16 @@ async function submitPromoTx() {
 }
 
 async function tipCreatorTx(promoId) {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const fee = ethers.parseUnits("1", 18);
-    await ensureUsdtApproval(ADDR_PROTOCOL, fee);
+    await ensureUsdtApproval(signer, ADDR_PROTOCOL, fee);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Sending $1 Creator Tip...");
+    toast("Sending $1 Tip...");
     const tx = await proto.tipPromoCreator(promoId);
     await tx.wait();
-    toast("$1 Tip sent ($0.70 Creator / $0.30 Burner)!");
+    toast("$1 Tip Confirmed!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -455,22 +550,23 @@ async function tipCreatorTx(promoId) {
 }
 
 async function onCompAction() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   const r = chainState.compRound;
   const p = chainState.compProg;
   if (!r || !r.active) return alert("No active competition round right now.");
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
     if (p && Number(p.roundId) === Number(r.roundId) && p.entered && Number(p.podiumSpot) >= 1) {
-      toast("Claiming Competition Prize from Vault...");
+      toast("Claiming Prize from Vault...");
       const tx = await proto.claimCompetitionPrize();
       await tx.wait();
-      toast("Prize claimed directly to your wallet!");
+      toast("Prize Claimed to Wallet!");
     } else {
-      toast("Entering Sprint Competition...");
+      toast("Entering Competition...");
       const tx = await proto.enterCompetition();
       await tx.wait();
-      toast("Entered Competition! Auto-tracking live.");
+      toast("Entered Competition!");
     }
     await refreshChainData();
   } catch (err) {
@@ -479,12 +575,13 @@ async function onCompAction() {
 }
 
 async function claimManagerShareTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
     const tx = await proto.claimManagerDailyShare();
     await tx.wait();
-    toast("Daily Manager share claimed!");
+    toast("Manager Share Claimed!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -492,12 +589,13 @@ async function claimManagerShareTx() {
 }
 
 async function claimV2RebateTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
     const tx = await proto.claimV2LoyaltyRebate();
     await tx.wait();
-    toast("V2 Loyalty Rebate claimed!");
+    toast("V2 Rebate Claimed!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -505,28 +603,28 @@ async function claimV2RebateTx() {
 }
 
 async function burnExcessTx() {
-  if (!signer) return openModal('walletModal');
+  const signer = await getVerifiedWriteSigner();
+  if (!signer) return;
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
     const tx = await proto.burnWaitingExcess();
     await tx.wait();
-    toast("Vault Excess Burn executed!");
+    toast("Vault Reserve Applied!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
   }
 }
 
-// Coordinator (Operations & Task Auditor) Actions
 async function verifyPromoTx(promoId, approve) {
+  const signer = await getVerifiedWriteSigner();
   if (!signer) return;
   const reason = approve ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast(approve ? "Approving promo..." : "Rejecting promo...");
     const tx = await proto.verifyPromoLink(promoId, approve, reason);
     await tx.wait();
-    toast("Promo review recorded!");
+    toast("Verification saved!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -534,17 +632,17 @@ async function verifyPromoTx(promoId, approve) {
 }
 
 async function fundCompPoolTx() {
+  const signer = await getVerifiedWriteSigner();
   if (!signer) return;
-  const amtStr = prompt("Amount of tUSDT to sponsor into Vault Competition Pool:", "100");
+  const amtStr = prompt("Amount of tUSDT to add to Competition Pool:", "100");
   if (!amtStr || Number(amtStr) <= 0) return;
   try {
     const wei = ethers.parseUnits(amtStr, 18);
-    await ensureUsdtApproval(ADDR_VAULT, wei);
+    await ensureUsdtApproval(signer, ADDR_VAULT, wei);
     const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, signer);
-    toast(`Sponsoring $${amtStr} into Vault Comp Pool...`);
     const tx = await vault.fundVaultPool(3, wei);
     await tx.wait();
-    toast("Competition Pool funded!");
+    toast("Competition Pool Funded!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -552,6 +650,7 @@ async function fundCompPoolTx() {
 }
 
 async function launchCompTx() {
+  const signer = await getVerifiedWriteSigner();
   if (!signer) return;
   try {
     const cfg = {
@@ -564,10 +663,9 @@ async function launchCompTx() {
       durationHours: Number($('cfgHrs').value || 72)
     };
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
-    toast("Launching Escrowed Competition Round...");
     const tx = await proto.startCompetitionRound(cfg);
     await tx.wait();
-    toast("Competition Round Live!");
+    toast("Competition Round Started!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -575,9 +673,10 @@ async function launchCompTx() {
 }
 
 async function setAuditorTx(active) {
+  const signer = await getVerifiedWriteSigner();
   if (!signer) return;
   const addr = ($('auditorAddrField').value || "").trim();
-  if (!ethers.isAddress(addr)) return alert("Enter a valid 0x wallet address.");
+  if (!ethers.isAddress(addr)) return alert("Enter a valid 0x address.");
   try {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, signer);
     const tx = await proto.setTaskAuditor(addr, active);
@@ -597,9 +696,9 @@ async function loadHistoryLogs() {
   }
   try {
     box.innerHTML = `<div class="empty-row">Loading on-chain history...</div>`;
-    const prov = browserProvider || readProvider || await initReadProvider();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, prov);
-    const latest = await prov.getBlockNumber();
+    const rProv = await getReadProvider();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, rProv);
+    const latest = await rProv.getBlockNumber();
     const fromBlk = Math.max(0, latest - 20000);
 
     const [phEv, payEv, burnEv, lohEv] = await Promise.all([
@@ -611,24 +710,20 @@ async function loadHistoryLogs() {
 
     const items = [];
     phEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Provide Help (Card #${e.args.cardId})`, amt: `-$${fmtUsd(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" }));
-    payEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Card #${e.args.cardId} Instant Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "green" }));
-    burnEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Vault Excess Burner Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "gold" }));
-    lohEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Letter of Happiness`, amt: `Verified ✓`, cls: "green" }));
+    payEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Card #${e.args.cardId} Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "green" }));
+    burnEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Vault Reserve Payout`, amt: `+$${fmtUsd(e.args.amount)}`, cls: "gold" }));
+    lohEv.forEach(e => items.push({ blk: e.blockNumber, hash: e.transactionHash, lbl: `Letter of Happiness`, amt: `Verified`, cls: "green" }));
 
     items.sort((a, b) => b.blk - a.blk);
-    if (!items.length) {
-      box.innerHTML = `<div class="empty-row">No transactions yet on this wallet.</div>`;
-      return;
-    }
-    box.innerHTML = items.slice(0, 20).map(it => `
+    box.innerHTML = items.length ? items.slice(0, 20).map(it => `
       <div class="tx-item">
         <span>${it.lbl}</span>
         <span>
           <b class="${it.cls}">${it.amt}</b>
-          <a href="https://testnet.bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">↗</a>
+          <a href="https://testnet.bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">&#8599;</a>
         </span>
       </div>
-    `).join("");
+    `).join("") : `<div class="empty-row">No transactions yet on this wallet.</div>`;
   } catch (e) {
     box.innerHTML = `<div class="empty-row">Unable to fetch logs right now.</div>`;
   }
@@ -637,26 +732,34 @@ async function loadHistoryLogs() {
 function parseRevertReason(err) {
   const raw = String(err?.shortMessage || err?.message || err);
   if (raw.includes("PendingLetterOfHappiness")) return "Please submit your Letter of Happiness first.";
-  if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is still active.";
+  if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is active.";
   if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 expected) reached.";
-  if (raw.includes("InvalidAmount")) return "Invalid $20 unit amount for remaining space on this $100 card.";
-  if (raw.includes("Use member wallet") || raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself — switch to a secondary member wallet to test Provide Help, or verify Vault is locked.";
-  return raw.slice(0, 180);
+  if (raw.includes("InvalidAmount")) return "Amount exceeds remaining open space on this $100 card.";
+  if (raw.includes("Insufficient balance")) return "Insufficient Testnet tUSDT! Open 'Dashboard' and tap '+1,000 Test USDT' first.";
+  if (raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself (switch to a member wallet), or ensure Vault is locked to Protocol.";
+  return raw.slice(0, 190);
 }
 
 // ================= UI RENDERING =================
 
-function renderTopAndDock() {
+function renderTopAndDock(justArmedTouch = false) {
   const now = Math.floor(Date.now() / 1000);
-  $('walDot').classList.toggle('live', Boolean(userAddress));
+  const wrongNet = Boolean(userAddress && walletChainId && walletChainId !== TARGET_CHAIN_ID);
+
+  $('walDot').className = 'status-dot' + (userAddress ? (wrongNet ? ' warn' : ' live') : '');
   $('walAddrTxt').innerText = userAddress ? shortAddr(userAddress) : "Connect Wallet";
+  $('netWarnBanner').style.display = wrongNet ? 'flex' : 'none';
+  if (wrongNet) {
+    $('netWarnSub').innerText = `Connected wallet is on Chain ID ${walletChainId}. Switch to BNB Testnet (97) to transact.`;
+  }
+
   $('staffNavBtn').style.display = chainState.isCoordinator ? 'inline-block' : 'none';
 
-  // Unique V3 Pulse Strip
+  // Top Pulse Bar
   $('hdrVolTxt').innerText = `${chainState.totalVol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
-  $('hdrClearedTxt').innerText = `${chainState.cardsCleared} Card${chainState.cardsCleared === 1 ? '' : 's'}`;
-  const burnerReady = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
-  $('hdrBurnerTxt').innerText = `$${burnerReady.toFixed(2)}`;
+  $('hdrClearedTxt').innerText = `#${chainState.cardsCleared}`;
+  const vReserve = chainState.vault ? numUsd(chainState.vault.burnerReady) : 0;
+  $('hdrVaultTxt').innerText = `$${vReserve.toFixed(2)}`;
 
   if (chainState.lastAct > 0) {
     const mins = Math.max(0, Math.floor((now - chainState.lastAct) / 60));
@@ -667,12 +770,18 @@ function renderTopAndDock() {
   $('lohNoticeBanner').style.display = (m && m.pendingLoh) ? 'flex' : 'none';
 
   const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
-  if (selectedBaseUsd > openUsd && openUsd >= 20) selectedBaseUsd = openUsd;
+  $('phOpenTxt').innerText = `Open: $${openUsd.toFixed(2)}`;
 
+  if (selectedBaseUsd > openUsd && openUsd >= 20) {
+    selectedBaseUsd = openUsd;
+    armedTapUsd = openUsd;
+  }
+
+  const inCooldown = m && Number(m.cooldownUntil) > now;
   [20, 40, 60, 80, 100].forEach(amt => {
     const btn = $('amt_' + amt);
-    btn.disabled = amt > openUsd;
-    btn.classList.toggle('active', selectedBaseUsd === amt);
+    btn.disabled = (amt > openUsd) || Boolean(inCooldown);
+    btn.classList.toggle('selected', selectedBaseUsd === amt && amt <= openUsd);
   });
 
   const units = Math.round(selectedBaseUsd / 20);
@@ -681,91 +790,69 @@ function renderTopAndDock() {
   const ret = units * 26;
   const net = ret - checkout;
 
-  $('phLeftLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
-  $('phRightLine').innerText = `$${openUsd.toFixed(2)} Open on Card #${chainState.cardId}`;
-
-  const mainBtn = $('mainPhBtn');
-  if (!userAddress) {
-    mainBtn.innerText = `Provide Help ($${checkout})`;
-    mainBtn.classList.remove('blink');
-    mainBtn.disabled = false;
-  } else if (m && m.pendingLoh) {
-    mainBtn.innerText = "📢 Submit LOH";
-    mainBtn.classList.add('blink');
-    mainBtn.disabled = false;
-  } else if (m && Number(m.cooldownUntil) > now) {
+  if (inCooldown) {
     const remSec = Number(m.cooldownUntil) - now;
     const mm = Math.floor(remSec / 60), ss = remSec % 60;
-    mainBtn.innerText = `⏳ Cooldown ${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
-    mainBtn.classList.remove('blink');
-    mainBtn.disabled = true;
+    $('phDynamicLine').innerHTML = `Newcomer Head-Start Cooldown: <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b> remaining`;
+  } else if (justArmedTouch) {
+    $('phDynamicLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selectedBaseUsd} again</b>`;
   } else {
-    mainBtn.innerText = `Provide Help ($${checkout})`;
-    mainBtn.classList.remove('blink');
-    mainBtn.disabled = openUsd < 20;
+    $('phDynamicLine').innerHTML = `Pay <b>$${checkout.toFixed(2)}</b> ($${selectedBaseUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${ret.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
   }
 }
 
-function renderStageAndMarketplace() {
+function renderStageAndPaidStream() {
   const filled = Math.min(100, Math.max(0, chainState.cardFilled));
   const left = Math.max(0, 100 - filled);
   const pct = Math.min(100, Math.round(filled));
 
-  // Restored Increasing V3 Active Card Progress Header & Bar
   $('stageCardTitle').innerText = `ACTIVE CARD #${chainState.cardId}`;
   $('stageLeftBadge').innerText = `$${left.toFixed(2)} Left`;
   $('stageFilledTxt').innerText = `$${filled.toFixed(2)}`;
   $('stagePctTxt').innerText = `${pct}%`;
   $('stageBarFill').style.width = `${pct}%`;
 
-  const myExpected = chainState.member ? numUsd(chainState.member.activeOwed) : 0;
-  $('myShareHint').innerText = myExpected > 0 ? `My Expected: $${myExpected.toFixed(2)}` : "Zero-Custody ✓";
+  // Single Unified Bar (No "ON CARD #N" prefix — shows live payers on this card + active co-owners cleanly)
+  const bar = $('unifiedCardBar');
+  const chips = [];
 
-  // 1. Active $100 Card Recipients
-  const activeBox = $('activeCardStack');
-  if (!chainState.activeRecipients.length) {
-    activeBox.innerHTML = `<div class="empty-row">Syncing Active Card #${chainState.cardId}...</div>`;
-  } else {
-    activeBox.innerHTML = chainState.activeRecipients.map((r, idx) => {
-      const pf = chainState.recipientProfiles[r.wallet.toLowerCase()] || { ph: 0, gh: 0, team: 0 };
-      const isMine = userAddress && r.wallet.toLowerCase() === userAddress.toLowerCase();
-      return `
-        <div class="mkt-card active-card ${isMine ? 'is-mine' : ''}">
-          <div class="mc-left">
-            <span class="mc-rank">#${idx + 1}</span>
-            <span class="mc-addr">👤 ${shortAddr(r.wallet)}</span>
-            <button class="mc-copy" onclick="copyStr('${r.wallet}', this)" title="Copy Address">⧉</button>
-            <span class="mc-meta">PH:$${pf.ph.toFixed(0)} &bull; GH:$${pf.gh.toFixed(0)} &bull; 👥${pf.team}</span>
-          </div>
-          <div class="mc-right">
-            <div class="mc-amt">$${r.rem.toFixed(2)}</div>
-            <div class="mc-sub">Paid $${r.received.toFixed(0)}/$${r.owed.toFixed(0)}</div>
-          </div>
-        </div>
-      `;
-    }).join("");
+  if (chainState.currentCardPayers.length > 0) {
+    chainState.currentCardPayers.forEach(p => {
+      const mine = userAddress && p.wallet.toLowerCase() === userAddress.toLowerCase();
+      chips.push(`<span class="u-chip ${mine ? 'mine' : ''}">[${shortAddr(p.wallet)} &bull; <b>$${p.amt.toFixed(0)}</b>]</span>`);
+    });
+  } else if (chainState.activeRecipients.length > 0) {
+    chainState.activeRecipients.forEach(r => {
+      const mine = userAddress && r.wallet.toLowerCase() === userAddress.toLowerCase();
+      chips.push(`<span class="u-chip ${mine ? 'mine' : ''}">[${shortAddr(r.wallet)} &bull; <b>$${r.rem.toFixed(0)}</b>]</span>`);
+    });
   }
 
-  // 2. Dropped-Down Marketplace Queue
-  $('queueCountLbl').innerText = `${chainState.nextTurnContributors.length} WAITING`;
-  const nextBox = $('nextQueueStack');
-  if (!chainState.nextTurnContributors.length) {
-    nextBox.innerHTML = `<div class="empty-row">Every member who Provides Help drops down here with their expected payout.</div>`;
+  bar.innerHTML = chips.length ? chips.join("") : `<span class="muted-xs">Ready for first $20&ndash;$100 contribution</span>`;
+
+  // Completed Card #(N-1) Downward Paid-Out Stream
+  const prevCardNum = chainState.cardId - 1;
+  $('completedHdrTxt').innerText = prevCardNum >= 1
+    ? `✅ COMPLETED CARD #${prevCardNum} (PAID OUT)`
+    : `✅ COMPLETED & PAID OUT`;
+
+  $('completedCountLbl').innerText = `${chainState.cardsCleared} CLEARED`;
+  const paidBox = $('completedPaidStack');
+
+  if (!chainState.completedPayouts.length) {
+    paidBox.innerHTML = `<div class="empty-row">Paid-out recipients flow downward here as each $100 card completes.</div>`;
   } else {
-    nextBox.innerHTML = chainState.nextTurnContributors.map((c, idx) => {
-      const isMine = userAddress && c.wallet.toLowerCase() === userAddress.toLowerCase();
+    paidBox.innerHTML = chainState.completedPayouts.map(item => {
+      const mine = userAddress && item.wallet.toLowerCase() === userAddress.toLowerCase();
       return `
-        <div class="mkt-card ${isMine ? 'is-mine' : ''}">
-          <div class="mc-left">
-            <span class="mc-rank">#${idx + 1}</span>
-            <span class="mc-addr">👤 ${shortAddr(c.wallet)}</span>
-            <button class="mc-copy" onclick="copyStr('${c.wallet}', this)" title="Copy Address">⧉</button>
-            <span class="mc-meta">PH:$${c.ph.toFixed(0)} &bull; GH:$${c.gh.toFixed(0)} &bull; 👥${c.team}</span>
+        <div class="paid-row ${mine ? 'mine' : ''}">
+          <div class="pr-left">
+            <span class="green">&#10003;</span>
+            <b>${shortAddr(item.wallet)}</b>
+            <button class="mc-copy" onclick="copyStr('${item.wallet}', this)" title="Copy">&#10697;</button>
           </div>
-          <div class="mc-right">
-            <div class="mc-amt">$${c.waiting.toFixed(2)}</div>
-            <div class="mc-sub">Expected</div>
-          </div>
+          <span class="pr-card-lbl">Card #${item.cardId}</span>
+          <span class="pr-amt">+$${item.amt.toFixed(2)} &#10003;</span>
         </div>
       `;
     }).join("");
@@ -778,7 +865,6 @@ function renderModals() {
   const acc = chainState.accounting;
   const v = chainState.vault;
 
-  // Dashboard Modal
   $('dshUsdtBal').innerText = `$${chainState.usdtBal.toFixed(2)}`;
   $('dshTotPh').innerText = `$${acc ? fmtUsd(acc.totalCheckoutPaid) : '0.00'}`;
   $('dshTotGh').innerText = `$${acc ? fmtUsd(acc.totalPayoutReceived) : '0.00'}`;
@@ -787,7 +873,6 @@ function renderModals() {
   $('dshV2PoolTag').innerText = `Pool: $${v ? fmtUsd(v.v2BridgePool) : '0.00'}`;
   $('dshV2Claimed').innerText = `$${acc ? fmtUsd(acc.v2RebateClaimed) : '0.00'}`;
 
-  // Team Modal
   const rNames = ["Member", "Guider", "Leader", "Manager"];
   const rk = m ? Number(m.rank) : 0;
   $('tmRankTxt').innerText = rNames[rk] || "Member";
@@ -807,7 +892,6 @@ function renderModals() {
   $('tmMgrPool').innerText = `$${v ? fmtUsd(v.mgrPool) : '0.00'}`;
   $('tmMgrClaimBtn').disabled = !(rk === 3 && glRem > 0);
 
-  // Tasks & Feed Modal
   $('tskVerifiedCnt').innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
   $('feedTotalLbl').innerText = `${chainState.promos.length} Recent`;
   if (chainState.promos.length) {
@@ -820,13 +904,12 @@ function renderModals() {
             <b>${badge} ${shortAddr(p.author)}</b>
             <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px">${p.url}</a>
           </div>
-          <button class="sm-btn cyan" onclick="tipCreatorTx(${Number(p.id)})">👏 $1 (${Number(p.tipsCount)})</button>
+          <button class="sm-btn cyan" onclick="tipCreatorTx(${Number(p.id)})">$1 Tip (${Number(p.tipsCount)})</button>
         </div>
       `;
     }).join("");
   }
 
-  // Staff / Auditor Pending List
   if (chainState.isCoordinator) {
     const pending = chainState.promos.filter(p => Number(p.status) === 0);
     $('staffPendingList').innerHTML = pending.length ? pending.map(p => `
@@ -836,8 +919,8 @@ function renderModals() {
           <a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a>
         </div>
         <div class="copy-bar">
-          <button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)}, true)">✓</button>
-          <button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)}, false)">✕</button>
+          <button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)}, true)">&#10003;</button>
+          <button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)}, false)">&#10005;</button>
         </div>
       </div>
     `).join("") : `<div class="empty-row">Zero pending promo links!</div>`;
@@ -846,7 +929,6 @@ function renderModals() {
     $('opsAuditorBox').style.display = isOps ? 'flex' : 'none';
   }
 
-  // Vault Modal
   if (v) {
     $('vltBurner').innerText = `$${fmtUsd(v.burnerReady)}`;
     $('vltTotBurned').innerText = `$${fmtUsd(v.totalExcessBurned)}`;
@@ -859,7 +941,6 @@ function renderModals() {
     $('vltS4').innerText = `$${fmtUsd(v.stream4PassesTips)}`;
   }
 
-  // Competition Modal
   const cr = chainState.compRound;
   const cp = chainState.compProg;
   if (cr && Number(cr.roundId) > 0) {
@@ -903,7 +984,7 @@ function renderModals() {
 
 function renderAllUI() {
   renderTopAndDock();
-  renderStageAndMarketplace();
+  renderStageAndPaidStream();
   renderModals();
 }
 
@@ -961,21 +1042,21 @@ window.onload = async () => {
   const ref = params.get("ref");
   if (ref && ethers.isAddress(ref)) urlSponsor = ethers.getAddress(ref);
 
-  await initReadProvider();
-  if (window.ethereum) {
+  await getReadProvider();
+  const autoProv = pickInjectedProvider();
+  if (autoProv) {
     try {
-      const accs = await window.ethereum.request({ method: "eth_accounts" });
+      const accs = await autoProv.request({ method: "eth_accounts" });
       if (accs && accs.length > 0) {
-        await ensureTestnetNetwork();
-        browserProvider = new ethers.BrowserProvider(window.ethereum);
-        signer = await browserProvider.getSigner();
+        rawWalletProvider = autoProv;
         userAddress = ethers.getAddress(accs[0]);
+        walletChainId = await readWalletChainId(autoProv);
+        bindWalletListeners(autoProv);
       }
-      window.ethereum.on("accountsChanged", () => window.location.reload());
-      window.ethereum.on("chainChanged", () => window.location.reload());
     } catch (e) {}
   }
+
   await refreshChainData();
   setInterval(refreshChainData, 12000);
-  setInterval(renderTopAndDock, 1000);
+  setInterval(() => renderTopAndDock(), 1000);
 };
