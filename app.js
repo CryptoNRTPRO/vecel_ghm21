@@ -1,16 +1,17 @@
 const $ = id => document.getElementById(id);
 
-// LIVE DEPLOYED GHM21 V3 CONTRACTS (BNB SMART CHAIN TESTNET - CHAIN ID 97)
+// LIVE DEPLOYED GHM21 V3 CONTRACTS ON REAL BNB SMART CHAIN (CHAIN ID 56 - REAL BNB GAS + MOCK USDT)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
 const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
 
-const TARGET_CHAIN_ID = 97;
-const TARGET_CHAIN_HEX = "0x61";
-const BSC_TESTNET_RPCS = [
-  "https://bsc-testnet-rpc.publicnode.com",
-  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
-  "https://data-seed-prebsc-2-s1.bnbchain.org:8545"
+const TARGET_CHAIN_ID = 56;
+const TARGET_CHAIN_HEX = "0x38";
+const BSC_MAINNET_RPCS = [
+  "https://bsc-rpc.publicnode.com",
+  "https://bsc-dataseed1.bnbchain.org",
+  "https://bsc-dataseed2.bnbchain.org",
+  "https://bsc-dataseed.binance.org"
 ];
 
 const ABI_USDT = [
@@ -121,11 +122,22 @@ function copyStr(txt, btn) {
   toast("Copied");
 }
 
-// ================= BULLETPROOF MULTI-WALLET & RPC SEPARATION =================
+// ================= BULLETPROOF BNB SMART CHAIN (56) MULTI-WALLET ENGINE =================
 
 async function getReadProvider() {
   if (readProvider) return readProvider;
-  for (const url of BSC_TESTNET_RPCS) {
+  for (const url of BSC_MAINNET_RPCS) {
+    try {
+      const p = new ethers.JsonRpcProvider(url, TARGET_CHAIN_ID, { staticNetwork: true });
+      const code = await p.getCode(ADDR_PROTOCOL);
+      if (code && code !== "0x") {
+        readProvider = p;
+        return p;
+      }
+    } catch (e) {}
+  }
+  // Fallback to first healthy BNB Chain RPC
+  for (const url of BSC_MAINNET_RPCS) {
     try {
       const p = new ethers.JsonRpcProvider(url, TARGET_CHAIN_ID, { staticNetwork: true });
       await p.getBlockNumber();
@@ -133,7 +145,7 @@ async function getReadProvider() {
       return p;
     } catch (e) {}
   }
-  readProvider = new ethers.JsonRpcProvider(BSC_TESTNET_RPCS[0], TARGET_CHAIN_ID, { staticNetwork: true });
+  readProvider = new ethers.JsonRpcProvider(BSC_MAINNET_RPCS[0], TARGET_CHAIN_ID, { staticNetwork: true });
   return readProvider;
 }
 
@@ -184,10 +196,10 @@ async function switchNetworkManual() {
           method: "wallet_addEthereumChain",
           params: [{
             chainId: TARGET_CHAIN_HEX,
-            chainName: "BNB Smart Chain Testnet",
-            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-            rpcUrls: ["https://bsc-testnet-rpc.publicnode.com"],
-            blockExplorerUrls: ["https://testnet.bscscan.com"]
+            chainName: "BNB Smart Chain",
+            nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+            rpcUrls: ["https://bsc-rpc.publicnode.com"],
+            blockExplorerUrls: ["https://bscscan.com"]
           }]
         });
       } catch (e2) {}
@@ -196,9 +208,9 @@ async function switchNetworkManual() {
   walletChainId = await readWalletChainId(prov);
   renderTopAndDock();
   if (walletChainId !== TARGET_CHAIN_ID) {
-    alert("Your wallet is still on Chain ID " + walletChainId + ". Please open your wallet extension (e.g. TokenPocket top network menu) and select 'BNB Smart Chain Testnet (Chain 97)' manually.");
+    alert("Your wallet is currently on Chain ID " + walletChainId + ". Please switch your wallet to BNB Smart Chain (Mainnet / Chain ID 56).");
   } else {
-    toast("Switched to BNB Testnet (97)!");
+    toast("Connected to BNB Smart Chain!");
     await refreshChainData();
   }
 }
@@ -242,7 +254,6 @@ function bindWalletListeners(prov) {
   });
 }
 
-// Pre-flight guard before ANY write transaction — prevents `could not decode result data` 100%!
 async function getVerifiedWriteSigner() {
   const prov = rawWalletProvider || pickInjectedProvider();
   if (!prov || !userAddress) {
@@ -259,11 +270,16 @@ async function getVerifiedWriteSigner() {
   return await bProv.getSigner();
 }
 
-// Uses dedicated Testnet readProvider to check allowance so wallet RPC quirks never throw BAD_DATA!
 async function ensureUsdtApproval(signer, spender, requiredWei) {
   const rProv = await getReadProvider();
   const usdtRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rProv);
-  const current = await usdtRead.allowance(userAddress, spender);
+  let current = 0n;
+  try {
+    current = await usdtRead.allowance(userAddress, spender);
+  } catch (e) {
+    const usdtWalletRead = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
+    current = await usdtWalletRead.allowance(userAddress, spender);
+  }
   if (current < requiredWei) {
     toast("Approving USDT in wallet...");
     const usdtWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
@@ -287,7 +303,6 @@ async function tapAmountBtn(usd) {
   const openUsd = Math.max(0, Math.round(100 - chainState.cardFilled));
   if (usd > openUsd) return;
 
-  // On touch screens, if tapping a newly chosen amount first time, preview its breakdown & arm it
   if (isTouchDevice() && armedTapUsd !== usd) {
     selectedBaseUsd = usd;
     armedTapUsd = usd;
@@ -317,7 +332,7 @@ async function tapAmountBtn(usd) {
   await executeProvideHelpTx(usd);
 }
 
-// ================= CHAIN READ ENGINE (100% READ-PROVIDER) =================
+// ================= CHAIN READ ENGINE (BNB SMART CHAIN 56) =================
 
 async function refreshChainData() {
   try {
@@ -383,14 +398,13 @@ async function refreshChainData() {
 async function hydrateLiveCardAndCompletedStream(rProv, proto) {
   try {
     const latest = await rProv.getBlockNumber();
-    const fromBlk = Math.max(0, latest - 20000);
+    const fromBlk = Math.max(0, latest - 15000);
 
     const [phLogs, payLogs] = await Promise.all([
       proto.queryFilter(proto.filters.ProvideHelpCompleted(), fromBlk, latest),
       proto.queryFilter(proto.filters.InstantCardPayout(), fromBlk, latest)
     ]);
 
-    // 1. Contributors who paid on the CURRENT Active Card
     const curId = chainState.cardId;
     const payersOnCurrent = [];
     phLogs.forEach(ev => {
@@ -403,7 +417,6 @@ async function hydrateLiveCardAndCompletedStream(rProv, proto) {
     });
     chainState.currentCardPayers = payersOnCurrent;
 
-    // 2. Completed & Paid Out Stream (aggregated per wallet + completed cardId < activeCardId, flowing newest downward)
     const completedMap = new Map();
     payLogs.forEach(ev => {
       const cId = Number(ev.args.cardId);
@@ -424,7 +437,7 @@ async function hydrateLiveCardAndCompletedStream(rProv, proto) {
   }
 }
 
-// ================= WRITE TRANSACTIONS =================
+// ================= WRITE TRANSACTIONS (REAL BNB GAS) =================
 
 async function executeProvideHelpTx(baseUsd) {
   const signer = await getVerifiedWriteSigner();
@@ -451,10 +464,10 @@ async function claimTestUsdtNow() {
   if (!signer) return;
   try {
     const usdt = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    toast("Minting 1,000 Testnet tUSDT...");
+    toast("Minting +1,000 Mock USDT...");
     const tx = await usdt.claimTestUsdt();
     await tx.wait();
-    toast("+1,000 tUSDT added to wallet!");
+    toast("+1,000 Mock USDT added to wallet!");
     await refreshChainData();
   } catch (err) {
     alert(parseRevertReason(err));
@@ -634,7 +647,7 @@ async function verifyPromoTx(promoId, approve) {
 async function fundCompPoolTx() {
   const signer = await getVerifiedWriteSigner();
   if (!signer) return;
-  const amtStr = prompt("Amount of tUSDT to add to Competition Pool:", "100");
+  const amtStr = prompt("Amount of USDT to add to Competition Pool:", "100");
   if (!amtStr || Number(amtStr) <= 0) return;
   try {
     const wei = ethers.parseUnits(amtStr, 18);
@@ -691,7 +704,7 @@ async function setAuditorTx(active) {
 async function loadHistoryLogs() {
   const box = $('txHistoryList');
   if (!userAddress) {
-    box.innerHTML = `<div class="empty-row">Connect wallet to view live Testnet transactions.</div>`;
+    box.innerHTML = `<div class="empty-row">Connect wallet to view live BNB Chain transactions.</div>`;
     return;
   }
   try {
@@ -699,7 +712,7 @@ async function loadHistoryLogs() {
     const rProv = await getReadProvider();
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTOCOL, rProv);
     const latest = await rProv.getBlockNumber();
-    const fromBlk = Math.max(0, latest - 20000);
+    const fromBlk = Math.max(0, latest - 15000);
 
     const [phEv, payEv, burnEv, lohEv] = await Promise.all([
       proto.queryFilter(proto.filters.ProvideHelpCompleted(userAddress), fromBlk, latest),
@@ -720,7 +733,7 @@ async function loadHistoryLogs() {
         <span>${it.lbl}</span>
         <span>
           <b class="${it.cls}">${it.amt}</b>
-          <a href="https://testnet.bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">&#8599;</a>
+          <a href="https://bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--muted);margin-left:6px">&#8599;</a>
         </span>
       </div>
     `).join("") : `<div class="empty-row">No transactions yet on this wallet.</div>`;
@@ -735,8 +748,8 @@ function parseRevertReason(err) {
   if (raw.includes("CooldownActive")) return "15-minute newcomer fairness cooldown is active.";
   if (raw.includes("CapExceeded")) return "Maximum active turn cap ($100 PH / $130 expected) reached.";
   if (raw.includes("InvalidAmount")) return "Amount exceeds remaining open space on this $100 card.";
-  if (raw.includes("Insufficient balance")) return "Insufficient Testnet tUSDT! Open 'Dashboard' and tap '+1,000 Test USDT' first.";
-  if (raw.includes("InvalidState")) return "Note: Operations root wallet cannot Provide Help to itself (switch to a member wallet), or ensure Vault is locked to Protocol.";
+  if (raw.includes("Insufficient balance")) return "Insufficient Mock USDT in this wallet! Open 'Dashboard' and tap '+1,000 Mock USDT' (or transfer Mock USDT to this wallet).";
+  if (raw.includes("InvalidState") || raw.includes("Only locked protocol")) return "Note: Operations root wallet cannot Provide Help to itself (switch to a member wallet), and make sure lockProtocolPermanently() was called on GHM21V3Vault.";
   return raw.slice(0, 190);
 }
 
@@ -750,7 +763,7 @@ function renderTopAndDock(justArmedTouch = false) {
   $('walAddrTxt').innerText = userAddress ? shortAddr(userAddress) : "Connect Wallet";
   $('netWarnBanner').style.display = wrongNet ? 'flex' : 'none';
   if (wrongNet) {
-    $('netWarnSub').innerText = `Connected wallet is on Chain ID ${walletChainId}. Switch to BNB Testnet (97) to transact.`;
+    $('netWarnSub').innerText = `Connected wallet is on Chain ID ${walletChainId}. Switch to BNB Smart Chain (56) to transact.`;
   }
 
   $('staffNavBtn').style.display = chainState.isCoordinator ? 'inline-block' : 'none';
@@ -812,7 +825,6 @@ function renderStageAndPaidStream() {
   $('stagePctTxt').innerText = `${pct}%`;
   $('stageBarFill').style.width = `${pct}%`;
 
-  // Single Unified Bar (No "ON CARD #N" prefix — shows live payers on this card + active co-owners cleanly)
   const bar = $('unifiedCardBar');
   const chips = [];
 
@@ -830,13 +842,12 @@ function renderStageAndPaidStream() {
 
   bar.innerHTML = chips.length ? chips.join("") : `<span class="muted-xs">Ready for first $20&ndash;$100 contribution</span>`;
 
-  // Completed Card #(N-1) Downward Paid-Out Stream
   const prevCardNum = chainState.cardId - 1;
   $('completedHdrTxt').innerText = prevCardNum >= 1
     ? `✅ COMPLETED CARD #${prevCardNum} (PAID OUT)`
     : `✅ COMPLETED & PAID OUT`;
 
-  $('completedCountLbl').innerText = `${chainState.cardsCleared} CLEARED`;
+  $('completedCountLbl').innerText = `${chainState.cardsCleared} PAID`;
   const paidBox = $('completedPaidStack');
 
   if (!chainState.completedPayouts.length) {

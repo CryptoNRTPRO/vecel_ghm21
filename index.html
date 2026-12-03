@@ -58,13 +58,13 @@
     <div class="pulse-live" id="hdrActTxt">&#9889; Live &bull; BNB</div>
   </section>
 
-  <!-- NETWORK MISMATCH WARNING (IF WALLET IS ON MAINNET INSTEAD OF TESTNET 97) -->
+  <!-- NETWORK MISMATCH WARNING (IF WALLET IS NOT ON BNB SMART CHAIN 56) -->
   <div class="net-banner" id="netWarnBanner" style="display:none">
     <div>
       <b>Wrong Wallet Network Detected</b>
-      <span id="netWarnSub">Switch your wallet network to BNB Smart Chain Testnet (Chain ID 97) to transact.</span>
+      <span id="netWarnSub">Switch your wallet network to BNB Smart Chain (Chain ID 56) to transact.</span>
     </div>
-    <button class="sm-btn cyan" onclick="switchNetworkManual()">Switch to Testnet</button>
+    <button class="sm-btn cyan" onclick="switchNetworkManual()">Switch to BNB Chain</button>
   </div>
 
   <!-- LOH REQUIRED BANNER -->
@@ -79,7 +79,10 @@
   <!-- 5 STANDALONE EXPANDABLE PROVIDE HELP BUTTONS + SINGLE DYNAMIC LINE -->
   <section class="panel ph-dock">
     <div class="ph-hdr-row">
-      <span class="ph-kicker">&#9889; PROVIDE HELP</span>
+      <div class="ph-heading">
+        <span class="ph-main-title">&#9889; PROVIDE HELP</span>
+        <span class="ph-sub-cta">&mdash; Tap any open amount</span>
+      </div>
       <span class="cyan-mono" id="phOpenTxt">Open: $100.00</span>
     </div>
 
@@ -115,7 +118,7 @@
       <div class="bar-fill" id="stageBarFill" style="width:0%"></div>
     </div>
 
-    <!-- SINGLE UNIFIED ADDRESS STRIP (NO REDUNDANT "ON CARD #N" PREFIX) -->
+    <!-- SINGLE UNIFIED ADDRESS STRIP -->
     <div class="unified-addr-bar" id="unifiedCardBar"></div>
 
     <!-- DOWNWARD-FLOWING COMPLETED & PAID OUT MARKETPLACE STREAM -->
@@ -155,7 +158,7 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://testnet.bscscan.com/address/0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd" target="_blank" rel="noopener" class="contract-lnk">0x5626...fDFd &#8599;</a>
+    <a href="https://bscscan.com/address/0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd" target="_blank" rel="noopener" class="contract-lnk">0x5626...fDFd &#8599;</a>
     <button class="copy-ic" onclick="copyStr('0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd', this)" title="Copy Contract">&#10697;</button>
   </div>
 </footer>
@@ -169,7 +172,7 @@
     </div>
 
     <div class="mini-grid4">
-      <div class="m-stat"><span>Wallet tUSDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
+      <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
       <div class="m-stat"><span>Total PH Paid</span><b id="dshTotPh">$0.00</b></div>
       <div class="m-stat"><span>Total GH Got</span><b class="green" id="dshTotGh">$0.00</b></div>
       <div class="m-stat"><span>My Expected</span><b class="gold" id="dshActiveOwed">$0.00</b></div>
@@ -177,7 +180,7 @@
 
     <div class="dash-strip">
       <span>Status: <b id="dshNodeState" class="green">Ready</b></span>
-      <button class="sm-btn cyan" onclick="claimTestUsdtNow()">+1,000 Test USDT</button>
+      <button class="sm-btn cyan" onclick="claimTestUsdtNow()">+1,000 Mock USDT</button>
     </div>
 
     <div class="inner-box">
@@ -196,7 +199,7 @@
       <button class="txt-btn" onclick="loadHistoryLogs()">&#8635; Refresh</button>
     </div>
     <div class="tx-list" id="txHistoryList">
-      <div class="empty-row">Connect wallet to view live Testnet transactions.</div>
+      <div class="empty-row">Connect wallet to view live BNB Chain transactions.</div>
     </div>
   </div>
 </div>
@@ -427,18 +430,18 @@
   </div>
 </div>
 
-<!-- ================= POPUP 10: MULTI-WALLET CONNECTOR ================= -->
+<!-- ================= POPUP 10: MULTI-WALLET CONNECTOR (BNB SMART CHAIN 56) ================= -->
 <div class="modal-backdrop" id="walletModal" onclick="if(event.target===this)closeModal('walletModal')">
   <div class="modal-card" style="max-width:370px">
     <div class="modal-hdr">
-      <b>Connect Wallet (BNB Testnet 97)</b>
+      <b>Connect Wallet (BNB Smart Chain)</b>
       <button class="x-btn" onclick="closeModal('walletModal')">&#10005;</button>
     </div>
-    <button class="wal-choice" onclick="connectWalletKind('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green">TP / DApp</span></button>
-    <button class="wal-choice" onclick="connectWalletKind('trust')"><span><b>Trust Wallet</b></span><span class="tag-green">Trust</span></button>
-    <button class="wal-choice" onclick="connectWalletKind('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green">SafePal</span></button>
-    <button class="wal-choice" onclick="connectWalletKind('metamask')"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green">Browser</span></button>
-    <div class="muted-xs" style="text-align:center">Reads Testnet automatically even before switching network.</div>
+    <button class="wal-choice" onclick="connectWalletKind('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWalletKind('trust')"><span><b>Trust Wallet</b></span><span class="tag-green">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWalletKind('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWalletKind('metamask')"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green">BNB Chain</span></button>
+    <div class="muted-xs" style="text-align:center">Connected to real BNB Smart Chain (Chain ID 56) &bull; Real BNB Gas</div>
   </div>
 </div>
 
