@@ -13,7 +13,7 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_a998_v9";
+const CACHE_KEY = "ghm21_v3_chain56_a998_v10";
 
 // V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
 const COMP_PRESETS = [
@@ -120,10 +120,59 @@ function toast(m) {
   setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2800);
 }
 
+function detectDefaultCountry() {
+  try {
+    const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
+    if (tz.includes("johannesburg") || tz.includes("maseru") || tz.includes("mbabane")) return "🇿🇦 South Africa";
+    if (tz.includes("manila")) return "🇵🇭 Philippines";
+    if (tz.includes("kolkata") || tz.includes("calcutta") || tz.includes("mumbai")) return "🇮🇳 India";
+    if (tz.includes("lagos")) return "🇳🇬 Nigeria";
+    if (tz.includes("nairobi")) return "🇰🇪 Kenya";
+    if (tz.includes("harare")) return "🇿🇼 Zimbabwe";
+    if (tz.includes("gaborone")) return "🇧🇼 Botswana";
+    if (tz.includes("lusaka")) return "🇿🇲 Zambia";
+    if (tz.includes("accra")) return "🇬🇭 Ghana";
+    if (tz.includes("kampala")) return "🇺🇬 Uganda";
+    if (tz.includes("dar_es_salaam")) return "🇹🇿 Tanzania";
+    if (tz.includes("london")) return "🇬🇧 United Kingdom";
+    if (tz.includes("america/")) return "🇺🇸 United States";
+  } catch {}
+  return "🌍 Global";
+}
+
+function getLatestTurnEarnedUsd() {
+  if (st.lastCycleEarnedUsd && st.lastCycleEarnedUsd >= 1) return st.lastCycleEarnedUsd;
+  const tot = st.acc ? numU(st.acc.totalPayoutReceived) : 0;
+  return tot >= 1 ? tot : 26;
+}
+
+function refreshLohAutoText() {
+  const earned = getLatestTurnEarnedUsd();
+  const country = $('lohCountrySel') ? $('lohCountrySel').value : "🌍 Global";
+  const handle = ($('lohHandleIn')?.value || "").trim();
+  const dateStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  if ($('lohEarnedBadge')) $('lohEarnedBadge').innerText = `+$${earned.toFixed(2)} USDT`;
+  if ($('lohDateBadge')) $('lohDateBadge').innerText = dateStr;
+  const whoPart = handle ? `${handle} (${country})` : country;
+  if ($('lohMsgIn')) {
+    $('lohMsgIn').value = `${whoPart} — Received +$${earned.toFixed(2)} USDT Get Help payout directly to my wallet on GHM21! (${dateStr}) Code is Law!`;
+  }
+}
+
+function prepareLohModal() {
+  const sel = $('lohCountrySel');
+  if (sel && !sel.dataset.inited) {
+    sel.value = detectDefaultCountry();
+    sel.dataset.inited = "1";
+  }
+  refreshLohAutoText();
+}
+
 function openMod(id) {
   $(id).style.display = 'flex';
   if (id === 'certModal') drawCert();
   if (id === 'dashModal') loadPersonalHistory();
+  if (id === 'lohModal') prepareLohModal();
 }
 function closeMod(id) { $(id).style.display = 'none'; }
 
@@ -252,33 +301,26 @@ async function ensureApprove(signer, spender, reqWei) {
   }
 }
 
-// 5 STANDALONE BUTTONS INTERACTION
-function hoverAmt(usd) {
-  if (isTouch()) return;
+// V2-STYLE AMOUNT SELECTORS + SINGLE MULTI-STATE RIGHT ACTION BUTTON
+function selectAmt(usd) {
   const open = Math.max(0, Math.round(100 - st.filled));
   if (usd > open) return;
-  selUsd = usd; armedUsd = usd;
+  selUsd = usd;
   renderHeaderAndDock();
 }
 
-async function tapAmt(usd) {
-  const open = Math.max(0, Math.round(100 - st.filled));
-  if (usd > open) return;
-  if (isTouch() && armedUsd !== usd) {
-    selUsd = usd; armedUsd = usd;
-    renderHeaderAndDock(true);
-    return;
-  }
-  selUsd = usd; armedUsd = usd;
-  renderHeaderAndDock();
-
+async function onMainActionClick() {
   if (!userAddr) return openMod('walletModal');
+  if (walChain && walChain !== CHAIN_ID) return await switchChain();
   if (st.mem?.pendingLoh) return openMod('lohModal');
   const now = Math.floor(Date.now() / 1000);
   if (st.mem && Number(st.mem.cooldownUntil) > now) {
-    return alert(`15m newcomer cooldown active (${Math.ceil((Number(st.mem.cooldownUntil) - now)/60)}m left).`);
+    return toast(`Cooldown active (${Math.ceil((Number(st.mem.cooldownUntil) - now)/60)}m left)`);
   }
-  await doProvideHelp(usd);
+  const open = Math.max(0, Math.round(100 - st.filled));
+  const useUsd = Math.min(selUsd, open);
+  if (useUsd < 20) return;
+  await doProvideHelp(useUsd);
 }
 
 // REAL-TIME POLLING ENGINE
@@ -355,10 +397,16 @@ async function queryLogsSafe(proto, filter, latestBlk, span = 25000) {
 
 async function syncMarketplaceCards(proto, latestBlk) {
   const cache = loadCardCache();
-  const [phEv, payEv] = await Promise.all([
+  const [phEv, payEv, burnEv] = await Promise.all([
     queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
-    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk)
+    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk),
+    queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk)
   ]);
+
+  // Map txHash -> cardId so QueueExcessBurned events in the same tx attach to their card
+  const txToCard = {};
+  phEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
+  payEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
 
   // Stage 1: Current Provide Help Card (#cardId + 1) contributors
   const phList = [];
@@ -369,30 +417,46 @@ async function syncMarketplaceCards(proto, latestBlk) {
   });
   st.phContributors = phList;
 
-  // Stage 3: Completed GH Cards (< st.cardId)
+  // Stage 3: Completed GH Cards (< st.cardId) + Instant Vault Excess Payouts
   const fresh = {};
   payEv.forEach(e => {
     const cId = Number(e.args.cardId);
     const w = e.args.recipient;
     const amt = numU(e.args.amount);
     if (cId < st.cardId) {
-      if (!fresh[cId]) fresh[cId] = { cardId: cId, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
-      fresh[cId].members[w] = (fresh[cId].members[w] || 0) + amt;
-      if (e.blockNumber >= fresh[cId].blk) {
-        fresh[cId].blk = e.blockNumber;
-        fresh[cId].txHash = e.transactionHash;
+      const k = String(cId);
+      if (!fresh[k]) fresh[k] = { key: k, cardId: cId, badge: `#${cId}`, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
+      fresh[k].members[w] = (fresh[k].members[w] || 0) + amt;
+      if (e.blockNumber >= fresh[k].blk) {
+        fresh[k].blk = e.blockNumber;
+        fresh[k].txHash = e.transactionHash;
       }
     }
   });
 
-  Object.keys(fresh).forEach(cId => { cache.cards[cId] = fresh[cId]; });
+  // Record instant Vault Excess payouts so members cleared directly by the Vault (like $26 instant) also show cleanly!
+  burnEv.forEach(e => {
+    const linkedCard = txToCard[e.transactionHash] || Math.max(1, st.cardId - 1);
+    const k = `vlt_${linkedCard}`;
+    const w = e.args.recipient;
+    const amt = numU(e.args.amount);
+    if (!fresh[k]) fresh[k] = { key: k, cardId: linkedCard + 0.1, badge: `V#${linkedCard}`, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
+    fresh[k].members[w] = (fresh[k].members[w] || 0) + amt;
+    if (e.blockNumber >= fresh[k].blk) {
+      fresh[k].blk = e.blockNumber;
+      fresh[k].txHash = e.transactionHash;
+    }
+  });
+
+  Object.keys(fresh).forEach(k => { cache.cards[k] = fresh[k]; });
   saveCardCache(cache);
 
   st.completedCards = Object.values(cache.cards)
-    .filter(c => Number(c.cardId) < st.cardId)
-    .sort((a, b) => Number(b.cardId) - Number(a.cardId))
+    .filter(c => Math.floor(Number(c.cardId)) < st.cardId || String(c.key || "").startsWith("vlt_"))
+    .sort((a, b) => (Number(b.blk || 0) - Number(a.blk || 0)) || (Number(b.cardId) - Number(a.cardId)))
     .map(c => ({
-      cardId: Number(c.cardId),
+      cardId: Math.floor(Number(c.cardId)),
+      badge: c.badge || `#${c.cardId}`,
       txHash: c.txHash,
       members: Object.entries(c.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
     }));
@@ -438,6 +502,16 @@ async function loadPersonalHistory(showLoading = true) {
 
     saveCardCache(cache);
     st.personalHistory = Object.values(store).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+
+    // Calculate exact Get Help earned since the user's previous LOH / Skip!
+    let lastLohBlk = 0;
+    lhEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
+    skEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
+    let cycleEarned = 0;
+    ghEv.forEach(e => { if (e.blockNumber >= lastLohBlk) cycleEarned += numU(e.args.amount); });
+    bnEv.forEach(e => { if (e.blockNumber >= lastLohBlk) cycleEarned += numU(e.args.amount); });
+    if (cycleEarned >= 1) st.lastCycleEarnedUsd = cycleEarned;
+
     renderPersonalHistoryDOM();
   } catch (e) {
     renderPersonalHistoryDOM();
@@ -494,7 +568,10 @@ async function mintMockUsdt() {
 async function freeLohTx() {
   const s = await getSignerVerified(); if (!s) return;
   try {
-    const h = ($('lohHandleIn').value || sAddr(userAddr)).trim();
+    const country = $('lohCountrySel') ? $('lohCountrySel').value : "🌍 Global";
+    const rawH = ($('lohHandleIn').value || sAddr(userAddr)).trim();
+    const h = `${rawH} • ${country}`;
+    if (!$('lohMsgIn').value.trim()) refreshLohAutoText();
     const m = ($('lohMsgIn').value || "Received Get Help payout on GHM21!").trim();
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.submitLetterOfHappiness(h, m); await tx.wait();
@@ -687,13 +764,12 @@ function cleanErr(err) {
 }
 
 // UI RENDERING
-function renderHeaderAndDock(armedTouch = false) {
+function renderHeaderAndDock() {
   const now = Math.floor(Date.now() / 1000);
   const badNet = Boolean(userAddr && walChain && walChain !== CHAIN_ID);
 
   $('walDot').className = 'status-dot' + (userAddr ? (badNet ? ' warn' : ' live') : '');
   $('walAddrTxt').innerText = userAddr ? sAddr(userAddr) : "Connect Wallet";
-  $('netWarnBanner').style.display = badNet ? 'flex' : 'none';
   $('monitorNavBtn').style.display = st.isCoord ? 'inline-block' : 'none';
 
   $('hdrVolTxt').innerText = `${st.vol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
@@ -702,26 +778,43 @@ function renderHeaderAndDock(armedTouch = false) {
   if (st.lastAct > 0) $('hdrActTxt').innerText = `${Math.max(0, Math.floor((now - st.lastAct)/60))}m ago • BNB`;
 
   const m = st.mem;
-  $('lohNoticeBanner').style.display = m?.pendingLoh ? 'flex' : 'none';
-
   const open = Math.max(0, Math.round(100 - st.filled));
   $('phOpenTxt').innerText = `Open: $${open.toFixed(2)}`;
-  if (selUsd > open && open >= 20) { selUsd = open; armedUsd = open; }
+  if (selUsd > open && open >= 20) selUsd = open;
 
-  const inCd = m && Number(m.cooldownUntil) > now;
+  const inCd = Boolean(m && Number(m.cooldownUntil) > now);
+  const oweLoh = Boolean(m && m.pendingLoh);
+
   [20, 40, 60, 80, 100].forEach(a => {
     const b = $('amt_' + a);
-    b.disabled = (a > open) || Boolean(inCd);
+    b.disabled = (a > open);
     b.classList.toggle('selected', selUsd === a && a <= open);
   });
 
   const u = Math.round(selUsd / 20), fee = u * 3, pay = selUsd + fee, get = u * 26, net = get - pay;
-  if (inCd) {
+  const mainBtn = $('mainActionBtn');
+  mainBtn.className = 'v2-main-btn';
+
+  if (badNet) {
+    mainBtn.innerText = "Switch to BNB Chain";
+    mainBtn.classList.add('net-state');
+    mainBtn.disabled = false;
+    $('phDynamicLine').innerHTML = `Wallet on Chain ${walChain} &mdash; switch to <b>BNB Smart Chain (56)</b>`;
+  } else if (oweLoh) {
+    const earned = getLatestTurnEarnedUsd();
+    mainBtn.innerText = "📢 Submit LOH";
+    mainBtn.classList.add('loh-state', 'blink');
+    mainBtn.disabled = false;
+    $('phDynamicLine').innerHTML = `Get Help <b class="green">+$${earned.toFixed(2)}</b> completed &mdash; submit LOH ($0 or $1 Skip)`;
+  } else if (inCd) {
     const s = Number(m.cooldownUntil) - now;
-    $('phDynamicLine').innerHTML = `Newcomer Cooldown: <b class="cyan">${Math.floor(s/60)}m ${s%60}s</b>`;
-  } else if (armedTouch) {
-    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Get Help <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selUsd} again</b>`;
+    const mm = Math.floor(s / 60), ss = s % 60;
+    mainBtn.innerText = `Cooldown ${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
+    mainBtn.disabled = true;
+    $('phDynamicLine').innerHTML = `Fairness cooldown active &mdash; unlocks in <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b>`;
   } else {
+    mainBtn.innerText = `Provide Help ($${pay})`;
+    mainBtn.disabled = open < 20;
     $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Get Help <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
   }
 }
@@ -801,7 +894,7 @@ function renderMarketplace() {
       return `
         <div class="v2-done-card ${mine ? 'mine' : ''}">
           <div class="c-single-line">
-            <span class="done-badge">#${c.cardId}</span>
+            <span class="done-badge">${c.badge || ("#" + c.cardId)}</span>
             ${doneLine}
           </div>
           <a href="${hashUrl}" target="_blank" rel="noopener" class="done-cleared-lnk" title="Verify transaction on BscScan">100% Cleared &#8599;</a>

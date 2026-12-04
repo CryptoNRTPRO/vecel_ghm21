@@ -55,21 +55,65 @@ html, body { min-height: 100vh; background: var(--bg); color: var(--text); font-
 
 .panel { background: var(--panel); border: 1px solid var(--soft); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
 
-/* CLEAN PROVIDE HELP DOCK */
-.ph-dock { border-color: rgba(0,255,163,0.25); background: linear-gradient(180deg, rgba(0,255,163,0.035), var(--panel)); }
-.ph-hdr-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.ph-main-title { font-size: 15px; font-weight: 900; color: var(--green); letter-spacing: 0.6px; }
-
-.amt-grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
-@keyframes openPulse {
-  0%, 100% { border-color: rgba(0,255,163,0.38); box-shadow: 0 0 0 rgba(0,255,163,0); }
-  50% { border-color: rgba(0,255,163,0.92); box-shadow: 0 0 9px rgba(0,255,163,0.24); }
+/* V2-STYLE COMPACT 2-LINE PROVIDE HELP & SMART ACTION DOCK */
+.ph-dock { border-color: rgba(0,255,163,0.26); background: linear-gradient(180deg, rgba(0,255,163,0.04), var(--panel)); padding: 11px 13px; gap: 8px; }
+.ph-v2-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.amt-pills-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.amt-btn {
+  background: var(--card);
+  border: 1px solid rgba(255,255,255,0.11);
+  color: #E6EEF6;
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 7px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s;
 }
-.amt-btn { background: var(--card); border: 1.5px solid rgba(0,255,163,0.45); color: #FFF; font-family: monospace; font-size: 15px; font-weight: 900; padding: 10px 4px; border-radius: 7px; cursor: pointer; animation: openPulse 1.6s infinite ease-in-out; }
-.amt-btn:hover:not(:disabled), .amt-btn.selected:not(:disabled) { background: rgba(0,255,163,0.17); border-color: var(--green); color: var(--green); }
-.amt-btn:disabled { animation: none; background: #080C11; border-color: rgba(255,255,255,0.045); color: rgba(255,255,255,0.20); cursor: not-allowed; }
-.ph-single-line { font-size: 12px; color: var(--muted); text-align: center; }
-.ph-single-line b { color: #E8EFF7; }
+.amt-btn:hover:not(:disabled) { border-color: rgba(0,255,163,0.6); color: #FFF; }
+.amt-btn.selected:not(:disabled) {
+  background: rgba(0,255,163,0.15);
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 8px rgba(0,255,163,0.16);
+}
+.amt-btn:disabled { background: #080C11; border-color: rgba(255,255,255,0.04); color: rgba(255,255,255,0.20); cursor: not-allowed; }
+
+.v2-main-btn {
+  background: linear-gradient(135deg, var(--green), var(--cyan));
+  color: #03150E;
+  border: none;
+  font-weight: 900;
+  font-size: 12.5px;
+  padding: 8px 16px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  margin-left: auto;
+  transition: transform 0.12s, opacity 0.15s;
+}
+.v2-main-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.v2-main-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.v2-main-btn.loh-state {
+  background: linear-gradient(135deg, #00FFA3, #FFD700);
+  color: #05130B;
+}
+.v2-main-btn.net-state {
+  background: var(--gold);
+  color: #161100;
+}
+
+.ph-v2-subrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ph-v2-subrow b { color: #E8EFF7; }
 
 /* 3-STAGE MUTUAL AID MARKETPLACE */
 .mkt-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -330,6 +374,6 @@ html, body { min-height: 100vh; background: var(--bg); color: var(--text); font-
 @media (max-width: 540px) {
   .pulse-divider { display: none; }
   .mini-grid4 { grid-template-columns: repeat(2, 1fr); }
-  .amt-btn { font-size: 13.5px; padding: 9px 2px; }
+  .ph-v2-row { flex-wrap: wrap; } .v2-main-btn { width: 100%; } .amt-btn { padding: 7px 9px; font-size: 12.5px; }
   .search-in { width: 122px; }
 }

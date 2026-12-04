@@ -48,41 +48,22 @@
     <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
   </section>
 
-  <!-- NETWORK MISMATCH BANNER -->
-  <div class="net-banner" id="netWarnBanner" style="display:none">
-    <div>
-      <b>Switch Wallet Network</b>
-      <span id="netWarnSub">Switch your wallet to BNB Smart Chain (Chain 56) to transact.</span>
-    </div>
-    <button class="sm-btn cyan" onclick="switchChain()">Switch Network</button>
-  </div>
-
-  <!-- LOH BANNER -->
-  <div class="loh-banner" id="lohNoticeBanner" style="display:none">
-    <div>
-      <b>Get Help Payout Completed</b>
-      <span>Submit your Letter of Happiness ($0) or $1 Skip to unlock your next turn.</span>
-    </div>
-    <button class="sm-btn blink" onclick="openMod('lohModal')">Submit LOH</button>
-  </div>
-
-  <!-- CLEAN PROVIDE HELP DOCK -->
+  <!-- V2-STYLE COMPACT PROVIDE HELP & SMART STATUS DOCK (ZERO EXTRA BANNERS) -->
   <section class="panel ph-dock">
-    <div class="ph-hdr-row">
-      <span class="ph-main-title">PROVIDE HELP</span>
+    <div class="ph-v2-row">
+      <div class="amt-pills-row">
+        <button class="amt-btn" id="amt_20" onclick="selectAmt(20)">$20</button>
+        <button class="amt-btn" id="amt_40" onclick="selectAmt(40)">$40</button>
+        <button class="amt-btn" id="amt_60" onclick="selectAmt(60)">$60</button>
+        <button class="amt-btn" id="amt_80" onclick="selectAmt(80)">$80</button>
+        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)">$100</button>
+      </div>
+      <button class="v2-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help ($23)</button>
+    </div>
+
+    <div class="ph-v2-subrow">
+      <span id="phDynamicLine">Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get Help <b class="green">$26.00</b> (+$3.00 Net)</span>
       <span class="cyan-mono" id="phOpenTxt">Open: $100.00</span>
-    </div>
-
-    <div class="amt-grid5">
-      <button class="amt-btn" id="amt_20" onmouseenter="hoverAmt(20)" onclick="tapAmt(20)">$20</button>
-      <button class="amt-btn" id="amt_40" onmouseenter="hoverAmt(40)" onclick="tapAmt(40)">$40</button>
-      <button class="amt-btn" id="amt_60" onmouseenter="hoverAmt(60)" onclick="tapAmt(60)">$60</button>
-      <button class="amt-btn" id="amt_80" onmouseenter="hoverAmt(80)" onclick="tapAmt(80)">$80</button>
-      <button class="amt-btn" id="amt_100" onmouseenter="hoverAmt(100)" onclick="tapAmt(100)">$100</button>
-    </div>
-
-    <div class="ph-single-line" id="phDynamicLine">
-      Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get Help <b class="green">$26.00</b> (+$3.00 Net)
     </div>
   </section>
 
@@ -353,15 +334,44 @@
   </div>
 </div>
 
-<!-- POPUP 8: LOH -->
+<!-- POPUP 8: LETTER OF HAPPINESS (AUTO-FILLED EARNED AMOUNT & COUNTRY) -->
 <div class="modal-backdrop" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
-  <div class="modal-card" style="max-width:400px">
-    <div class="modal-hdr"><b>Letter of Happiness</b><button class="x-btn" onclick="closeMod('lohModal')">&#10005;</button></div>
-    <input type="text" id="lohHandleIn" class="in-box" placeholder="Name or @Handle">
-    <textarea id="lohMsgIn" class="in-box" style="height:60px">Received Get Help payout directly to my wallet on GHM21! Code is Law!</textarea>
+  <div class="modal-card" style="max-width:430px">
+    <div class="modal-hdr">
+      <b>Letter of Happiness</b>
+      <button class="x-btn" onclick="closeMod('lohModal')">&#10005;</button>
+    </div>
+
+    <div class="dash-strip">
+      <span>Get Help Earned: <b class="green" id="lohEarnedBadge">+$26.00 USDT</b></span>
+      <span class="tag-green" id="lohDateBadge">Today</span>
+    </div>
+
+    <div class="copy-bar">
+      <select id="lohCountrySel" class="in-box" style="max-width:175px" onchange="refreshLohAutoText()">
+        <option value="🇿🇦 South Africa">🇿🇦 South Africa</option>
+        <option value="🇵🇭 Philippines">🇵🇭 Philippines</option>
+        <option value="🇮🇳 India">🇮🇳 India</option>
+        <option value="🇳🇬 Nigeria">🇳🇬 Nigeria</option>
+        <option value="🇰🇪 Kenya">🇰🇪 Kenya</option>
+        <option value="🇿🇼 Zimbabwe">🇿🇼 Zimbabwe</option>
+        <option value="🇧🇼 Botswana">🇧🇼 Botswana</option>
+        <option value="🇿🇲 Zambia">🇿🇲 Zambia</option>
+        <option value="🇬🇭 Ghana">🇬🇭 Ghana</option>
+        <option value="🇺🇬 Uganda">🇺🇬 Uganda</option>
+        <option value="🇹🇿 Tanzania">🇹🇿 Tanzania</option>
+        <option value="🇬🇧 United Kingdom">🇬🇧 United Kingdom</option>
+        <option value="🇺🇸 United States">🇺🇸 United States</option>
+        <option value="🌍 Global">🌍 Global</option>
+      </select>
+      <input type="text" id="lohHandleIn" class="in-box" placeholder="Name or @Handle" oninput="refreshLohAutoText()">
+    </div>
+
+    <textarea id="lohMsgIn" class="in-box" style="height:72px"></textarea>
+
     <div class="row-sb">
       <button class="action-btn sm" style="flex:1" onclick="freeLohTx()">Post Free LOH ($0)</button>
-      <button class="sm-btn cyan" onclick="skipLohTx()">$1 Skip</button>
+      <button class="sm-btn cyan" onclick="skipLohTx()">$1 Instant Skip</button>
     </div>
   </div>
 </div>
