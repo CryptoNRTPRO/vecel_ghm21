@@ -136,33 +136,46 @@ html, body {
 }
 .ph-v2-subrow b { color: #E8EFF7; }
 
-/* GOOGLE-STYLE FIXED MARKETPLACE (TOP PROGRESS CARD + INNER SCROLLABLE LINE 2) */
+/* GOOGLE-STYLE FIXED MARKETPLACE (3 UNIFIED CARD STAGES + INNER SCROLLABLE COMPLETED LIST) */
 .market-box {
   flex: 1;
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 .mkt-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0; }
-.sub-gap { margin-top: 2px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.055); }
+.sub-gap { margin-top: 1px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.05); }
 .lane-title { font-family: monospace; font-size: 11px; font-weight: 800; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
 .gh-title { font-family: monospace; font-size: 11px; font-weight: 800; color: var(--cyan); display: inline-flex; align-items: center; gap: 5px; }
+.done-title { font-family: monospace; font-size: 11px; font-weight: 800; color: #7C8FA4; display: inline-flex; align-items: center; gap: 5px; }
+.top-lbl { font-family: monospace; font-size: 10px; color: var(--muted); }
 .sec-svg { width: 13px; height: 13px; flex-shrink: 0; }
 .dot-green { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; box-shadow: 0 0 6px var(--green); }
 
-/* LINE 1: SINGLE UNIFIED PROVIDE HELP CARD WITH INTERNAL MOVING PROGRESS BAR */
-.ph-progress-card {
+/* UNIFIED SINGLE-LINE MARKETPLACE CARDS */
+.u-card {
   position: relative;
   overflow: hidden;
   background: var(--card);
-  border: 1px solid rgba(0, 255, 163, 0.46);
+  border: 1px solid var(--soft);
   border-radius: 8px;
-  height: 42px;
+  height: 40px;
+  padding: 0 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   font-family: monospace;
   white-space: nowrap;
+}
+
+/* Stage 1: Provide Help Card (Moving Progress Bar Inside) */
+.ph-progress-card {
+  border-color: rgba(0, 255, 163, 0.46);
+  padding: 0;
 }
 .card-fill-layer {
   position: absolute;
@@ -180,17 +193,48 @@ html, body {
   z-index: 2;
   width: 100%;
   height: 100%;
-  padding: 0 11px;
+  padding: 0 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   white-space: nowrap;
 }
+
+/* Stage 2: Unified Get Help Card (All Card Members Together + Live Remaining Status) */
+.gh-unified-card {
+  border-color: rgba(0, 209, 255, 0.36);
+  background: linear-gradient(90deg, rgba(0, 209, 255, 0.055), var(--card) 65%);
+}
+
+/* Stage 3A: Stepped-Down Card Still Clearing Remaining Balance (Un-faded Amber/Cyan Highlight) */
+.u-card.stepped-clearing {
+  height: 36px;
+  background: linear-gradient(90deg, rgba(255, 215, 0, 0.05), var(--card) 65%);
+  border-color: rgba(255, 215, 0, 0.36);
+}
+
+/* Stage 3B: Calm Faded Completed V2 Card */
+.u-card.stepped-faded {
+  height: 36px;
+  background: var(--v2-faded-bg);
+  border-color: rgba(255, 255, 255, 0.04);
+  opacity: 0.64;
+  transition: opacity 0.16s, border-color 0.16s;
+}
+.u-card.stepped-faded:hover {
+  opacity: 0.92;
+  border-color: rgba(255, 255, 255, 0.11);
+}
+.u-card.mine {
+  border-color: rgba(0, 255, 163, 0.45) !important;
+}
+
+/* SMART MOBILE-AWARE ADDRESS LINE & DENSITY SCALING (1 TO 5 MEMBERS ALWAYS FIT!) */
 .c-single-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: nowrap;
   white-space: nowrap;
   min-width: 0;
@@ -199,15 +243,24 @@ html, body {
   scrollbar-width: none;
 }
 .c-single-line::-webkit-scrollbar { display: none; }
+.c-single-line.dens-3 { gap: 4px; }
+.c-single-line.dens-4 { gap: 3.5px; }
+.c-single-line.dens-5 { gap: 3px; }
+
 .c-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 4px;
-  background: rgba(0, 255, 163, 0.16);
-  color: var(--green);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
   flex-shrink: 0;
 }
+.ph-progress-card .c-badge { background: rgba(0, 255, 163, 0.16); color: var(--green); }
+.gh-unified-card .c-badge { background: rgba(0, 209, 255, 0.15); color: var(--cyan); }
+.stepped-clearing .c-badge { background: rgba(255, 215, 0, 0.14); color: var(--gold); }
+.stepped-faded .c-badge { background: rgba(255, 255, 255, 0.03); color: var(--v2-faded-sub); }
+
 .addr-inline {
   font-size: 11.5px;
   font-weight: 700;
@@ -215,11 +268,41 @@ html, body {
   cursor: pointer;
   flex-shrink: 0;
 }
-.addr-inline.compact { font-size: 10.5px; }
+.stepped-faded .addr-inline { color: var(--v2-faded-text); font-weight: 600; }
 .addr-inline small { color: var(--muted); font-weight: 600; font-size: 10px; margin-left: 1px; }
-.addr-inline.me { color: var(--green); }
-.sep-dot { color: #4A5A6C; font-size: 10px; flex-shrink: 0; }
-.c-right-pct { font-size: 11.5px; font-weight: 800; color: var(--green); flex-shrink: 0; white-space: nowrap; }
+.stepped-faded .addr-inline small { color: var(--v2-faded-sub); }
+.addr-inline.me { color: var(--green) !important; }
+
+/* Progressive compact sizing as more wallets share one $100 card */
+.dens-2 .addr-inline { font-size: 11px; }
+.dens-3 .addr-inline { font-size: 10.5px; letter-spacing: -0.15px; }
+.dens-3 .addr-inline small { font-size: 9.5px; }
+.dens-4 .addr-inline { font-size: 10px; letter-spacing: -0.25px; }
+.dens-4 .addr-inline small { font-size: 9px; }
+.dens-5 .addr-inline { font-size: 9.5px; letter-spacing: -0.35px; }
+.dens-5 .addr-inline small { font-size: 8.8px; }
+
+.sep-dot { color: #4A5A6C; font-size: 9px; flex-shrink: 0; }
+
+.c-right-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--green);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.gh-unified-card .c-right-tag { color: var(--cyan); }
+
+.card-status-lnk {
+  text-decoration: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--v2-faded-text);
+}
+.card-status-lnk:hover { color: var(--cyan); }
+.card-status-lnk.rem-pending { color: var(--gold); font-weight: 800; }
 
 .search-in {
   background: #070B10;
@@ -229,12 +312,12 @@ html, body {
   font-size: 11px;
   padding: 4px 8px;
   border-radius: 6px;
-  width: 142px;
+  width: 140px;
   outline: none;
 }
 .search-in:focus { border-color: var(--cyan); }
 
-/* LINE 2: INNER SCROLLABLE GET HELP & PAID OUT STREAM (PAGE & FOOTER NEVER SCROLL!) */
+/* INNER SCROLLABLE COMPLETED STREAM (PAGE & FOOTER STAY LOCKED) */
 .gh-stream {
   flex: 1;
   min-height: 0;
@@ -242,7 +325,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding-right: 3px;
+  padding-right: 2px;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 209, 255, 0.25) transparent;
 }
@@ -250,114 +333,7 @@ html, body {
 .gh-stream::-webkit-scrollbar-track { background: transparent; }
 .gh-stream::-webkit-scrollbar-thumb { background: rgba(0, 209, 255, 0.25); border-radius: 4px; }
 
-/* INDIVIDUAL MARKETPLACE CARD ROWS (1 ROW = 1 WALLET) */
-.m-row {
-  background: var(--card);
-  border: 1px solid var(--soft);
-  border-radius: 7px;
-  min-height: 36px;
-  padding: 6px 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-family: monospace;
-  white-space: nowrap;
-}
-.m-row.ph-active {
-  border-color: rgba(0, 255, 163, 0.30);
-  background: linear-gradient(90deg, rgba(0, 255, 163, 0.05), var(--card) 65%);
-}
-.m-row.open-slot-top {
-  background: rgba(0, 255, 163, 0.025);
-  border: 1px dashed rgba(0, 255, 163, 0.34);
-  color: var(--muted);
-}
-.m-row.gh-receiving {
-  border-color: rgba(0, 209, 255, 0.36);
-  background: linear-gradient(90deg, rgba(0, 209, 255, 0.06), var(--card) 65%);
-}
-/* V2 CALM FADED COMPLETED ROWS */
-.m-row.gh-faded {
-  background: var(--v2-faded-bg);
-  border: 1px solid rgba(255, 255, 255, 0.038);
-  opacity: 0.64;
-  transition: opacity 0.16s, border-color 0.16s;
-}
-.m-row.gh-faded:hover {
-  opacity: 0.92;
-  border-color: rgba(255, 255, 255, 0.10);
-}
-.m-row.mine {
-  border-color: rgba(0, 255, 163, 0.50) !important;
-}
-
-.r-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  overflow: hidden;
-}
-.r-idx {
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.m-row.ph-active .r-idx { background: rgba(0, 255, 163, 0.15); color: var(--green); }
-.m-row.open-slot-top .r-idx { background: rgba(0, 255, 163, 0.12); color: var(--green); }
-.m-row.gh-receiving .r-idx { background: rgba(0, 209, 255, 0.15); color: var(--cyan); }
-.m-row.gh-faded .r-idx { background: rgba(255, 255, 255, 0.03); color: var(--v2-faded-sub); }
-
-.r-addr {
-  font-size: 12px;
-  font-weight: 700;
-  color: #E6EEF6;
-  flex-shrink: 0;
-}
-.m-row.gh-faded .r-addr { color: var(--v2-faded-text); font-weight: 600; }
-.r-addr.me { color: var(--green) !important; }
-
-.r-copy {
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  color: var(--muted);
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.r-copy:hover { color: #FFF; border-color: var(--cyan); }
-
-.r-meta {
-  font-size: 11px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.m-row.gh-faded .r-meta { color: var(--v2-faded-sub); }
-
-.r-right {
-  font-size: 12px;
-  font-weight: 800;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.r-paid-lnk {
-  color: var(--v2-faded-text);
-  text-decoration: none;
-  font-size: 11.5px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.r-paid-lnk:hover { color: var(--cyan); }
-
-.empty-row { text-align: center; color: var(--muted); font-family: monospace; font-size: 11px; padding: 7px; width: 100%; }
+.empty-row { text-align: center; color: var(--muted); font-family: monospace; font-size: 11px; padding: 6px; width: 100%; }
 
 /* FOOTER */
 .foot-strip { flex-shrink: 0; max-width: 600px; width: 100%; margin: 0 auto; padding: 10px 12px; border-top: 1px solid var(--soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-family: monospace; font-size: 11.5px; }
@@ -437,7 +413,15 @@ html, body {
   .ph-v2-row { flex-wrap: wrap; }
   .v2-main-btn { width: 100%; }
   .amt-btn { padding: 7px 9px; font-size: 12.5px; }
-  .search-in { width: 125px; }
+  .search-in { width: 120px; }
+  .u-card, .card-inner-row { padding: 0 8px; gap: 5px; }
+  .c-badge { font-size: 9.5px; padding: 1px 4px; }
+  .dens-1 .addr-inline { font-size: 11px; }
+  .dens-2 .addr-inline { font-size: 10.5px; letter-spacing: -0.2px; }
+  .dens-3 .addr-inline { font-size: 9.8px; letter-spacing: -0.3px; }
+  .dens-4 .addr-inline { font-size: 9.3px; letter-spacing: -0.35px; }
+  .dens-5 .addr-inline { font-size: 8.9px; letter-spacing: -0.4px; }
+  .c-right-tag, .card-status-lnk { font-size: 10px; }
   .r-meta { font-size: 10px; }
 }
 

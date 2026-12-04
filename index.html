@@ -67,10 +67,10 @@
     </div>
   </section>
 
-  <!-- UNIFIED PROVIDE HELP PROGRESS CARD + SCROLLABLE INDIVIDUAL GET HELP STREAM -->
+  <!-- 3-STAGE UNIFIED CARD MARKETPLACE (LOCKED PAGE + INNER SCROLLABLE COMPLETED CARDS) -->
   <section class="panel market-box">
 
-    <!-- LINE 1: SINGLE UNIFIED PROVIDE HELP CARD (THE CARD ITSELF IS THE MOVING PROGRESS BAR) -->
+    <!-- STAGE 1: PROVIDE HELP CARD (MOVING PROGRESS BAR INSIDE THIS UNIFIED CARD) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
@@ -78,22 +78,30 @@
       </span>
       <span class="cyan-mono" id="phPctLbl">0% ($0 / $100)</span>
     </div>
-
-    <div class="ph-progress-card" id="phCardBox">
+    <div class="u-card ph-progress-card" id="phCardBox">
       <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
       <div class="card-inner-row" id="phInnerRow"></div>
     </div>
 
-    <!-- LINE 2: SCROLLABLE INDIVIDUAL GET HELP & PAID OUT ROWS (ACTIVE ON TOP + FADED COMPLETED BELOW) -->
+    <!-- STAGE 2: GET HELP CARD (ONE UNIFIED CARD HOLDING ALL ITS MEMBERS + LIVE REMAINING COUNTER) -->
     <div class="mkt-hdr sub-gap">
       <span class="gh-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v8m0 0l-3-3m3 3l3-3M2.5 12.5h11"/></svg>
-        GET HELP &amp; PAID OUT
+        GET HELP CARD #<span id="ghCardNum">1</span>
+      </span>
+      <span class="top-lbl" id="ghHdrHint">INSTANT WALLET PAYOUT</span>
+    </div>
+    <div class="u-card gh-unified-card" id="ghCardBox"></div>
+
+    <!-- STAGE 3: SCROLLABLE STEPPED-DOWN CARDS (PARTIAL CLEARING IF ANY + FADED COMPLETED CARDS) -->
+    <div class="mkt-hdr sub-gap">
+      <span class="done-title">
+        <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
+        COMPLETED GH CARDS
       </span>
       <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # or 0x..." oninput="renderMarketplace()">
     </div>
-
-    <div class="gh-stream" id="ghRowsStream"></div>
+    <div class="gh-stream" id="completedCardsStream"></div>
 
   </section>
 
@@ -315,7 +323,7 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Mutual Aid Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Provide Help Card:</b> Select $20&ndash;$100 and tap Provide Help. Your wallet appears directly inside the Provide Help Card as its progress bar fills to 100%, then drops down into individual Get Help rows.</div>
+      <div><b>1. Unified Cards:</b> Select $20&ndash;$100 and tap Provide Help. All contributors on a $100 card stay together as one card from Provide Help &rarr; Get Help &rarr; Completed GH Cards.</div>
       <div><b>2. Get Help &amp; Paid Out:</b> Every contribution clears active Get Help rows directly to recipient wallets, then rests below in calm completed rows with BscScan links.</div>
       <div><b>3. Cycle USDT Approval:</b> Approves a safe single-cycle cap (118 USDT) instead of unlimited wallet permissions.</div>
       <div><b>4. Mutual Aid Return:</b> Pay $23 ($20 PH + $3 Fee) &rarr; Get Help $26 (+$3 Net). Mandatory LOH + 15m fairness cooldown after payout.</div>

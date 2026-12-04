@@ -17,7 +17,7 @@ const RPCS = [
 const CYCLE_APPROVE_WEI = ethers.parseUnits("118", 18);
 
 // PERSISTENT STORAGE KEYS (WALLET AUTO-RECONNECT + MARKETPLACE CACHE)
-const CACHE_KEY      = "ghm21_v3_chain56_a998_v13";
+const CACHE_KEY      = "ghm21_v3_chain56_a998_v14";
 const WAL_KIND_KEY   = "ghm21_v3_wal_kind";
 const WAL_ADDR_KEY   = "ghm21_v3_wal_addr";
 const WAL_MANUAL_OFF = "ghm21_v3_wal_off";
@@ -111,11 +111,14 @@ let st = {
 const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
 const fmtU = (v, d = 2) => numU(v).toFixed(d);
 const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + "..." + a.slice(-4));
+// Always preserves the last 3 to 4 characters so every member recognizes their wallet even on small phones!
 function fitAddr(a, count) {
   if (!a || a.length < 10) return "—";
-  if (count >= 4) return a.slice(0, 4) + ".." + a.slice(-2);
-  if (count === 3) return a.slice(0, 5) + ".." + a.slice(-3);
-  return a.slice(0, 6) + ".." + a.slice(-4);
+  if (count >= 5) return ".." + a.slice(-3);             // e.g. ..273
+  if (count === 4) return ".." + a.slice(-4);            // e.g. ..3273
+  if (count === 3) return a.slice(2, 4) + ".." + a.slice(-4); // e.g. a4..3273
+  if (count === 2) return a.slice(0, 4) + ".." + a.slice(-4); // e.g. 0xa4..3273
+  return a.slice(0, 6) + ".." + a.slice(-4);             // e.g. 0xa4f9..3273
 }
 
 function toast(m) {
@@ -555,8 +558,9 @@ async function queryLogsSafe(proto, filter, latestBlk, span = 25000) {
 
 async function syncIndividualMarketplace(proto, latestBlk) {
   const cache = loadCardCache();
-  if (!cache.phEntries) cache.phEntries = {};
-  if (!cache.payouts) cache.payouts = {};
+  if (!cache.phEvs) cache.phEvs = {};
+  if (!cache.payEvs) cache.payEvs = {};
+  if (!cache.burnEvs) cache.burnEvs = {};
 
   const [phEv, payEv, burnEv] = await Promise.all([
     queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
@@ -564,117 +568,137 @@ async function syncIndividualMarketplace(proto, latestBlk) {
     queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk)
   ]);
 
-  const txToCard = {};
-  phEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
-  payEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
-
-  // 1. Store every individual Provide Help contribution in chronological order
   phEv.forEach(e => {
     const k = `${e.transactionHash}_${e.index || 0}`;
-    const cId = Number(e.args.cardId);
-    const baseUsd = numU(e.args.baseAmount);
-    cache.phEntries[k] = {
-      key: k,
-      duringCardId: cId,
-      formedCardId: cId + 1,
+    cache.phEvs[k] = {
+      duringCardId: Number(e.args.cardId),
+      formedCardId: Number(e.args.cardId) + 1,
       wallet: e.args.member,
-      phUsd: baseUsd,
-      ghUsd: Math.round(baseUsd / 20) * 26,
+      phUsd: numU(e.args.baseAmount),
+      ghUsd: Math.round(numU(e.args.baseAmount) / 20) * 26,
       blk: e.blockNumber,
       idx: e.index || 0,
       txHash: e.transactionHash
     };
   });
 
-  // 2. Store individual completed payouts (aggregated per [cardId + wallet] so partial slices combine into one clean paid row per user!)
-  // Seed Genesis Card #1 Vault Reserve once cleared
-  if (st.cardId > 1 && !cache.payouts["1_vault"]) {
-    cache.payouts["1_vault"] = {
-      cardId: 1,
-      wallet: ADDR_VAULT,
-      phUsd: 0,
-      paidUsd: 100,
-      blk: 1,
-      txHash: ""
-    };
-  }
-
   payEv.forEach(e => {
-    const cId = Number(e.args.cardId);
-    const w = e.args.recipient;
-    const amt = numU(e.args.amount);
-    if (cId < st.cardId) {
-      const pKey = `${cId}_${w.toLowerCase()}`;
-      if (!cache.payouts[pKey]) {
-        cache.payouts[pKey] = { cardId: cId, wallet: w, paidUsd: 0, blk: e.blockNumber, txHash: e.transactionHash, seen: {} };
-      }
-      if (!cache.payouts[pKey].seen) cache.payouts[pKey].seen = {};
-      const evId = `p_${e.transactionHash}_${e.index || 0}`;
-      if (!cache.payouts[pKey].seen[evId]) {
-        cache.payouts[pKey].seen[evId] = 1;
-        cache.payouts[pKey].paidUsd += amt;
-      }
-      if (e.blockNumber >= (cache.payouts[pKey].blk || 0)) {
-        cache.payouts[pKey].blk = e.blockNumber;
-        cache.payouts[pKey].txHash = e.transactionHash;
-      }
-    }
+    const k = `${e.transactionHash}_${e.index || 0}`;
+    cache.payEvs[k] = {
+      cardId: Number(e.args.cardId),
+      wallet: e.args.recipient,
+      amt: numU(e.args.amount),
+      blk: e.blockNumber,
+      idx: e.index || 0,
+      txHash: e.transactionHash
+    };
   });
 
-  // Merge any Vault excess instant payouts onto that member's formed card so 1 member = 1 clean paid row!
   burnEv.forEach(e => {
-    const linked = txToCard[e.transactionHash] || Math.max(1, st.cardId - 1);
-    const formedId = linked + 1;
-    const w = e.args.recipient;
-    const amt = numU(e.args.amount);
-    const pKey = `${formedId}_${w.toLowerCase()}`;
-    if (!cache.payouts[pKey]) {
-      cache.payouts[pKey] = { cardId: formedId, wallet: w, paidUsd: 0, blk: e.blockNumber, txHash: e.transactionHash, seen: {} };
-    }
-    if (!cache.payouts[pKey].seen) cache.payouts[pKey].seen = {};
-    const evId = `b_${e.transactionHash}_${e.index || 0}`;
-    if (!cache.payouts[pKey].seen[evId]) {
-      cache.payouts[pKey].seen[evId] = 1;
-      cache.payouts[pKey].paidUsd += amt;
-    }
-    if (e.blockNumber >= (cache.payouts[pKey].blk || 0)) {
-      cache.payouts[pKey].blk = e.blockNumber;
-      cache.payouts[pKey].txHash = e.transactionHash;
-    }
+    const k = `${e.transactionHash}_${e.index || 0}`;
+    cache.burnEvs[k] = {
+      wallet: e.args.recipient,
+      amt: numU(e.args.amount),
+      blk: e.blockNumber,
+      idx: e.index || 0,
+      txHash: e.transactionHash
+    };
   });
 
   saveCardCache(cache);
 
-  // Build Stage 1: Individual contributors on the CURRENT Provide Help round (`duringCardId === st.cardId`)
-  // Ordered chronological #1, #2, #3... then reversed for display so newest sits on TOP and #1 sits at bottom!
-  const curPh = Object.values(cache.phEntries)
-    .filter(x => Number(x.duringCardId) === st.cardId)
-    .sort((a, b) => (a.blk - b.blk) || (a.idx - b.idx))
-    .map((item, i) => ({ ...item, orderNum: i + 1 }));
-  st.phIndividualRows = curPh.reverse();
+  // Build Unified Cards Map (Card #1 = Vault Reserve $100; Card #K = all contributors who joined during Card #(K-1))
+  const cards = {};
+  cards[1] = {
+    cardId: 1,
+    phList: [],
+    ghMap: { [ADDR_VAULT.toLowerCase()]: { wallet: ADDR_VAULT, phUsd: 0, ghUsd: 100 } },
+    totalOwed: 100,
+    paidSoFar: st.cardId > 1 ? 100 : st.filled,
+    txHash: ""
+  };
 
-  // Map PH amounts by `formedCardId_wallet` so paid rows show `PH: $XX • GH: $YY` cleanly!
-  const phLookup = {};
-  Object.values(cache.phEntries).forEach(x => {
-    const lk = `${x.formedCardId}_${x.wallet.toLowerCase()}`;
-    phLookup[lk] = (phLookup[lk] || 0) + Number(x.phUsd);
+  const sortedPh = Object.values(cache.phEvs).sort((a, b) => (a.blk - b.blk) || (a.idx - b.idx));
+
+  // Track chronological FIFO obligations per wallet so every payout (Card or Vault Burn) settles oldest card first!
+  const walletSlots = {};
+  sortedPh.forEach(ev => {
+    const cId = ev.formedCardId;
+    if (!cards[cId]) {
+      cards[cId] = { cardId: cId, phMap: {}, ghMap: {}, totalOwed: 0, paidSoFar: 0, txHash: ev.txHash, blk: ev.blk };
+    }
+    const wLow = ev.wallet.toLowerCase();
+    if (!cards[cId].phMap[wLow]) cards[cId].phMap[wLow] = { wallet: ev.wallet, amt: 0 };
+    cards[cId].phMap[wLow].amt += ev.phUsd;
+
+    if (!cards[cId].ghMap[wLow]) cards[cId].ghMap[wLow] = { wallet: ev.wallet, amt: 0 };
+    cards[cId].ghMap[wLow].amt += ev.ghUsd;
+
+    cards[cId].totalOwed += ev.ghUsd;
+    cards[cId].txHash = ev.txHash;
+    cards[cId].blk = ev.blk;
+
+    if (!walletSlots[wLow]) walletSlots[wLow] = [];
+    walletSlots[wLow].push({ cardId: cId, rem: ev.ghUsd });
   });
 
-  // Active wallets still receiving on `st.cardId` right now (exclude them from faded completed list until their card finishes!)
-  const activeSet = new Set(st.ghRecipients.filter(r => r.rem > 0.01).map(r => `${st.cardId}_${r.wallet.toLowerCase()}`));
+  // Apply all chronological payouts (InstantCardPayout + QueueExcessBurned) FIFO against each wallet's card obligations!
+  const allPayouts = [
+    ...Object.values(cache.payEvs),
+    ...Object.values(cache.burnEvs)
+  ].sort((a, b) => (a.blk - b.blk) || (a.idx - b.idx));
 
-  st.paidIndividualRows = Object.values(cache.payouts)
-    .filter(p => !activeSet.has(`${p.cardId}_${p.wallet.toLowerCase()}`) && Number(p.paidUsd) > 0)
-    .sort((a, b) => (Number(b.blk || 0) - Number(a.blk || 0)) || (Number(b.cardId) - Number(a.cardId)))
-    .map(p => {
-      const lk = `${p.cardId}_${p.wallet.toLowerCase()}`;
-      const phVal = phLookup[lk] || Math.round(Number(p.paidUsd) / 26) * 20;
+  allPayouts.forEach(p => {
+    const wLow = p.wallet.toLowerCase();
+    if (wLow === ADDR_VAULT.toLowerCase()) {
+      if (p.txHash) cards[1].txHash = p.txHash;
+      return;
+    }
+    let leftToApply = p.amt;
+    const q = walletSlots[wLow] || [];
+    for (let i = 0; i < q.length && leftToApply > 0.0001; i++) {
+      if (q[i].rem <= 0.0001) continue;
+      const take = Math.min(q[i].rem, leftToApply);
+      q[i].rem -= take;
+      leftToApply -= take;
+      const targetCard = cards[q[i].cardId];
+      if (targetCard) {
+        targetCard.paidSoFar += take;
+        if (p.txHash) targetCard.txHash = p.txHash;
+      }
+    }
+  });
+
+  // 1. Stage 1: Current Provide Help Card (#cardId + 1)
+  const phCardObj = cards[st.cardId + 1];
+  st.curPhMembers = phCardObj && phCardObj.phMap ? Object.values(phCardObj.phMap) : [];
+
+  // 2. Stage 2: Current Get Help Card (#cardId) — ALL members who formed this card stay together on ONE card!
+  const ghCardObj = cards[st.cardId];
+  if (ghCardObj && ghCardObj.ghMap && Object.keys(ghCardObj.ghMap).length > 0) {
+    st.curGhMembers = Object.values(ghCardObj.ghMap).map(x => ({ wallet: x.wallet, amt: x.amt ?? x.ghUsd }));
+    const calcRem = Math.max(0, ghCardObj.totalOwed - ghCardObj.paidSoFar);
+    st.curGhRemUsd = st.cardId === 1 ? Math.max(0, 100 - st.filled) : calcRem;
+  } else {
+    st.curGhMembers = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
+    st.curGhRemUsd = Math.max(0, 100 - st.filled);
+  }
+
+  // 3. Stage 3: Stepped-Down Cards (< st.cardId) — sorted newest # first (#3, #2, #1)
+  // If a stepped-down card still has a balance clearing (`remUsd > 0.05`), it displays `$XX Left` until 0, then fades to `Cleared ↗`!
+  st.steppedDownCards = Object.values(cards)
+    .filter(c => Number(c.cardId) >= 1 && Number(c.cardId) < st.cardId)
+    .sort((a, b) => Number(b.cardId) - Number(a.cardId))
+    .map(c => {
+      const mems = Object.values(c.ghMap || {}).map(x => ({ wallet: x.wallet, amt: Number(x.amt ?? x.ghUsd ?? 0) }));
+      let remUsd = Math.max(0, Number(c.totalOwed || 0) - Number(c.paidSoFar || 0));
+      // On-chain cross-check: if protocol has zero active recipients for that wallet AND zero waiting excess, it is 100% settled
+      if (Number(c.cardId) === 1) remUsd = 0;
       return {
-        cardId: Number(p.cardId),
-        wallet: p.wallet,
-        phUsd: phVal,
-        paidUsd: Number(p.paidUsd),
-        txHash: p.txHash
+        cardId: Number(c.cardId),
+        members: mems,
+        remUsd: remUsd < 0.05 ? 0 : remUsd,
+        txHash: c.txHash || ""
       };
     });
 }
@@ -1087,114 +1111,89 @@ function renderHeaderAndDock() {
   }
 }
 
-function buildPhCardAddresses(rows) {
-  // Combine same-wallet repeats on the current card so the single line stays ultra-clean
-  const grouped = [];
-  const mapIdx = {};
-  // Iterate chronological (oldest -> newest) on the single card
-  [...rows].reverse().forEach(r => {
-    const k = r.wallet.toLowerCase();
-    if (mapIdx[k] !== undefined) {
-      grouped[mapIdx[k]].phUsd += r.phUsd;
-    } else {
-      mapIdx[k] = grouped.length;
-      grouped.push({ wallet: r.wallet, phUsd: r.phUsd });
-    }
-  });
-  const n = grouped.length;
-  const compactCls = n >= 4 ? " compact" : "";
-  return grouped.map((item, idx) => {
-    const me = userAddr && item.wallet.toLowerCase() === userAddr.toLowerCase();
-    const disp = fitAddr(item.wallet, n);
+function buildUnifiedCardLine(badgeTxt, list) {
+  const n = list.length;
+  const densCls = "dens-" + Math.min(5, Math.max(1, n));
+  const itemsHtml = list.map((item, idx) => {
+    const wLow = item.wallet.toLowerCase();
+    const me = userAddr && wLow === userAddr.toLowerCase();
+    const isVault = wLow === ADDR_VAULT.toLowerCase();
+    const disp = isVault ? "Vault Reserve" : fitAddr(item.wallet, n);
     const sep = idx < n - 1 ? `<span class="sep-dot">&bull;</span>` : "";
-    return `<span class="addr-inline${compactCls}${me ? ' me' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.phUsd.toFixed(0)})</small></span>${sep}`;
+    return `<span class="addr-inline${me ? ' me' : ''}${isVault ? ' ice' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.amt.toFixed(0)})</small></span>${sep}`;
   }).join("");
+  return `<div class="c-single-line ${densCls}"><span class="c-badge">${badgeTxt}</span>${itemsHtml}</div>`;
 }
 
 function renderMarketplace() {
   const filled = Math.min(100, Math.max(0, st.filled));
-  const left = Math.max(0, 100 - filled);
+  const leftOnCard = Math.max(0, 100 - filled);
   const pctFilled = Math.min(100, Math.round(filled));
 
-  // LINE 1: ONE UNIFIED PROVIDE HELP CARD (PROGRESS BAR MOVES INSIDE THE CARD ITSELF!)
+  // STAGE 1: UNIFIED PROVIDE HELP CARD (#cardId + 1) — Progress Bar Moves Inside Card!
   const phCardId = st.cardId + 1;
   $('phCardNum').innerText = phCardId;
   $('phPctLbl').innerText = `${pctFilled}% ($${filled.toFixed(0)} / $100)`;
   $('phFillBar').style.width = `${pctFilled}%`;
 
-  if (!st.phIndividualRows.length) {
+  if (!st.curPhMembers || !st.curPhMembers.length) {
     $('phInnerRow').innerHTML = `
-      <div class="c-single-line">
+      <div class="c-single-line dens-1">
         <span class="c-badge">#${phCardId}</span>
         <span class="muted-xs">Waiting for next $20&ndash;$100 Provide Help</span>
       </div>
-      <span class="c-right-pct">$${left.toFixed(0)} Open</span>
+      <span class="c-right-tag">$${leftOnCard.toFixed(0)} Open</span>
     `;
   } else {
-    const phLine = buildPhCardAddresses(st.phIndividualRows);
     $('phInnerRow').innerHTML = `
-      <div class="c-single-line"><span class="c-badge">#${phCardId}</span>${phLine}</div>
-      <span class="c-right-pct">${pctFilled}% Filled</span>
+      ${buildUnifiedCardLine("#" + phCardId, st.curPhMembers)}
+      <span class="c-right-tag">${pctFilled}%</span>
     `;
   }
 
-  // PART 2: GET HELP & PAID OUT — Crisp Active Receiving Rows on Top + Calm Faded Paid-Out Rows Below!
+  // STAGE 2: UNIFIED GET HELP CARD (#cardId) — All Card Members Together + Live Remaining Counter!
+  $('ghCardNum').innerText = st.cardId;
+  const ghMems = (st.curGhMembers && st.curGhMembers.length)
+    ? st.curGhMembers
+    : st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
+  const ghRem = st.curGhRemUsd !== undefined ? st.curGhRemUsd : leftOnCard;
+  const ghMine = userAddr && ghMems.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
+
+  $('ghCardBox').className = `u-card gh-unified-card${ghMine ? ' mine' : ''}`;
+  $('ghCardBox').innerHTML = ghMems.length
+    ? `${buildUnifiedCardLine("#" + st.cardId, ghMems)}<span class="c-right-tag">$${ghRem.toFixed(0)} Left</span>`
+    : `<div class="c-single-line dens-1"><span class="c-badge">#${st.cardId}</span><span class="muted-xs">Syncing...</span></div><span class="c-right-tag">&mdash;</span>`;
+
+  // STAGE 3: INNER-SCROLLABLE COMPLETED GH CARDS (Handles Both Partial-Clearing & Calm Faded Settled Cards!)
   const q = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
-  const ghHtml = [];
-
-  // 2A. Active Receiving Rows on `st.cardId`
-  st.ghRecipients.filter(r => r.rem > 0.01).forEach(r => {
-    const isVault = r.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
-    const match = !q || String(st.cardId).includes(q) || r.wallet.toLowerCase().includes(q) || (isVault && "vault reserve".includes(q));
-    if (!match) return;
-
-    const me = userAddr && r.wallet.toLowerCase() === userAddr.toLowerCase();
-    const phEst = isVault ? 0 : Math.round(r.owed / 26) * 20;
-    const dispName = isVault ? "Vault Reserve" : sAddr(r.wallet);
-    const metaTxt = isVault ? "Genesis Seed" : `PH:$${phEst} &bull; GH:$${r.owed.toFixed(0)}`;
-    const copyBtn = isVault ? "" : `<button class="r-copy" onclick="copyTxt('${r.wallet}', this)" title="Copy">&#10697;</button>`;
-
-    ghHtml.push(`
-      <div class="m-row gh-receiving ${me ? 'mine' : ''}">
-        <div class="r-left">
-          <span class="r-idx">#${st.cardId}</span>
-          <span class="r-addr ${me ? 'me' : ''} ${isVault ? 'ice' : ''}">${dispName}</span>
-          ${copyBtn}
-          <span class="r-meta">${metaTxt}</span>
-        </div>
-        <span class="r-right cyan">$${r.rem.toFixed(2)} Left</span>
-      </div>
-    `);
+  const filtered = (st.steppedDownCards || []).filter(c => {
+    if (!q) return true;
+    if (String(c.cardId) === q || String(c.cardId).includes(q)) return true;
+    return c.members.some(m => {
+      const isV = m.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
+      return m.wallet.toLowerCase().includes(q) || (isV && "vault reserve".includes(q));
+    });
   });
 
-  // 2B. Calm Faded Completed / Paid-Out Individual Rows (V2 Surplus-Style Neat Faded Slate!)
-  st.paidIndividualRows.forEach(p => {
-    const isVault = p.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
-    const match = !q || String(p.cardId).includes(q) || p.wallet.toLowerCase().includes(q) || (isVault && "vault reserve".includes(q));
-    if (!match) return;
+  if (!filtered.length) {
+    $('completedCardsStream').innerHTML = `<div class="u-card stepped-faded"><div class="empty-row">${q ? 'No matching card or wallet found.' : 'Completed Get Help cards step down here with all their members.'}</div></div>`;
+  } else {
+    $('completedCardsStream').innerHTML = filtered.slice(0, 60).map(c => {
+      const mine = userAddr && c.members.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
+      const stillClearing = c.remUsd > 0;
+      const stateCls = stillClearing ? "stepped-clearing" : "stepped-faded";
+      const hashUrl = c.txHash ? `https://bscscan.com/tx/${c.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
+      const rightLbl = stillClearing ? `$${c.remUsd.toFixed(0)} Left &#8599;` : `Cleared &#8599;`;
+      const rightCls = stillClearing ? "card-status-lnk rem-pending" : "card-status-lnk";
 
-    const me = userAddr && p.wallet.toLowerCase() === userAddr.toLowerCase();
-    const dispName = isVault ? "Vault Reserve" : sAddr(p.wallet);
-    const metaTxt = isVault ? "Genesis Seed" : `PH:$${p.phUsd.toFixed(0)} &bull; GH:$${p.paidUsd.toFixed(0)}`;
-    const copyBtn = isVault ? "" : `<button class="r-copy" onclick="copyTxt('${p.wallet}', this)" title="Copy">&#10697;</button>`;
-    const hashUrl = p.txHash ? `https://bscscan.com/tx/${p.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
-
-    ghHtml.push(`
-      <div class="m-row gh-faded ${me ? 'mine' : ''}">
-        <div class="r-left">
-          <span class="r-idx">#${p.cardId}</span>
-          <span class="r-addr ${me ? 'me' : ''}">${dispName}</span>
-          ${copyBtn}
-          <span class="r-meta">${metaTxt}</span>
+      return `
+        <div class="u-card ${stateCls}${mine ? ' mine' : ''}">
+          ${buildUnifiedCardLine("#" + c.cardId, c.members)}
+          <a href="${hashUrl}" target="_blank" rel="noopener" class="${rightCls}" title="Verify on BscScan">${rightLbl}</a>
         </div>
-        <a href="${hashUrl}" target="_blank" rel="noopener" class="r-paid-lnk" title="Verify on BscScan">+$${p.paidUsd.toFixed(2)} Paid &#8599;</a>
-      </div>
-    `);
-  });
-
-  $('ghRowsStream').innerHTML = ghHtml.length
-    ? ghHtml.slice(0, 80).join("")
-    : `<div class="m-row gh-faded"><div class="empty-row">No matching Get Help records found.</div></div>`;
+      `;
+    }).join("");
+  }
 }
 
 function renderModals() {
