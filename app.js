@@ -2,8 +2,8 @@ const $ = id => document.getElementById(id);
 
 // REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT DEPLOYMENT
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0x6A393A3f77D1c38334C9F43aBaCC71203903302f";
-const ADDR_PROTOCOL = "0x5626F6e57160dFd7ABA8D2783b2B3a727A23fDFd";
+const ADDR_VAULT    = "0xA8506692E0eB47D37fd850317305EFE0B0195B74";
+const ADDR_PROTOCOL = "0x5B86f6D786E775fea39312f6D6c02EF904d507c1";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -13,7 +13,7 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_cards_v7";
+const CACHE_KEY = "ghm21_v3_chain56_5B86_v8";
 
 // V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
 const COMP_PRESETS = [
@@ -32,7 +32,8 @@ const ABI_USDT = [
 
 const ABI_VAULT = [
   "function getVaultOverview() external view returns (tuple(uint256 burnerReady, uint256 stream1Checkout, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalExcessBurned, uint256 v2BridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 safetyReserve))",
-  "function fundVaultPool(uint8 _poolId, uint256 _amount) external"
+  "function fundVaultPool(uint8 _poolId, uint256 _amount) external",
+  "function isLocked() external view returns (bool)"
 ];
 
 const ABI_PROTO = [
@@ -289,9 +290,10 @@ async function refreshAll() {
     const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
     const who = userAddr || "0x0000000000000000000000000000000000000001";
 
-    const [snap, vOv, recs, opsA, cSnap, pCnt, blk] = await Promise.all([
+    const [snap, vOv, vLocked, recs, opsA, cSnap, pCnt, blk] = await Promise.all([
       proto.getDashboardSnapshot(who),
       vault.getVaultOverview(),
+      vault.isLocked(),
       proto.getActiveCardRecipients(),
       proto.operationsWallet(),
       proto.getCompetitionSnapshot(who),
@@ -310,6 +312,7 @@ async function refreshAll() {
     st.acc = snap.accounting;
     st.isCoord = Boolean(snap.isCoordinator);
     st.vault = vOv;
+    st.vaultLocked = Boolean(vLocked);
     st.compRound = cSnap._round;
     st.compProg = cSnap._userProg;
 
@@ -678,7 +681,8 @@ function cleanErr(err) {
   if (r.includes("CooldownActive")) return "15-minute newcomer cooldown is active.";
   if (r.includes("CapExceeded")) return "Max $100 active spot limit reached.";
   if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
-  if (r.includes("InvalidState")) return "Note: If a competition is already live, wait until it finishes (or switch to a member wallet to Provide Help).";
+  if (r.includes("Only locked protocol")) return "Vault is not locked yet! In Remix, call lockProtocolPermanently(0x5B86f6D786E775fea39312f6D6c02EF904d507c1) on GHM21V3Vault.";
+  if (r.includes("InvalidState")) return "Action unavailable right now (check if competition round is already running or LOH is pending).";
   return r.slice(0, 180);
 }
 
@@ -723,15 +727,16 @@ function renderHeaderAndDock(armedTouch = false) {
 }
 
 // STRICT SINGLE-ROW BUILDER FOR ALL 3 STAGES
-function buildSingleLineAddresses(list, clsName, isSeedCard = false) {
+function buildSingleLineAddresses(list, clsName) {
   const n = list.length;
   const compactCls = n >= 4 ? " compact" : "";
   return list.map((item, idx) => {
-    const me = userAddr && item.wallet.toLowerCase() === userAddr.toLowerCase();
-    const isGenesis = isSeedCard && st.ops && item.wallet.toLowerCase() === st.ops.toLowerCase();
-    const disp = isGenesis ? "Genesis Seed" : fitAddr(item.wallet, n);
+    const wLow = item.wallet.toLowerCase();
+    const me = userAddr && wLow === userAddr.toLowerCase();
+    const isVaultSeed = wLow === ADDR_VAULT.toLowerCase();
+    const disp = isVaultSeed ? "Vault Reserve" : fitAddr(item.wallet, n);
     const sep = idx < n - 1 ? `<span class="sep-dot">&bull;</span>` : "";
-    return `<span class="${clsName}${compactCls}${me ? ' me' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.amt.toFixed(0)})</small></span>${sep}`;
+    return `<span class="${clsName}${compactCls}${me ? ' me' : ''}${isVaultSeed ? ' ice' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.amt.toFixed(0)})</small></span>${sep}`;
   }).join("");
 }
 
@@ -756,7 +761,7 @@ function renderMarketplace() {
       <span class="c-right-pct">$${left.toFixed(0)} Open</span>
     `;
   } else {
-    const phLine = buildSingleLineAddresses(st.phContributors, "addr-inline", false);
+    const phLine = buildSingleLineAddresses(st.phContributors, "addr-inline");
     $('phInnerRow').innerHTML = `
       <div class="c-single-line"><span class="c-badge">#${phCardId}</span>${phLine}</div>
       <span class="c-right-pct">${pctFilled}% Filled</span>
@@ -767,7 +772,7 @@ function renderMarketplace() {
   $('ghCardNum').innerText = st.cardId;
   const ghItems = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
   const ghLine = ghItems.length
-    ? buildSingleLineAddresses(ghItems, "addr-inline", st.cardId === 1)
+    ? buildSingleLineAddresses(ghItems, "addr-inline")
     : `<span class="muted-xs">Syncing...</span>`;
 
   $('ghCardBox').innerHTML = `
@@ -791,7 +796,7 @@ function renderMarketplace() {
   } else {
     $('completedCardsList').innerHTML = filteredDone.slice(0, 25).map(c => {
       const mine = userAddr && c.members.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
-      const doneLine = buildSingleLineAddresses(c.members, "done-addr", c.cardId === 1);
+      const doneLine = buildSingleLineAddresses(c.members, "done-addr");
       const hashUrl = c.txHash ? `https://bscscan.com/tx/${c.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
       return `
         <div class="v2-done-card ${mine ? 'mine' : ''}">
@@ -843,6 +848,9 @@ function renderModals() {
   }).join("") : `<div class="empty-row">No promos submitted yet.</div>`;
 
   if (v) {
+    if ($('vltAddrStatus')) {
+      $('vltAddrStatus').innerHTML = `0xA850...5B74 (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED &mdash; Lock in Remix!'}) &#8599;`;
+    }
     $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
     $('vltCleared').innerText = `$${fmtU(v.totalExcessBurned)}`;
     $('vltWait').innerText = `$${st.waitEx.toFixed(2)}`;
