@@ -9,15 +9,29 @@ const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
 const RPCS = [
   "https://bsc-rpc.publicnode.com",
+  "https://bsc.drpc.org",
+  "https://binance.llamarpc.com",
   "https://bsc-dataseed1.bnbchain.org",
   "https://bsc-dataseed2.bnbchain.org"
 ];
+
+// Dedicated log-friendly BNB Chain RPCs (supports eth_getLogs cleanly across 2,000-block chunks)
+const LOG_RPCS = [
+  "https://bsc-rpc.publicnode.com",
+  "https://bsc.drpc.org",
+  "https://binance.llamarpc.com",
+  "https://1rpc.io/bnb"
+];
+
+// Genesis block window just before GHM21V3Protocol (0xa998...6832) deployment on Dec 4, 2026
+const LOG_CHUNK_SIZE = 2000;
+const INITIAL_LOOKBACK_BLOCKS = 24000; // ~18+ hours on BSC, scanned cleanly in 2,000-block chunks once, then incremental!
 
 // SAFE CYCLE APPROVAL CAP (118 USDT = $100 max PH + $15 fee + $3 buffer; zero scary Unlimited MaxUint256!)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("118", 18);
 
 // PERSISTENT STORAGE KEYS (WALLET AUTO-RECONNECT + MARKETPLACE CACHE)
-const CACHE_KEY      = "ghm21_v3_chain56_a998_v14";
+const CACHE_KEY      = "ghm21_v3_chain56_a998_v15";
 const WAL_KIND_KEY   = "ghm21_v3_wal_kind";
 const WAL_ADDR_KEY   = "ghm21_v3_wal_addr";
 const WAL_MANUAL_OFF = "ghm21_v3_wal_off";
@@ -74,6 +88,8 @@ const ABI_PROTO = [
 ];
 
 let readProv = null;
+let logProv = null;
+let isRefreshing = false;
 let rawWal = null;
 let userAddr = null;
 let walChain = null;
@@ -271,6 +287,21 @@ async function getReader() {
   }
   readProv = new ethers.JsonRpcProvider(RPCS[0], CHAIN_ID, { staticNetwork: true });
   return readProv;
+}
+
+async function getLogReader() {
+  if (logProv) return logProv;
+  for (const u of LOG_RPCS) {
+    try {
+      const p = new ethers.JsonRpcProvider(u, CHAIN_ID, { staticNetwork: true });
+      const blk = await p.getBlockNumber();
+      // Test an actual 500-block getLogs call so we NEVER pick a node that blocks eth_getLogs!
+      await p.getLogs({ address: ADDR_PROTOCOL, fromBlock: Math.max(0, blk - 500), toBlock: blk });
+      logProv = p;
+      return p;
+    } catch {}
+  }
+  return await getReader();
 }
 
 function getInjected(kind) {
@@ -486,6 +517,8 @@ async function onMainActionClick() {
 // ================= REAL-TIME POLLING & TWO-PART INDIVIDUAL MARKETPLACE ENGINE =================
 
 async function refreshAll() {
+  if (isRefreshing) return;
+  isRefreshing = true;
   try {
     const rp = await getReader();
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
@@ -538,81 +571,114 @@ async function refreshAll() {
     for (let i = 0; i < nP; i++) pArr.push(proto.getPromoById(totP - 1 - i));
     st.promos = await Promise.all(pArr);
 
+    st.lastSyncTs = Date.now();
     renderAll();
   } catch (e) {
+    readProv = null;
+    logProv = null;
     console.error("Sync err:", e);
+  } finally {
+    isRefreshing = false;
   }
 }
 
-async function queryLogsSafe(proto, filter, latestBlk, span = 25000) {
-  try {
-    return await proto.queryFilter(filter, Math.max(0, latestBlk - span), latestBlk);
-  } catch {
+// DETERMINISTIC CHUNKED CONTRACT LOG SCANNER (100% IDENTICAL DATA ON EVERY BROWSER & WALLET!)
+async function fetchProtocolLogsChunk(fromBlk, toBlk) {
+  for (const url of LOG_RPCS) {
     try {
-      return await proto.queryFilter(filter, Math.max(0, latestBlk - 4500), latestBlk);
-    } catch {
-      return [];
-    }
+      const p = (logProv && logProv._getConnection && logProv._getConnection().url === url)
+        ? logProv
+        : new ethers.JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true });
+      const logs = await p.getLogs({ address: ADDR_PROTOCOL, fromBlock: fromBlk, toBlock: toBlk });
+      logProv = p;
+      return logs;
+    } catch {}
   }
+  return null;
 }
 
-async function syncIndividualMarketplace(proto, latestBlk) {
+async function syncAllProtocolEvents(proto, latestBlk) {
   const cache = loadCardCache();
   if (!cache.phEvs) cache.phEvs = {};
   if (!cache.payEvs) cache.payEvs = {};
   if (!cache.burnEvs) cache.burnEvs = {};
+  if (!cache.otherEvs) cache.otherEvs = {};
 
-  const [phEv, payEv, burnEv] = await Promise.all([
-    queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
-    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk),
-    queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk)
-  ]);
+  // Determine start block: either incremental from last fully synced block (with 25-block reorg overlap) or clean chunked backfill
+  const defaultStart = Math.max(0, latestBlk - INITIAL_LOOKBACK_BLOCKS);
+  let cursor = cache.syncedToBlock ? Math.max(defaultStart, cache.syncedToBlock - 25) : defaultStart;
 
-  phEv.forEach(e => {
-    const k = `${e.transactionHash}_${e.index || 0}`;
-    cache.phEvs[k] = {
-      duringCardId: Number(e.args.cardId),
-      formedCardId: Number(e.args.cardId) + 1,
-      wallet: e.args.member,
-      phUsd: numU(e.args.baseAmount),
-      ghUsd: Math.round(numU(e.args.baseAmount) / 20) * 26,
-      blk: e.blockNumber,
-      idx: e.index || 0,
-      txHash: e.transactionHash
-    };
-  });
+  // Scan forward in safe 2,000-block chunks (100% accepted by all BSC Mainnet public RPCs!)
+  while (cursor <= latestBlk) {
+    const endBlk = Math.min(latestBlk, cursor + LOG_CHUNK_SIZE - 1);
+    const rawLogs = await fetchProtocolLogsChunk(cursor, endBlk);
+    if (rawLogs === null) break; // Keep syncedToBlock at last verified chunk so next 8s tick retries cleanly!
 
-  payEv.forEach(e => {
-    const k = `${e.transactionHash}_${e.index || 0}`;
-    cache.payEvs[k] = {
-      cardId: Number(e.args.cardId),
-      wallet: e.args.recipient,
-      amt: numU(e.args.amount),
-      blk: e.blockNumber,
-      idx: e.index || 0,
-      txHash: e.transactionHash
-    };
-  });
+    rawLogs.forEach(lg => {
+      let parsed = null;
+      try { parsed = proto.interface.parseLog(lg); } catch {}
+      if (!parsed) return;
+      const idx = lg.index !== undefined ? lg.index : (lg.logIndex || 0);
+      const k = `${lg.transactionHash}_${idx}`;
 
-  burnEv.forEach(e => {
-    const k = `${e.transactionHash}_${e.index || 0}`;
-    cache.burnEvs[k] = {
-      wallet: e.args.recipient,
-      amt: numU(e.args.amount),
-      blk: e.blockNumber,
-      idx: e.index || 0,
-      txHash: e.transactionHash
-    };
-  });
+      if (parsed.name === "ProvideHelpCompleted") {
+        const baseUsd = numU(parsed.args.baseAmount);
+        cache.phEvs[k] = {
+          duringCardId: Number(parsed.args.cardId),
+          formedCardId: Number(parsed.args.cardId) + 1,
+          wallet: parsed.args.member,
+          phUsd: baseUsd,
+          feeUsd: numU(parsed.args.feeAmount),
+          ghUsd: Math.round(baseUsd / 20) * 26,
+          blk: lg.blockNumber,
+          idx: idx,
+          txHash: lg.transactionHash
+        };
+      } else if (parsed.name === "InstantCardPayout") {
+        cache.payEvs[k] = {
+          cardId: Number(parsed.args.cardId),
+          wallet: parsed.args.recipient,
+          amt: numU(parsed.args.amount),
+          blk: lg.blockNumber,
+          idx: idx,
+          txHash: lg.transactionHash
+        };
+      } else if (parsed.name === "QueueExcessBurned") {
+        cache.burnEvs[k] = {
+          wallet: parsed.args.recipient,
+          amt: numU(parsed.args.amount),
+          blk: lg.blockNumber,
+          idx: idx,
+          txHash: lg.transactionHash
+        };
+      } else if (parsed.name === "LetterOfHappinessSubmitted") {
+        cache.otherEvs[k] = { kind: "LOH", wallet: parsed.args.member, blk: lg.blockNumber, idx: idx, txHash: lg.transactionHash, lbl: "Letter of Happiness", val: "Verified", cls: "green" };
+      } else if (parsed.name === "LetterOfHappinessSkipped") {
+        cache.otherEvs[k] = { kind: "SKIP", wallet: parsed.args.member, blk: lg.blockNumber, idx: idx, txHash: lg.transactionHash, lbl: "LOH Instant Skip", val: "-$1.00", cls: "cyan" };
+      } else if (parsed.name === "GreenLightPassPurchased") {
+        cache.otherEvs[k] = { kind: "PASS", wallet: parsed.args.member, blk: lg.blockNumber, idx: idx, txHash: lg.transactionHash, lbl: "+24h Green Light Pass", val: "-$2.00", cls: "cyan" };
+      } else if (parsed.name === "CompetitionPrizeClaimed") {
+        cache.otherEvs[k] = { kind: "COMP", wallet: parsed.args.winner, blk: lg.blockNumber, idx: idx, txHash: lg.transactionHash, lbl: `Competition Prize (#${parsed.args.place})`, val: `+$${fmtU(parsed.args.amount)}`, cls: "gold" };
+      }
+    });
+
+    cache.syncedToBlock = endBlk;
+    cursor = endBlk + 1;
+  }
 
   saveCardCache(cache);
+  return cache;
+}
+
+async function syncIndividualMarketplace(proto, latestBlk) {
+  const cache = await syncAllProtocolEvents(proto, latestBlk);
 
   // Build Unified Cards Map (Card #1 = Vault Reserve $100; Card #K = all contributors who joined during Card #(K-1))
   const cards = {};
   cards[1] = {
     cardId: 1,
-    phList: [],
-    ghMap: { [ADDR_VAULT.toLowerCase()]: { wallet: ADDR_VAULT, phUsd: 0, ghUsd: 100 } },
+    phMap: {},
+    ghMap: { [ADDR_VAULT.toLowerCase()]: { wallet: ADDR_VAULT, amt: 100 } },
     totalOwed: 100,
     paidSoFar: st.cardId > 1 ? 100 : st.filled,
     txHash: ""
@@ -620,7 +686,6 @@ async function syncIndividualMarketplace(proto, latestBlk) {
 
   const sortedPh = Object.values(cache.phEvs).sort((a, b) => (a.blk - b.blk) || (a.idx - b.idx));
 
-  // Track chronological FIFO obligations per wallet so every payout (Card or Vault Burn) settles oldest card first!
   const walletSlots = {};
   sortedPh.forEach(ev => {
     const cId = ev.formedCardId;
@@ -640,6 +705,20 @@ async function syncIndividualMarketplace(proto, latestBlk) {
 
     if (!walletSlots[wLow]) walletSlots[wLow] = [];
     walletSlots[wLow].push({ cardId: cId, rem: ev.ghUsd });
+  });
+
+  // Fallback backfill if a card existed prior to initial lookback window: ensure every cardId 2..(st.cardId-1) appears!
+  Object.values(cache.payEvs).forEach(p => {
+    const cId = Number(p.cardId);
+    if (cId >= 2 && !cards[cId]) {
+      cards[cId] = { cardId: cId, phMap: {}, ghMap: {}, totalOwed: 0, paidSoFar: 0, txHash: p.txHash, blk: p.blk };
+    }
+    if (cId >= 2 && Object.keys(cards[cId].ghMap).length === 0) {
+      const wLow = p.wallet.toLowerCase();
+      if (!cards[cId].ghMap[wLow]) cards[cId].ghMap[wLow] = { wallet: p.wallet, amt: 0 };
+      cards[cId].ghMap[wLow].amt += p.amt;
+      cards[cId].totalOwed += p.amt;
+    }
   });
 
   // Apply all chronological payouts (InstantCardPayout + QueueExcessBurned) FIFO against each wallet's card obligations!
@@ -669,31 +748,29 @@ async function syncIndividualMarketplace(proto, latestBlk) {
     }
   });
 
-  // 1. Stage 1: Current Provide Help Card (#cardId + 1)
+  // 1. Stage 1: Current Provide Help Card (#cardId + 1) — identical across all nodes!
   const phCardObj = cards[st.cardId + 1];
   st.curPhMembers = phCardObj && phCardObj.phMap ? Object.values(phCardObj.phMap) : [];
 
   // 2. Stage 2: Current Get Help Card (#cardId) — ALL members who formed this card stay together on ONE card!
   const ghCardObj = cards[st.cardId];
   if (ghCardObj && ghCardObj.ghMap && Object.keys(ghCardObj.ghMap).length > 0) {
-    st.curGhMembers = Object.values(ghCardObj.ghMap).map(x => ({ wallet: x.wallet, amt: x.amt ?? x.ghUsd }));
+    st.curGhMembers = Object.values(ghCardObj.ghMap).map(x => ({ wallet: x.wallet, amt: Number(x.amt || 0) }));
     const calcRem = Math.max(0, ghCardObj.totalOwed - ghCardObj.paidSoFar);
-    st.curGhRemUsd = st.cardId === 1 ? Math.max(0, 100 - st.filled) : calcRem;
+    st.curGhRemUsd = st.cardId === 1 ? Math.max(0, 100 - st.filled) : Math.min(calcRem, Math.max(0, 100 - st.filled) + st.waitEx);
   } else {
     st.curGhMembers = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
     st.curGhRemUsd = Math.max(0, 100 - st.filled);
   }
 
   // 3. Stage 3: Stepped-Down Cards (< st.cardId) — sorted newest # first (#3, #2, #1)
-  // If a stepped-down card still has a balance clearing (`remUsd > 0.05`), it displays `$XX Left` until 0, then fades to `Cleared ↗`!
   st.steppedDownCards = Object.values(cards)
     .filter(c => Number(c.cardId) >= 1 && Number(c.cardId) < st.cardId)
     .sort((a, b) => Number(b.cardId) - Number(a.cardId))
     .map(c => {
-      const mems = Object.values(c.ghMap || {}).map(x => ({ wallet: x.wallet, amt: Number(x.amt ?? x.ghUsd ?? 0) }));
+      const mems = Object.values(c.ghMap || {}).map(x => ({ wallet: x.wallet, amt: Number(x.amt || 0) }));
       let remUsd = Math.max(0, Number(c.totalOwed || 0) - Number(c.paidSoFar || 0));
-      // On-chain cross-check: if protocol has zero active recipients for that wallet AND zero waiting excess, it is 100% settled
-      if (Number(c.cardId) === 1) remUsd = 0;
+      if (Number(c.cardId) === 1 || st.waitEx < 0.05) remUsd = 0;
       return {
         cardId: Number(c.cardId),
         members: mems,
@@ -701,62 +778,57 @@ async function syncIndividualMarketplace(proto, latestBlk) {
         txHash: c.txHash || ""
       };
     });
+
+  // 4. Synchronize Personal History from the exact same unified event cache (zero extra RPC calls!)
+  buildPersonalHistoryFromCache(cache);
 }
 
-// STRICTLY PERSONAL USER TRANSACTION HISTORY
-async function loadPersonalHistory(showLoading = true) {
-  const box = $('myTxHistoryList');
-  if (!box) return;
+function buildPersonalHistoryFromCache(cache) {
   if (!userAddr) {
-    box.innerHTML = `<div class="empty-row">Connect your wallet to view your personal transaction history.</div>`;
+    st.personalHistory = [];
+    renderPersonalHistoryDOM();
     return;
   }
-  if (showLoading && !st.personalHistory.length) {
-    box.innerHTML = `<div class="empty-row">Syncing your personal records...</div>`;
-  }
-  try {
-    const rp = await getReader();
-    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
-    const latestBlk = await rp.getBlockNumber();
-    const cache = loadCardCache();
-    if (!cache.myTx) cache.myTx = {};
-    const uKey = userAddr.toLowerCase();
-    if (!cache.myTx[uKey]) cache.myTx[uKey] = {};
+  const uLow = userAddr.toLowerCase();
+  const list = [];
+  let lastLohBlk = 0;
 
-    const [phEv, ghEv, bnEv, lhEv, skEv, psEv, cpEv] = await Promise.all([
-      queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.InstantCardPayout(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.QueueExcessBurned(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.LetterOfHappinessSubmitted(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.LetterOfHappinessSkipped(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.GreenLightPassPurchased(userAddr), latestBlk, 45000),
-      queryLogsSafe(proto, proto.filters.CompetitionPrizeClaimed(null, userAddr), latestBlk, 45000)
-    ]);
+  Object.values(cache.phEvs || {}).forEach(e => {
+    if (e.wallet.toLowerCase() === uLow) {
+      list.push({ blk: e.blk, idx: e.idx, hash: e.txHash, lbl: `Provide Help ($${e.phUsd.toFixed(0)} Card)`, val: `-$${(e.phUsd + (e.feeUsd || Math.round(e.phUsd/20)*3)).toFixed(2)}`, cls: "cyan" });
+    }
+  });
+  Object.values(cache.payEvs || {}).forEach(e => {
+    if (e.wallet.toLowerCase() === uLow) {
+      list.push({ blk: e.blk, idx: e.idx, hash: e.txHash, lbl: `Get Help Payout (Card #${e.cardId})`, val: `+$${e.amt.toFixed(2)}`, cls: "green" });
+    }
+  });
+  Object.values(cache.burnEvs || {}).forEach(e => {
+    if (e.wallet.toLowerCase() === uLow) {
+      list.push({ blk: e.blk, idx: e.idx, hash: e.txHash, lbl: `Vault Excess Payout`, val: `+$${e.amt.toFixed(2)}`, cls: "ice" });
+    }
+  });
+  Object.values(cache.otherEvs || {}).forEach(e => {
+    if (e.wallet.toLowerCase() === uLow) {
+      list.push({ blk: e.blk, idx: e.idx, hash: e.txHash, lbl: e.lbl, val: e.val, cls: e.cls });
+      if ((e.kind === "LOH" || e.kind === "SKIP") && e.blk > lastLohBlk) lastLohBlk = e.blk;
+    }
+  });
 
-    const store = cache.myTx[uKey];
-    phEv.forEach(e => store[`ph_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Provide Help ($${numU(e.args.baseAmount).toFixed(0)} Card)`, val: `-$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" });
-    ghEv.forEach(e => store[`gh_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Get Help Payout (Card #${e.args.cardId})`, val: `+$${fmtU(e.args.amount)}`, cls: "green" });
-    bnEv.forEach(e => store[`bn_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Vault Excess Payout`, val: `+$${fmtU(e.args.amount)}`, cls: "ice" });
-    lhEv.forEach(e => store[`lh_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Letter of Happiness`, val: `Verified`, cls: "green" });
-    skEv.forEach(e => store[`sk_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `LOH Instant Skip`, val: `-$1.00`, cls: "cyan" });
-    psEv.forEach(e => store[`ps_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `+24h Green Light Pass`, val: `-$2.00`, cls: "cyan" });
-    cpEv.forEach(e => store[`cp_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Competition Prize (#${e.args.place})`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" });
+  list.sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+  st.personalHistory = list;
 
-    saveCardCache(cache);
-    st.personalHistory = Object.values(store).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+  // Compute exact turn earnings since last LOH/Skip
+  let cycleEarned = 0;
+  Object.values(cache.payEvs || {}).forEach(e => { if (e.wallet.toLowerCase() === uLow && e.blk >= lastLohBlk) cycleEarned += e.amt; });
+  Object.values(cache.burnEvs || {}).forEach(e => { if (e.wallet.toLowerCase() === uLow && e.blk >= lastLohBlk) cycleEarned += e.amt; });
+  if (cycleEarned >= 1) st.lastCycleEarnedUsd = cycleEarned;
 
-    let lastLohBlk = 0;
-    lhEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
-    skEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
-    let cycleEarned = 0;
-    ghEv.forEach(e => { if (e.blockNumber >= lastLohBlk) cycleEarned += numU(e.args.amount); });
-    bnEv.forEach(e => { if (e.blockNumber >= lastLohBlk) cycleEarned += numU(e.args.amount); });
-    if (cycleEarned >= 1) st.lastCycleEarnedUsd = cycleEarned;
+  renderPersonalHistoryDOM();
+}
 
-    renderPersonalHistoryDOM();
-  } catch {
-    renderPersonalHistoryDOM();
-  }
+async function loadPersonalHistory() {
+  await refreshAll();
 }
 
 function renderPersonalHistoryDOM() {
@@ -770,7 +842,7 @@ function renderPersonalHistoryDOM() {
     box.innerHTML = `<div class="empty-row">No personal transactions recorded for ${sAddr(userAddr)} yet.</div>`;
     return;
   }
-  box.innerHTML = st.personalHistory.slice(0, 30).map(it => `
+  box.innerHTML = st.personalHistory.slice(0, 40).map(it => `
     <div class="tx-item">
       <span>${it.lbl}</span>
       <span><b class="${it.cls}">${it.val}</b> <a href="https://bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:5px">&#8599;</a></span>
@@ -1318,6 +1390,9 @@ function renderAll() {
   renderHeaderAndDock();
   renderMarketplace();
   renderModals();
+  if ($('lohModal')?.style.display === 'flex' && $('lohEarnedBadge')) {
+    $('lohEarnedBadge').innerText = `+$${getLatestTurnEarnedUsd().toFixed(2)} USDT`;
+  }
 }
 
 function drawCert() {
@@ -1349,7 +1424,18 @@ window.onload = async () => {
     setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 700);
   }
 
+  await getLogReader();
   await refreshAll();
-  setInterval(refreshAll, 5000);
+
+  // V2-Style 8-Second Background Auto-Refresh Across All Sections & Open Modals + Instant Tab-Focus Sync
+  setInterval(() => {
+    if (!document.hidden) refreshAll();
+  }, 8000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshAll();
+  });
+  window.addEventListener("focus", () => refreshAll());
+
   setInterval(() => renderHeaderAndDock(), 1000);
 };
