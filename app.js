@@ -2,8 +2,8 @@ const $ = id => document.getElementById(id);
 
 // REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT DEPLOYMENT
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0xA8506692E0eB47D37fd850317305EFE0B0195B74";
-const ADDR_PROTOCOL = "0x5B86f6D786E775fea39312f6D6c02EF904d507c1";
+const ADDR_VAULT    = "0x0f5759592962Bdb39ac9f936BA50e5DAbb55208f";
+const ADDR_PROTOCOL = "0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -13,7 +13,7 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_5B86_v8";
+const CACHE_KEY = "ghm21_v3_chain56_a998_v9";
 
 // V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
 const COMP_PRESETS = [
@@ -681,7 +681,7 @@ function cleanErr(err) {
   if (r.includes("CooldownActive")) return "15-minute newcomer cooldown is active.";
   if (r.includes("CapExceeded")) return "Max $100 active spot limit reached.";
   if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
-  if (r.includes("Only locked protocol")) return "Vault is not locked yet! In Remix, call lockProtocolPermanently(0x5B86f6D786E775fea39312f6D6c02EF904d507c1) on GHM21V3Vault.";
+  if (r.includes("Only locked protocol")) return "Vault is not locked yet! In Remix, call lockProtocolPermanently(0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832) on GHM21V3Vault.";
   if (r.includes("InvalidState")) return "Action unavailable right now (check if competition round is already running or LOH is pending).";
   return r.slice(0, 180);
 }
@@ -849,7 +849,7 @@ function renderModals() {
 
   if (v) {
     if ($('vltAddrStatus')) {
-      $('vltAddrStatus').innerHTML = `0xA850...5B74 (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED &mdash; Lock in Remix!'}) &#8599;`;
+      $('vltAddrStatus').innerHTML = `0x0f57...208f (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED &mdash; Lock in Remix!'}) &#8599;`;
     }
     $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
     $('vltCleared').innerText = `$${fmtU(v.totalExcessBurned)}`;
