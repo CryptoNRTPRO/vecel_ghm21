@@ -17,7 +17,7 @@ const RPCS = [
 const CYCLE_APPROVE_WEI = ethers.parseUnits("118", 18);
 
 // PERSISTENT STORAGE KEYS (WALLET AUTO-RECONNECT + MARKETPLACE CACHE)
-const CACHE_KEY      = "ghm21_v3_chain56_a998_v12";
+const CACHE_KEY      = "ghm21_v3_chain56_a998_v13";
 const WAL_KIND_KEY   = "ghm21_v3_wal_kind";
 const WAL_ADDR_KEY   = "ghm21_v3_wal_addr";
 const WAL_MANUAL_OFF = "ghm21_v3_wal_off";
@@ -111,6 +111,12 @@ let st = {
 const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
 const fmtU = (v, d = 2) => numU(v).toFixed(d);
 const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + "..." + a.slice(-4));
+function fitAddr(a, count) {
+  if (!a || a.length < 10) return "—";
+  if (count >= 4) return a.slice(0, 4) + ".." + a.slice(-2);
+  if (count === 3) return a.slice(0, 5) + ".." + a.slice(-3);
+  return a.slice(0, 6) + ".." + a.slice(-4);
+}
 
 function toast(m) {
   const w = $('toastWrap');
@@ -1081,47 +1087,56 @@ function renderHeaderAndDock() {
   }
 }
 
+function buildPhCardAddresses(rows) {
+  // Combine same-wallet repeats on the current card so the single line stays ultra-clean
+  const grouped = [];
+  const mapIdx = {};
+  // Iterate chronological (oldest -> newest) on the single card
+  [...rows].reverse().forEach(r => {
+    const k = r.wallet.toLowerCase();
+    if (mapIdx[k] !== undefined) {
+      grouped[mapIdx[k]].phUsd += r.phUsd;
+    } else {
+      mapIdx[k] = grouped.length;
+      grouped.push({ wallet: r.wallet, phUsd: r.phUsd });
+    }
+  });
+  const n = grouped.length;
+  const compactCls = n >= 4 ? " compact" : "";
+  return grouped.map((item, idx) => {
+    const me = userAddr && item.wallet.toLowerCase() === userAddr.toLowerCase();
+    const disp = fitAddr(item.wallet, n);
+    const sep = idx < n - 1 ? `<span class="sep-dot">&bull;</span>` : "";
+    return `<span class="addr-inline${compactCls}${me ? ' me' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.phUsd.toFixed(0)})</small></span>${sep}`;
+  }).join("");
+}
+
 function renderMarketplace() {
   const filled = Math.min(100, Math.max(0, st.filled));
   const left = Math.max(0, 100 - filled);
   const pctFilled = Math.min(100, Math.round(filled));
 
-  // PART 1: PROVIDE HELP — Slim 5px Bar + TOP Open Slot + Individual Contributor Rows (newest on top pushing #1 down!)
+  // LINE 1: ONE UNIFIED PROVIDE HELP CARD (PROGRESS BAR MOVES INSIDE THE CARD ITSELF!)
   const phCardId = st.cardId + 1;
   $('phCardNum').innerText = phCardId;
-  $('phPctLbl').innerText = `${pctFilled}% • $${filled.toFixed(0)} / $100`;
-  $('phHeaderOpenLbl').innerText = `$${left.toFixed(2)} OPEN`;
-  $('phSlimBar').style.width = `${pctFilled}%`;
+  $('phPctLbl').innerText = `${pctFilled}% ($${filled.toFixed(0)} / $100)`;
+  $('phFillBar').style.width = `${pctFilled}%`;
 
-  const phHtml = [];
-  if (left > 0) {
-    phHtml.push(`
-      <div class="m-row open-slot-top">
-        <div class="r-left">
-          <span class="r-idx">+</span>
-          <span class="r-meta">Open Slot Available ($${left.toFixed(0)} remaining on Card #${phCardId})</span>
-        </div>
-        <span class="r-right green">$${left.toFixed(2)}</span>
+  if (!st.phIndividualRows.length) {
+    $('phInnerRow').innerHTML = `
+      <div class="c-single-line">
+        <span class="c-badge">#${phCardId}</span>
+        <span class="muted-xs">Waiting for next $20&ndash;$100 Provide Help</span>
       </div>
-    `);
+      <span class="c-right-pct">$${left.toFixed(0)} Open</span>
+    `;
+  } else {
+    const phLine = buildPhCardAddresses(st.phIndividualRows);
+    $('phInnerRow').innerHTML = `
+      <div class="c-single-line"><span class="c-badge">#${phCardId}</span>${phLine}</div>
+      <span class="c-right-pct">${pctFilled}% Filled</span>
+    `;
   }
-
-  st.phIndividualRows.forEach(row => {
-    const me = userAddr && row.wallet.toLowerCase() === userAddr.toLowerCase();
-    phHtml.push(`
-      <div class="m-row ph-active ${me ? 'mine' : ''}">
-        <div class="r-left">
-          <span class="r-idx">#${row.orderNum}</span>
-          <span class="r-addr ${me ? 'me' : ''}">${sAddr(row.wallet)}</span>
-          <button class="r-copy" onclick="copyTxt('${row.wallet}', this)" title="Copy">&#10697;</button>
-          <span class="r-meta">PH:$${row.phUsd.toFixed(0)} &bull; GH:$${row.ghUsd.toFixed(0)}</span>
-        </div>
-        <span class="r-right green">$${row.phUsd.toFixed(2)}</span>
-      </div>
-    `);
-  });
-
-  $('phRowsStack').innerHTML = phHtml.join("");
 
   // PART 2: GET HELP & PAID OUT — Crisp Active Receiving Rows on Top + Calm Faded Paid-Out Rows Below!
   const q = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
@@ -1178,7 +1193,7 @@ function renderMarketplace() {
   });
 
   $('ghRowsStream').innerHTML = ghHtml.length
-    ? ghHtml.slice(0, 35).join("")
+    ? ghHtml.slice(0, 80).join("")
     : `<div class="m-row gh-faded"><div class="empty-row">No matching Get Help records found.</div></div>`;
 }
 

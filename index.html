@@ -67,25 +67,24 @@
     </div>
   </section>
 
-  <!-- TWO-PART INDIVIDUAL-ROW MARKETPLACE -->
+  <!-- UNIFIED PROVIDE HELP PROGRESS CARD + SCROLLABLE INDIVIDUAL GET HELP STREAM -->
   <section class="panel market-box">
 
-    <!-- PART 1: PROVIDE HELP (SLIM 5PX PROGRESS BAR + TOP OPEN SLOT + INDIVIDUAL CONTRIBUTOR ROWS) -->
+    <!-- LINE 1: SINGLE UNIFIED PROVIDE HELP CARD (THE CARD ITSELF IS THE MOVING PROGRESS BAR) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
-        PROVIDE HELP &mdash; CARD #<span id="phCardNum">2</span> (<span id="phPctLbl">0% &bull; $0 / $100</span>)
+        PROVIDE HELP CARD #<span id="phCardNum">2</span>
       </span>
-      <span class="cyan-mono" id="phHeaderOpenLbl">$100.00 OPEN</span>
+      <span class="cyan-mono" id="phPctLbl">0% ($0 / $100)</span>
     </div>
 
-    <div class="slim-prog-track">
-      <div class="slim-prog-fill" id="phSlimBar" style="width:0%"></div>
+    <div class="ph-progress-card" id="phCardBox">
+      <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
+      <div class="card-inner-row" id="phInnerRow"></div>
     </div>
 
-    <div class="indiv-stack" id="phRowsStack"></div>
-
-    <!-- PART 2: GET HELP & PAID OUT (ACTIVE RECEIVING ON TOP + CALM FADED PAID-OUT ROWS BELOW) -->
+    <!-- LINE 2: SCROLLABLE INDIVIDUAL GET HELP & PAID OUT ROWS (ACTIVE ON TOP + FADED COMPLETED BELOW) -->
     <div class="mkt-hdr sub-gap">
       <span class="gh-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v8m0 0l-3-3m3 3l3-3M2.5 12.5h11"/></svg>
@@ -316,7 +315,7 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Mutual Aid Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Provide Help:</b> Select $20&ndash;$100 and tap Provide Help. Your individual row enters at the top of the Provide Help section as the 5px progress bar advances to 100%.</div>
+      <div><b>1. Provide Help Card:</b> Select $20&ndash;$100 and tap Provide Help. Your wallet appears directly inside the Provide Help Card as its progress bar fills to 100%, then drops down into individual Get Help rows.</div>
       <div><b>2. Get Help &amp; Paid Out:</b> Every contribution clears active Get Help rows directly to recipient wallets, then rests below in calm completed rows with BscScan links.</div>
       <div><b>3. Cycle USDT Approval:</b> Approves a safe single-cycle cap (118 USDT) instead of unlimited wallet permissions.</div>
       <div><b>4. Mutual Aid Return:</b> Pay $23 ($20 PH + $3 Fee) &rarr; Get Help $26 (+$3 Net). Mandatory LOH + 15m fairness cooldown after payout.</div>
