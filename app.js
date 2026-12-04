@@ -13,7 +13,7 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_a998_v10";
+const CACHE_KEY = "ghm21_v3_chain56_a998_v11";
 
 // V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
 const COMP_PRESETS = [
@@ -403,62 +403,109 @@ async function syncMarketplaceCards(proto, latestBlk) {
     queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk)
   ]);
 
-  // Map txHash -> cardId so QueueExcessBurned events in the same tx attach to their card
+  // Map txHash -> activeCardId when that tx ran
   const txToCard = {};
   phEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
   payEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
 
-  // Stage 1: Current Provide Help Card (#cardId + 1) contributors
-  const phList = [];
+  // Build unified Card Registry:
+  // Contributors during `cardId = K` form Card #(K + 1)!
+  // That EXACT group of members stays together on Card #(K + 1) across:
+  //   1) PROVIDE HELP CARD #(K + 1)
+  //   2) GET HELP CARD #(K + 1)
+  //   3) COMPLETED GH CARD #(K + 1) — with strict `#N` badge only (NEVER `V#`)!
+  const cardsMap = cache.cards || {};
+
+  // Ensure Genesis Card #1 (Vault Reserve $100) exists cleanly as `#1`
+  if (!cardsMap["1"]) {
+    cardsMap["1"] = { cardId: 1, members: {}, txHash: "", blk: 0 };
+  }
+  cardsMap["1"].members[ADDR_VAULT] = 100;
+
+  // Record every contributor onto Card #(ev.cardId + 1) with their exact Get Help entitlement ($26 per $20 unit)
   phEv.forEach(e => {
-    if (Number(e.args.cardId) === st.cardId) {
-      phList.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
+    const formedId = String(Number(e.args.cardId) + 1);
+    const w = e.args.member;
+    const baseUsd = numU(e.args.baseAmount);
+    const ghEntitlement = Math.round(baseUsd / 20) * 26;
+
+    if (!cardsMap[formedId]) {
+      cardsMap[formedId] = { cardId: Number(formedId), members: {}, baseMembers: {}, txHash: e.transactionHash, blk: e.blockNumber };
+    }
+    if (!cardsMap[formedId].baseMembers) cardsMap[formedId].baseMembers = {};
+
+    // Track exact event key so re-syncing never double-adds the same tx!
+    if (!cardsMap[formedId].seenTx) cardsMap[formedId].seenTx = {};
+    const evKey = `${e.transactionHash}_${e.index || 0}`;
+    if (!cardsMap[formedId].seenTx[evKey]) {
+      cardsMap[formedId].seenTx[evKey] = 1;
+      cardsMap[formedId].baseMembers[w] = (cardsMap[formedId].baseMembers[w] || 0) + baseUsd;
+      cardsMap[formedId].members[w] = (cardsMap[formedId].members[w] || 0) + ghEntitlement;
+    }
+    if (e.blockNumber >= (cardsMap[formedId].blk || 0)) {
+      cardsMap[formedId].blk = e.blockNumber;
+      cardsMap[formedId].txHash = e.transactionHash;
     }
   });
-  st.phContributors = phList;
 
-  // Stage 3: Completed GH Cards (< st.cardId) + Instant Vault Excess Payouts
-  const fresh = {};
+  // Update completion txHash & block on each card when its payouts fire on-chain
   payEv.forEach(e => {
-    const cId = Number(e.args.cardId);
-    const w = e.args.recipient;
-    const amt = numU(e.args.amount);
-    if (cId < st.cardId) {
-      const k = String(cId);
-      if (!fresh[k]) fresh[k] = { key: k, cardId: cId, badge: `#${cId}`, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
-      fresh[k].members[w] = (fresh[k].members[w] || 0) + amt;
-      if (e.blockNumber >= fresh[k].blk) {
-        fresh[k].blk = e.blockNumber;
-        fresh[k].txHash = e.transactionHash;
+    const cId = String(Number(e.args.cardId));
+    if (!cardsMap[cId]) {
+      cardsMap[cId] = { cardId: Number(cId), members: {}, baseMembers: {}, txHash: e.transactionHash, blk: e.blockNumber, seenPay: {} };
+    }
+    // Fallback if PH logs were older than the query window: populate from InstantCardPayout
+    if (Object.keys(cardsMap[cId].members || {}).length === 0) {
+      if (!cardsMap[cId].seenPay) cardsMap[cId].seenPay = {};
+      const pKey = `${e.transactionHash}_${e.index || 0}`;
+      if (!cardsMap[cId].seenPay[pKey]) {
+        cardsMap[cId].seenPay[pKey] = 1;
+        const w = e.args.recipient;
+        cardsMap[cId].members[w] = (cardsMap[cId].members[w] || 0) + numU(e.args.amount);
+      }
+    }
+    if (e.blockNumber >= (cardsMap[cId].blk || 0)) {
+      cardsMap[cId].blk = e.blockNumber;
+      cardsMap[cId].txHash = e.transactionHash;
+    }
+  });
+
+  // Also capture latest verification txHash if Vault cleared part of that card's members
+  burnEv.forEach(e => {
+    const linked = txToCard[e.transactionHash];
+    if (linked) {
+      const targetId = String(linked + 1);
+      if (cardsMap[targetId] && e.blockNumber >= (cardsMap[targetId].blk || 0)) {
+        cardsMap[targetId].txHash = e.transactionHash;
       }
     }
   });
 
-  // Record instant Vault Excess payouts so members cleared directly by the Vault (like $26 instant) also show cleanly!
-  burnEv.forEach(e => {
-    const linkedCard = txToCard[e.transactionHash] || Math.max(1, st.cardId - 1);
-    const k = `vlt_${linkedCard}`;
-    const w = e.args.recipient;
-    const amt = numU(e.args.amount);
-    if (!fresh[k]) fresh[k] = { key: k, cardId: linkedCard + 0.1, badge: `V#${linkedCard}`, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
-    fresh[k].members[w] = (fresh[k].members[w] || 0) + amt;
-    if (e.blockNumber >= fresh[k].blk) {
-      fresh[k].blk = e.blockNumber;
-      fresh[k].txHash = e.transactionHash;
-    }
-  });
-
-  Object.keys(fresh).forEach(k => { cache.cards[k] = fresh[k]; });
+  cache.cards = cardsMap;
   saveCardCache(cache);
 
-  st.completedCards = Object.values(cache.cards)
-    .filter(c => Math.floor(Number(c.cardId)) < st.cardId || String(c.key || "").startsWith("vlt_"))
-    .sort((a, b) => (Number(b.blk || 0) - Number(a.blk || 0)) || (Number(b.cardId) - Number(a.cardId)))
+  // 1. Stage 1: Current Provide Help Card (#cardId + 1) — shows all contributors joining right now
+  const curPhObj = cardsMap[String(st.cardId + 1)];
+  st.phContributors = curPhObj && curPhObj.baseMembers
+    ? Object.entries(curPhObj.baseMembers).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
+    : [];
+
+  // 2. Stage 2: Current Get Help Card (#cardId) — keeps ALL members who formed Card #cardId together on one card!
+  const curGhObj = cardsMap[String(st.cardId)];
+  if (curGhObj && Object.keys(curGhObj.members || {}).length > 0) {
+    st.ghCardMembers = Object.entries(curGhObj.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }));
+  } else {
+    st.ghCardMembers = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
+  }
+
+  // 3. Stage 3: Completed GH Cards (strictly < st.cardId, sorted newest # first: #3, #2, #1 — ZERO V# rows!)
+  st.completedCards = Object.values(cardsMap)
+    .filter(c => Number(c.cardId) >= 1 && Number(c.cardId) < st.cardId)
+    .sort((a, b) => Number(b.cardId) - Number(a.cardId))
     .map(c => ({
-      cardId: Math.floor(Number(c.cardId)),
-      badge: c.badge || `#${c.cardId}`,
+      cardId: Number(c.cardId),
       txHash: c.txHash,
-      members: Object.entries(c.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
+      members: Object.entries(c.members || {}).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
     }));
 }
 
@@ -861,9 +908,11 @@ function renderMarketplace() {
     `;
   }
 
-  // STAGE 2: GET HELP CARD (#cardId) — Strictly Single Line + Shows "X% Left" on Right!
+  // STAGE 2: GET HELP CARD (#cardId) — Keeps ALL members who formed this card listed together!
   $('ghCardNum').innerText = st.cardId;
-  const ghItems = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
+  const ghItems = (st.ghCardMembers && st.ghCardMembers.length)
+    ? st.ghCardMembers
+    : st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
   const ghLine = ghItems.length
     ? buildSingleLineAddresses(ghItems, "addr-inline")
     : `<span class="muted-xs">Syncing...</span>`;
@@ -894,7 +943,7 @@ function renderMarketplace() {
       return `
         <div class="v2-done-card ${mine ? 'mine' : ''}">
           <div class="c-single-line">
-            <span class="done-badge">${c.badge || ("#" + c.cardId)}</span>
+            <span class="done-badge">#${c.cardId}</span>
             ${doneLine}
           </div>
           <a href="${hashUrl}" target="_blank" rel="noopener" class="done-cleared-lnk" title="Verify transaction on BscScan">100% Cleared &#8599;</a>
