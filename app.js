@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 
-// REAL BNB SMART CHAIN (CHAIN ID 56) + MOCK USDT DEPLOYMENT
+// LIVE DEPLOYED GHM21 V3 CONTRACTS (BNB SMART CHAIN MAINNET - CHAIN ID 56)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT    = "0x0f5759592962Bdb39ac9f936BA50e5DAbb55208f";
 const ADDR_PROTOCOL = "0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832";
@@ -13,9 +13,15 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_a998_v11";
+// SAFE CYCLE APPROVAL CAP (118 USDT = $100 max PH + $15 fee + $3 buffer; zero scary Unlimited MaxUint256!)
+const CYCLE_APPROVE_WEI = ethers.parseUnits("118", 18);
 
-// V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
+// PERSISTENT STORAGE KEYS (WALLET AUTO-RECONNECT + MARKETPLACE CACHE)
+const CACHE_KEY      = "ghm21_v3_chain56_a998_v12";
+const WAL_KIND_KEY   = "ghm21_v3_wal_kind";
+const WAL_ADDR_KEY   = "ghm21_v3_wal_addr";
+const WAL_MANUAL_OFF = "ghm21_v3_wal_off";
+
 const COMP_PRESETS = [
   { id: 1, title: "Fast Starter Sprint (48h)", directs: 3, vol: 200, promos: 1, p1: 25, p2: 15, p3: 10, hrs: 48 },
   { id: 2, title: "Guider Builder Race (72h)", directs: 5, vol: 500, promos: 2, p1: 50, p2: 30, p3: 20, hrs: 72 },
@@ -72,9 +78,11 @@ let rawWal = null;
 let userAddr = null;
 let walChain = null;
 let selUsd = 20;
-let armedUsd = 20;
 let sponsorAddr = "0x0000000000000000000000000000000000000000";
-const isTouch = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
+
+// Live In-Button Transaction Feedback State (visible on Mobile & Desktop!)
+let mainBtnBusyTxt = "";
+let mainSubBusyHtml = "";
 
 let st = {
   ops: "",
@@ -89,26 +97,20 @@ let st = {
   acc: null,
   isCoord: false,
   vault: null,
+  vaultLocked: true,
   ghRecipients: [],
-  phContributors: [],
-  completedCards: [],
+  phIndividualRows: [],
+  paidIndividualRows: [],
   personalHistory: [],
   promos: [],
   compRound: null,
-  compProg: null
+  compProg: null,
+  lastCycleEarnedUsd: 26
 };
 
 const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
 const fmtU = (v, d = 2) => numU(v).toFixed(d);
-const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + ".." + a.slice(-4));
-
-// Dynamic address compaction so 1 to 5 addresses ALWAYS fit on a single horizontal row without wrapping!
-function fitAddr(a, count) {
-  if (!a || a.length < 10) return "—";
-  if (count >= 4) return a.slice(0, 4) + ".." + a.slice(-2);
-  if (count === 3) return a.slice(0, 5) + ".." + a.slice(-3);
-  return a.slice(0, 6) + ".." + a.slice(-4);
-}
+const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + "..." + a.slice(-4));
 
 function toast(m) {
   const w = $('toastWrap');
@@ -117,9 +119,47 @@ function toast(m) {
   d.className = 'toast-msg';
   d.innerText = m;
   w.appendChild(d);
-  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2800);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2400);
 }
 
+// IN-BUTTON STATUS HELPERS (SO MOBILE USERS ALWAYS SEE LIVE PROGRESS IN THE BUTTON ITSELF)
+function setMainBusy(btnText, subHtml = "") {
+  mainBtnBusyTxt = btnText;
+  mainSubBusyHtml = subHtml;
+  renderHeaderAndDock();
+}
+
+function clearMainBusy() {
+  mainBtnBusyTxt = "";
+  mainSubBusyHtml = "";
+  renderHeaderAndDock();
+}
+
+function setBtnStep(btn, txt, dis = true) {
+  if (!btn) return;
+  if (!btn.dataset.orig) btn.dataset.orig = btn.innerText;
+  btn.innerText = txt;
+  btn.disabled = dis;
+}
+
+function resetBtnStep(btn, doneTxt = "") {
+  if (!btn) return;
+  const orig = btn.dataset.orig || btn.innerText;
+  if (doneTxt) {
+    btn.innerText = doneTxt;
+    setTimeout(() => {
+      btn.innerText = orig;
+      btn.disabled = false;
+      delete btn.dataset.orig;
+    }, 1500);
+  } else {
+    btn.innerText = orig;
+    btn.disabled = false;
+    delete btn.dataset.orig;
+  }
+}
+
+// LOH AUTO-FILL (EARNED AMOUNT + TIMEZONE COUNTRY & FLAG + DATE)
 function detectDefaultCountry() {
   try {
     const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
@@ -173,6 +213,10 @@ function openMod(id) {
   if (id === 'certModal') drawCert();
   if (id === 'dashModal') loadPersonalHistory();
   if (id === 'lohModal') prepareLohModal();
+  if (id === 'walletModal') {
+    $('walSessionBox').style.display = userAddr ? 'flex' : 'none';
+    if ($('walModalAddr')) $('walModalAddr').innerText = userAddr ? sAddr(userAddr) : "—";
+  }
 }
 function closeMod(id) { $(id).style.display = 'none'; }
 
@@ -183,22 +227,29 @@ function toggleCustomComp() {
 
 function copyTxt(t, b) {
   if (navigator.clipboard) navigator.clipboard.writeText(t);
-  if (b && b.tagName === 'BUTTON') { const o = b.innerText; b.innerText = "✓"; setTimeout(() => b.innerText = o, 900); }
-  toast("Copied: " + sAddr(t));
+  if (b && b.tagName === 'BUTTON') {
+    const o = b.innerText;
+    b.innerText = "✓";
+    setTimeout(() => b.innerText = o, 900);
+  } else {
+    toast("Copied: " + sAddr(t));
+  }
 }
 
 function loadCardCache() {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? JSON.parse(raw) : { cards: {}, myTx: {} };
+    return raw ? JSON.parse(raw) : { phEntries: {}, payouts: {}, myTx: {} };
   } catch {
-    return { cards: {}, myTx: {} };
+    return { phEntries: {}, payouts: {}, myTx: {} };
   }
 }
 
 function saveCardCache(obj) {
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(obj)); } catch {}
 }
+
+// ================= PERSISTENT MULTI-WALLET AUTO-RECONNECT ENGINE =================
 
 async function getReader() {
   if (readProv) return readProv;
@@ -214,24 +265,97 @@ async function getReader() {
 }
 
 function getInjected(kind) {
-  if (kind === 'tokenpocket' && window.tokenpocket?.ethereum) return window.tokenpocket.ethereum;
-  if (kind === 'trust' && window.trustwallet) return window.trustwallet;
-  if (kind === 'safepal' && window.safepalProvider) return window.safepalProvider;
-  if (window.ethereum?.providers?.length) {
-    if (kind === 'tokenpocket') return window.ethereum.providers.find(p => p.isTokenPocket) || window.ethereum;
-    if (kind === 'trust') return window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet) || window.ethereum;
-    if (kind === 'metamask') return window.ethereum.providers.find(p => p.isMetaMask && !p.isTokenPocket) || window.ethereum;
+  if (kind === 'tokenpocket') {
+    if (window.tokenpocket?.ethereum) return window.tokenpocket.ethereum;
+    if (window.ethereum?.isTokenPocket) return window.ethereum;
   }
-  return window.ethereum || window.tokenpocket?.ethereum || window.trustwallet || null;
+  if (kind === 'trust') {
+    if (window.trustwallet) return window.trustwallet;
+    if (window.ethereum?.isTrust || window.ethereum?.isTrustWallet) return window.ethereum;
+  }
+  if (kind === 'safepal') {
+    if (window.safepalProvider) return window.safepalProvider;
+    if (window.ethereum?.isSafePal) return window.ethereum;
+  }
+  if (window.ethereum?.providers?.length) {
+    if (kind === 'tokenpocket') return window.ethereum.providers.find(p => p.isTokenPocket) || window.ethereum.providers[0];
+    if (kind === 'trust') return window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet) || window.ethereum.providers[0];
+    if (kind === 'safepal') return window.ethereum.providers.find(p => p.isSafePal) || window.ethereum.providers[0];
+    if (kind === 'metamask') return window.ethereum.providers.find(p => p.isMetaMask && !p.isTokenPocket) || window.ethereum.providers[0];
+    return window.ethereum.providers[0];
+  }
+  return window.tokenpocket?.ethereum || window.trustwallet || window.safepalProvider || window.ethereum || null;
 }
 
 async function getWalChain(p) {
   if (!p) return null;
-  try { const h = await p.request({ method: "eth_chainId" }); return typeof h === "string" ? parseInt(h, 16) : Number(h); } catch { return null; }
+  try {
+    const h = await p.request({ method: "eth_chainId" });
+    return typeof h === "string" ? parseInt(h, 16) : Number(h);
+  } catch {
+    return null;
+  }
+}
+
+function bindProviderEvents(p) {
+  if (!p || !p.on || p._ghmBound) return;
+  p._ghmBound = true;
+  p.on("accountsChanged", accs => {
+    if (accs && accs[0]) {
+      userAddr = ethers.getAddress(accs[0]);
+      try { localStorage.setItem(WAL_ADDR_KEY, userAddr); } catch {}
+    } else {
+      userAddr = null;
+      try { localStorage.removeItem(WAL_ADDR_KEY); } catch {}
+    }
+    refreshAll();
+  });
+  p.on("chainChanged", h => {
+    walChain = typeof h === "string" ? parseInt(h, 16) : Number(h);
+    renderHeaderAndDock();
+    refreshAll();
+  });
+}
+
+async function trySilentWalletRestore() {
+  try {
+    if (localStorage.getItem(WAL_MANUAL_OFF) === "1") return false;
+    const savedKind = localStorage.getItem(WAL_KIND_KEY) || "";
+    const savedAddr = localStorage.getItem(WAL_ADDR_KEY) || "";
+    const p = getInjected(savedKind);
+    if (!p) {
+      // Optimistically display saved address while mobile/extension provider finishes injecting
+      if (savedAddr && ethers.isAddress(savedAddr) && !userAddr) {
+        userAddr = ethers.getAddress(savedAddr);
+        renderHeaderAndDock();
+      }
+      return false;
+    }
+
+    const accs = await p.request({ method: "eth_accounts" });
+    if (accs && accs.length > 0) {
+      rawWal = p;
+      userAddr = ethers.getAddress(accs[0]);
+      walChain = await getWalChain(p);
+      localStorage.setItem(WAL_ADDR_KEY, userAddr);
+      bindProviderEvents(p);
+      renderHeaderAndDock();
+      return true;
+    } else if (savedAddr && p.selectedAddress && ethers.isAddress(p.selectedAddress)) {
+      rawWal = p;
+      userAddr = ethers.getAddress(p.selectedAddress);
+      walChain = await getWalChain(p);
+      bindProviderEvents(p);
+      renderHeaderAndDock();
+      return true;
+    }
+  } catch {}
+  return false;
 }
 
 async function switchChain() {
-  const p = rawWal || getInjected();
+  const savedKind = localStorage.getItem(WAL_KIND_KEY) || "";
+  const p = rawWal || getInjected(savedKind);
   if (!p) return openMod('walletModal');
   try {
     await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
@@ -261,24 +385,46 @@ async function connectWal(kind) {
   try {
     rawWal = p;
     const accs = await p.request({ method: "eth_requestAccounts" });
+    if (!accs || !accs.length) return;
     userAddr = ethers.getAddress(accs[0]);
     walChain = await getWalChain(p);
+    try {
+      localStorage.setItem(WAL_KIND_KEY, kind);
+      localStorage.setItem(WAL_ADDR_KEY, userAddr);
+      localStorage.removeItem(WAL_MANUAL_OFF);
+    } catch {}
+    bindProviderEvents(p);
     closeMod('walletModal');
     if (walChain !== CHAIN_ID) await switchChain();
-    toast("Connected: " + sAddr(userAddr));
-    if (p.on) {
-      p.on("accountsChanged", a => { userAddr = a?.[0] ? ethers.getAddress(a[0]) : null; refreshAll(); });
-      p.on("chainChanged", h => { walChain = typeof h === "string" ? parseInt(h, 16) : Number(h); refreshAll(); });
-    }
+    renderHeaderAndDock();
     await refreshAll();
   } catch (e) {
     alert(e.message || "Connection cancelled.");
   }
 }
 
+function disconnectWal() {
+  userAddr = null;
+  rawWal = null;
+  walChain = null;
+  try {
+    localStorage.removeItem(WAL_ADDR_KEY);
+    localStorage.setItem(WAL_MANUAL_OFF, "1");
+  } catch {}
+  closeMod('walletModal');
+  renderAll();
+}
+
 async function getSignerVerified() {
-  const p = rawWal || getInjected();
-  if (!p || !userAddr) { openMod('walletModal'); return null; }
+  const savedKind = localStorage.getItem(WAL_KIND_KEY) || "";
+  const p = rawWal || getInjected(savedKind);
+  if (!p) { openMod('walletModal'); return null; }
+  if (!userAddr) {
+    const accs = await p.request({ method: "eth_requestAccounts" });
+    if (!accs?.length) return null;
+    userAddr = ethers.getAddress(accs[0]);
+  }
+  rawWal = p;
   walChain = await getWalChain(p);
   if (walChain !== CHAIN_ID) {
     await switchChain();
@@ -289,19 +435,24 @@ async function getSignerVerified() {
   return await bp.getSigner();
 }
 
-async function ensureApprove(signer, spender, reqWei) {
+// CYCLE-BASED USDT APPROVAL (118 USDT PER CYCLE INSTEAD OF UNLIMITED MaxUint256!)
+async function ensureCycleApprove(signer, spender, reqWei, onStatusCb) {
   const rp = await getReader();
   const uRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
   const cur = await uRead.allowance(userAddr, spender);
   if (cur < reqWei) {
-    toast("Approving USDT...");
+    // Approve safe single-cycle cap (118 USDT) — or exact reqWei if larger (e.g. Coordinator funding Comp Pool)
+    const approveAmt = reqWei > CYCLE_APPROVE_WEI ? reqWei : CYCLE_APPROVE_WEI;
+    if (onStatusCb) onStatusCb("Approving USDT...", "Confirm cycle USDT approval (118 USDT) in wallet...");
     const uWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    const tx = await uWrite.approve(spender, ethers.MaxUint256);
+    const tx = await uWrite.approve(spender, approveAmt);
+    if (onStatusCb) onStatusCb("Approving • Syncing...", "Waiting for USDT cycle approval block...");
     await tx.wait();
   }
 }
 
-// V2-STYLE AMOUNT SELECTORS + SINGLE MULTI-STATE RIGHT ACTION BUTTON
+// ================= V2-STYLE DOCK SELECTION & ACTION =================
+
 function selectAmt(usd) {
   const open = Math.max(0, Math.round(100 - st.filled));
   if (usd > open) return;
@@ -310,20 +461,21 @@ function selectAmt(usd) {
 }
 
 async function onMainActionClick() {
+  if (mainBtnBusyTxt) return;
   if (!userAddr) return openMod('walletModal');
   if (walChain && walChain !== CHAIN_ID) return await switchChain();
   if (st.mem?.pendingLoh) return openMod('lohModal');
   const now = Math.floor(Date.now() / 1000);
-  if (st.mem && Number(st.mem.cooldownUntil) > now) {
-    return toast(`Cooldown active (${Math.ceil((Number(st.mem.cooldownUntil) - now)/60)}m left)`);
-  }
+  if (st.mem && Number(st.mem.cooldownUntil) > now) return;
+
   const open = Math.max(0, Math.round(100 - st.filled));
   const useUsd = Math.min(selUsd, open);
   if (useUsd < 20) return;
   await doProvideHelp(useUsd);
 }
 
-// REAL-TIME POLLING ENGINE
+// ================= REAL-TIME POLLING & TWO-PART INDIVIDUAL MARKETPLACE ENGINE =================
+
 async function refreshAll() {
   try {
     const rp = await getReader();
@@ -370,7 +522,7 @@ async function refreshAll() {
       rem: Math.max(0, numU(r.owed) - numU(r.received))
     }));
 
-    await syncMarketplaceCards(proto, blk);
+    await syncIndividualMarketplace(proto, blk);
     if (userAddr) await loadPersonalHistory(false);
 
     const totP = Number(pCnt), nP = Math.min(15, totP), pArr = [];
@@ -395,121 +547,133 @@ async function queryLogsSafe(proto, filter, latestBlk, span = 25000) {
   }
 }
 
-async function syncMarketplaceCards(proto, latestBlk) {
+async function syncIndividualMarketplace(proto, latestBlk) {
   const cache = loadCardCache();
+  if (!cache.phEntries) cache.phEntries = {};
+  if (!cache.payouts) cache.payouts = {};
+
   const [phEv, payEv, burnEv] = await Promise.all([
     queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
     queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk),
     queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk)
   ]);
 
-  // Map txHash -> activeCardId when that tx ran
   const txToCard = {};
   phEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
   payEv.forEach(e => { txToCard[e.transactionHash] = Number(e.args.cardId); });
 
-  // Build unified Card Registry:
-  // Contributors during `cardId = K` form Card #(K + 1)!
-  // That EXACT group of members stays together on Card #(K + 1) across:
-  //   1) PROVIDE HELP CARD #(K + 1)
-  //   2) GET HELP CARD #(K + 1)
-  //   3) COMPLETED GH CARD #(K + 1) — with strict `#N` badge only (NEVER `V#`)!
-  const cardsMap = cache.cards || {};
-
-  // Ensure Genesis Card #1 (Vault Reserve $100) exists cleanly as `#1`
-  if (!cardsMap["1"]) {
-    cardsMap["1"] = { cardId: 1, members: {}, txHash: "", blk: 0 };
-  }
-  cardsMap["1"].members[ADDR_VAULT] = 100;
-
-  // Record every contributor onto Card #(ev.cardId + 1) with their exact Get Help entitlement ($26 per $20 unit)
+  // 1. Store every individual Provide Help contribution in chronological order
   phEv.forEach(e => {
-    const formedId = String(Number(e.args.cardId) + 1);
-    const w = e.args.member;
+    const k = `${e.transactionHash}_${e.index || 0}`;
+    const cId = Number(e.args.cardId);
     const baseUsd = numU(e.args.baseAmount);
-    const ghEntitlement = Math.round(baseUsd / 20) * 26;
-
-    if (!cardsMap[formedId]) {
-      cardsMap[formedId] = { cardId: Number(formedId), members: {}, baseMembers: {}, txHash: e.transactionHash, blk: e.blockNumber };
-    }
-    if (!cardsMap[formedId].baseMembers) cardsMap[formedId].baseMembers = {};
-
-    // Track exact event key so re-syncing never double-adds the same tx!
-    if (!cardsMap[formedId].seenTx) cardsMap[formedId].seenTx = {};
-    const evKey = `${e.transactionHash}_${e.index || 0}`;
-    if (!cardsMap[formedId].seenTx[evKey]) {
-      cardsMap[formedId].seenTx[evKey] = 1;
-      cardsMap[formedId].baseMembers[w] = (cardsMap[formedId].baseMembers[w] || 0) + baseUsd;
-      cardsMap[formedId].members[w] = (cardsMap[formedId].members[w] || 0) + ghEntitlement;
-    }
-    if (e.blockNumber >= (cardsMap[formedId].blk || 0)) {
-      cardsMap[formedId].blk = e.blockNumber;
-      cardsMap[formedId].txHash = e.transactionHash;
-    }
+    cache.phEntries[k] = {
+      key: k,
+      duringCardId: cId,
+      formedCardId: cId + 1,
+      wallet: e.args.member,
+      phUsd: baseUsd,
+      ghUsd: Math.round(baseUsd / 20) * 26,
+      blk: e.blockNumber,
+      idx: e.index || 0,
+      txHash: e.transactionHash
+    };
   });
 
-  // Update completion txHash & block on each card when its payouts fire on-chain
+  // 2. Store individual completed payouts (aggregated per [cardId + wallet] so partial slices combine into one clean paid row per user!)
+  // Seed Genesis Card #1 Vault Reserve once cleared
+  if (st.cardId > 1 && !cache.payouts["1_vault"]) {
+    cache.payouts["1_vault"] = {
+      cardId: 1,
+      wallet: ADDR_VAULT,
+      phUsd: 0,
+      paidUsd: 100,
+      blk: 1,
+      txHash: ""
+    };
+  }
+
   payEv.forEach(e => {
-    const cId = String(Number(e.args.cardId));
-    if (!cardsMap[cId]) {
-      cardsMap[cId] = { cardId: Number(cId), members: {}, baseMembers: {}, txHash: e.transactionHash, blk: e.blockNumber, seenPay: {} };
-    }
-    // Fallback if PH logs were older than the query window: populate from InstantCardPayout
-    if (Object.keys(cardsMap[cId].members || {}).length === 0) {
-      if (!cardsMap[cId].seenPay) cardsMap[cId].seenPay = {};
-      const pKey = `${e.transactionHash}_${e.index || 0}`;
-      if (!cardsMap[cId].seenPay[pKey]) {
-        cardsMap[cId].seenPay[pKey] = 1;
-        const w = e.args.recipient;
-        cardsMap[cId].members[w] = (cardsMap[cId].members[w] || 0) + numU(e.args.amount);
+    const cId = Number(e.args.cardId);
+    const w = e.args.recipient;
+    const amt = numU(e.args.amount);
+    if (cId < st.cardId) {
+      const pKey = `${cId}_${w.toLowerCase()}`;
+      if (!cache.payouts[pKey]) {
+        cache.payouts[pKey] = { cardId: cId, wallet: w, paidUsd: 0, blk: e.blockNumber, txHash: e.transactionHash, seen: {} };
       }
-    }
-    if (e.blockNumber >= (cardsMap[cId].blk || 0)) {
-      cardsMap[cId].blk = e.blockNumber;
-      cardsMap[cId].txHash = e.transactionHash;
+      if (!cache.payouts[pKey].seen) cache.payouts[pKey].seen = {};
+      const evId = `p_${e.transactionHash}_${e.index || 0}`;
+      if (!cache.payouts[pKey].seen[evId]) {
+        cache.payouts[pKey].seen[evId] = 1;
+        cache.payouts[pKey].paidUsd += amt;
+      }
+      if (e.blockNumber >= (cache.payouts[pKey].blk || 0)) {
+        cache.payouts[pKey].blk = e.blockNumber;
+        cache.payouts[pKey].txHash = e.transactionHash;
+      }
     }
   });
 
-  // Also capture latest verification txHash if Vault cleared part of that card's members
+  // Merge any Vault excess instant payouts onto that member's formed card so 1 member = 1 clean paid row!
   burnEv.forEach(e => {
-    const linked = txToCard[e.transactionHash];
-    if (linked) {
-      const targetId = String(linked + 1);
-      if (cardsMap[targetId] && e.blockNumber >= (cardsMap[targetId].blk || 0)) {
-        cardsMap[targetId].txHash = e.transactionHash;
-      }
+    const linked = txToCard[e.transactionHash] || Math.max(1, st.cardId - 1);
+    const formedId = linked + 1;
+    const w = e.args.recipient;
+    const amt = numU(e.args.amount);
+    const pKey = `${formedId}_${w.toLowerCase()}`;
+    if (!cache.payouts[pKey]) {
+      cache.payouts[pKey] = { cardId: formedId, wallet: w, paidUsd: 0, blk: e.blockNumber, txHash: e.transactionHash, seen: {} };
+    }
+    if (!cache.payouts[pKey].seen) cache.payouts[pKey].seen = {};
+    const evId = `b_${e.transactionHash}_${e.index || 0}`;
+    if (!cache.payouts[pKey].seen[evId]) {
+      cache.payouts[pKey].seen[evId] = 1;
+      cache.payouts[pKey].paidUsd += amt;
+    }
+    if (e.blockNumber >= (cache.payouts[pKey].blk || 0)) {
+      cache.payouts[pKey].blk = e.blockNumber;
+      cache.payouts[pKey].txHash = e.transactionHash;
     }
   });
 
-  cache.cards = cardsMap;
   saveCardCache(cache);
 
-  // 1. Stage 1: Current Provide Help Card (#cardId + 1) — shows all contributors joining right now
-  const curPhObj = cardsMap[String(st.cardId + 1)];
-  st.phContributors = curPhObj && curPhObj.baseMembers
-    ? Object.entries(curPhObj.baseMembers).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
-    : [];
+  // Build Stage 1: Individual contributors on the CURRENT Provide Help round (`duringCardId === st.cardId`)
+  // Ordered chronological #1, #2, #3... then reversed for display so newest sits on TOP and #1 sits at bottom!
+  const curPh = Object.values(cache.phEntries)
+    .filter(x => Number(x.duringCardId) === st.cardId)
+    .sort((a, b) => (a.blk - b.blk) || (a.idx - b.idx))
+    .map((item, i) => ({ ...item, orderNum: i + 1 }));
+  st.phIndividualRows = curPh.reverse();
 
-  // 2. Stage 2: Current Get Help Card (#cardId) — keeps ALL members who formed Card #cardId together on one card!
-  const curGhObj = cardsMap[String(st.cardId)];
-  if (curGhObj && Object.keys(curGhObj.members || {}).length > 0) {
-    st.ghCardMembers = Object.entries(curGhObj.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }));
-  } else {
-    st.ghCardMembers = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
-  }
+  // Map PH amounts by `formedCardId_wallet` so paid rows show `PH: $XX • GH: $YY` cleanly!
+  const phLookup = {};
+  Object.values(cache.phEntries).forEach(x => {
+    const lk = `${x.formedCardId}_${x.wallet.toLowerCase()}`;
+    phLookup[lk] = (phLookup[lk] || 0) + Number(x.phUsd);
+  });
 
-  // 3. Stage 3: Completed GH Cards (strictly < st.cardId, sorted newest # first: #3, #2, #1 — ZERO V# rows!)
-  st.completedCards = Object.values(cardsMap)
-    .filter(c => Number(c.cardId) >= 1 && Number(c.cardId) < st.cardId)
-    .sort((a, b) => Number(b.cardId) - Number(a.cardId))
-    .map(c => ({
-      cardId: Number(c.cardId),
-      txHash: c.txHash,
-      members: Object.entries(c.members || {}).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
-    }));
+  // Active wallets still receiving on `st.cardId` right now (exclude them from faded completed list until their card finishes!)
+  const activeSet = new Set(st.ghRecipients.filter(r => r.rem > 0.01).map(r => `${st.cardId}_${r.wallet.toLowerCase()}`));
+
+  st.paidIndividualRows = Object.values(cache.payouts)
+    .filter(p => !activeSet.has(`${p.cardId}_${p.wallet.toLowerCase()}`) && Number(p.paidUsd) > 0)
+    .sort((a, b) => (Number(b.blk || 0) - Number(a.blk || 0)) || (Number(b.cardId) - Number(a.cardId)))
+    .map(p => {
+      const lk = `${p.cardId}_${p.wallet.toLowerCase()}`;
+      const phVal = phLookup[lk] || Math.round(Number(p.paidUsd) / 26) * 20;
+      return {
+        cardId: Number(p.cardId),
+        wallet: p.wallet,
+        phUsd: phVal,
+        paidUsd: Number(p.paidUsd),
+        txHash: p.txHash
+      };
+    });
 }
 
-// STRICTLY PERSONAL USER TRANSACTION HISTORY (INDEXED BY CONNECTED WALLET ONLY!)
+// STRICTLY PERSONAL USER TRANSACTION HISTORY
 async function loadPersonalHistory(showLoading = true) {
   const box = $('myTxHistoryList');
   if (!box) return;
@@ -525,6 +689,7 @@ async function loadPersonalHistory(showLoading = true) {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
     const latestBlk = await rp.getBlockNumber();
     const cache = loadCardCache();
+    if (!cache.myTx) cache.myTx = {};
     const uKey = userAddr.toLowerCase();
     if (!cache.myTx[uKey]) cache.myTx[uKey] = {};
 
@@ -550,7 +715,6 @@ async function loadPersonalHistory(showLoading = true) {
     saveCardCache(cache);
     st.personalHistory = Object.values(store).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
 
-    // Calculate exact Get Help earned since the user's previous LOH / Skip!
     let lastLohBlk = 0;
     lhEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
     skEv.forEach(e => { if (e.blockNumber > lastLohBlk) lastLohBlk = e.blockNumber; });
@@ -560,7 +724,7 @@ async function loadPersonalHistory(showLoading = true) {
     if (cycleEarned >= 1) st.lastCycleEarnedUsd = cycleEarned;
 
     renderPersonalHistoryDOM();
-  } catch (e) {
+  } catch {
     renderPersonalHistoryDOM();
   }
 }
@@ -584,123 +748,160 @@ function renderPersonalHistoryDOM() {
   `).join("");
 }
 
-// WRITE CALLS
+// ================= WRITE CALLS WITH IN-BUTTON STATUS & CYCLE APPROVAL =================
+
 async function doProvideHelp(baseUsd) {
   const s = await getSignerVerified();
   if (!s) return;
+  const u = Math.round(baseUsd / 20);
+  const payUsd = baseUsd + u * 3;
+  const totWei = ethers.parseUnits(String(payUsd), 18);
+  const baseWei = ethers.parseUnits(String(baseUsd), 18);
+
   try {
-    const u = Math.round(baseUsd / 20);
-    const totWei = ethers.parseUnits(String(baseUsd + u * 3), 18);
-    const baseWei = ethers.parseUnits(String(baseUsd), 18);
-    await ensureApprove(s, ADDR_PROTOCOL, totWei);
+    await ensureCycleApprove(s, ADDR_PROTOCOL, totWei, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
+
+    setMainBusy(`Confirming PH ($${payUsd})...`, `Confirm <b>$${payUsd.toFixed(2)} USDT</b> Provide Help in your wallet...`);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    toast(`Submitting $${baseUsd} Provide Help...`);
     const tx = await proto.provideHelp(baseWei, sponsorAddr);
+
+    setMainBusy("Broadcasted • Syncing...", "Transaction sent &mdash; waiting for BNB Chain confirmation...");
     await tx.wait();
-    toast(`+$${baseUsd} Provide Help Confirmed!`);
+
+    setMainBusy("✓ PH Confirmed!", `<b class="green">+$${baseUsd} Provide Help confirmed on-chain!</b>`);
     await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    setTimeout(() => clearMainBusy(), 1600);
+  } catch (e) {
+    clearMainBusy();
+    alert(cleanErr(e));
+  }
 }
 
-async function mintMockUsdt() {
+async function mintMockUsdt(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
+    setBtnStep(btn, "Minting USDT...");
     const u = new ethers.Contract(ADDR_USDT, ABI_USDT, s);
-    toast("Minting +1,000 Mock USDT...");
-    const tx = await u.claimTestUsdt(); await tx.wait();
-    toast("+1,000 Mock USDT Minted!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await u.claimTestUsdt();
+    setBtnStep(btn, "Syncing...");
+    await tx.wait();
+    resetBtnStep(btn, "✓ +1,000 Added");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function freeLohTx() {
+async function freeLohTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
+    setBtnStep(btn, "Confirming LOH...");
     const country = $('lohCountrySel') ? $('lohCountrySel').value : "🌍 Global";
     const rawH = ($('lohHandleIn').value || sAddr(userAddr)).trim();
     const h = `${rawH} • ${country}`;
     if (!$('lohMsgIn').value.trim()) refreshLohAutoText();
     const m = ($('lohMsgIn').value || "Received Get Help payout on GHM21!").trim();
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.submitLetterOfHappiness(h, m); await tx.wait();
-    closeMod('lohModal'); toast("LOH Submitted!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await p.submitLetterOfHappiness(h, m);
+    setBtnStep(btn, "Syncing...");
+    await tx.wait();
+    resetBtnStep(btn);
+    closeMod('lohModal');
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function skipLohTx() {
+async function skipLohTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
     const w = ethers.parseUnits("1", 18);
-    await ensureApprove(s, ADDR_PROTOCOL, w);
+    await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
+    setBtnStep(btn, "Confirming $1...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.skipLetterOfHappiness(); await tx.wait();
-    closeMod('lohModal'); toast("$1 Skip Confirmed!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await p.skipLetterOfHappiness();
+    setBtnStep(btn, "Syncing...");
+    await tx.wait();
+    resetBtnStep(btn);
+    closeMod('lohModal');
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function buyPassTx() {
+async function buyPassTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
     const w = ethers.parseUnits("2", 18);
-    await ensureApprove(s, ADDR_PROTOCOL, w);
+    await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
+    setBtnStep(btn, "Confirming $2...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.buy24hGreenLightPass(); await tx.wait();
-    toast("+24h Green Light Activated!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await p.buy24hGreenLightPass();
+    setBtnStep(btn, "Syncing...");
+    await tx.wait();
+    resetBtnStep(btn, "✓ +24h Active");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function submitPromoTx() {
+async function submitPromoTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   const u = ($('promoUrlField').value || "").trim();
   if (u.length < 10) return alert("Enter valid URL.");
   try {
+    setBtnStep(btn, "Submitting...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.submitPromoLink(u); await tx.wait();
-    $('promoUrlField').value = ""; toast("Promo Submitted!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await p.submitPromoLink(u);
+    await tx.wait();
+    $('promoUrlField').value = "";
+    resetBtnStep(btn, "✓ Sent");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function tipTx(id) {
+async function tipTx(id, btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
-    await ensureApprove(s, ADDR_PROTOCOL, ethers.parseUnits("1", 18));
+    await ensureCycleApprove(s, ADDR_PROTOCOL, ethers.parseUnits("1", 18), t => setBtnStep(btn, t));
+    setBtnStep(btn, "Tipping $1...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.tipPromoCreator(id); await tx.wait();
-    toast("$1 Tip Sent!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    const tx = await p.tipPromoCreator(id);
+    await tx.wait();
+    resetBtnStep(btn, "✓ Tipped");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function compActionTx() {
+async function compActionTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   const r = st.compRound, cp = st.compProg;
   if (!r || !r.active) return alert("No active competition right now.");
   try {
+    setBtnStep(btn, "Confirming...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     if (cp && Number(cp.roundId) === Number(r.roundId) && cp.entered && Number(cp.podiumSpot) >= 1) {
-      const tx = await p.claimCompetitionPrize(); await tx.wait(); toast("Prize Claimed!");
+      const tx = await p.claimCompetitionPrize(); await tx.wait();
     } else {
-      const tx = await p.enterCompetition(); await tx.wait(); toast("Entered Competition!");
+      const tx = await p.enterCompetition(); await tx.wait();
     }
+    resetBtnStep(btn, "✓ Confirmed");
     await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function claimMgrTx() {
+async function claimMgrTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimManagerDailyShare(); await tx.wait(); toast("Claimed!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "Claiming..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimManagerDailyShare(); await tx.wait(); resetBtnStep(btn, "✓ Claimed"); await refreshAll(); } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function claimV2Tx() {
+async function claimV2Tx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimV2LoyaltyRebate(); await tx.wait(); toast("V2 Rebate Claimed!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "Claiming..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.claimV2LoyaltyRebate(); await tx.wait(); resetBtnStep(btn, "✓ Claimed"); await refreshAll(); } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function clearExcessTx() {
+async function clearExcessTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.burnWaitingExcess(); await tx.wait(); toast("Excess Cleared!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "Clearing..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.burnWaitingExcess(); await tx.wait(); resetBtnStep(btn, "✓ Cleared"); await refreshAll(); } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-// MONITOR / COORDINATOR ACTIONS (INCLUDING 1-CLICK PRESET COMPETITION ACTIVATION!)
-async function activatePresetComp(presetIdx) {
+// MONITOR / COORDINATOR ACTIONS
+async function activatePresetComp(presetIdx, btn) {
   const pr = COMP_PRESETS[presetIdx];
   if (!pr) return;
   const s = await getSignerVerified(); if (!s) return;
@@ -708,18 +909,18 @@ async function activatePresetComp(presetIdx) {
     const totalPrizeUsd = pr.p1 + pr.p2 + pr.p3;
     const availPool = st.vault ? numU(st.vault.compPool) : 0;
 
-    // Auto-fund Competition Pool if Vault.compPool needs the difference!
     if (availPool < totalPrizeUsd) {
       const shortfall = Math.ceil(totalPrizeUsd - availPool);
-      if (!confirm(`Competition Pool has $${availPool.toFixed(2)} and needs $${totalPrizeUsd} total prizes. Fund the $${shortfall} shortfall from your wallet and activate "${pr.title}" now?`)) return;
+      if (!confirm(`Competition Pool has $${availPool.toFixed(2)} and needs $${totalPrizeUsd} total prizes. Fund the $${shortfall} shortfall and activate "${pr.title}" now?`)) return;
       const fundWei = ethers.parseUnits(String(shortfall), 18);
-      await ensureApprove(s, ADDR_VAULT, fundWei);
+      await ensureCycleApprove(s, ADDR_VAULT, fundWei, t => setBtnStep(btn, t));
+      setBtnStep(btn, `Funding $${shortfall}...`);
       const vaultWrite = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
-      toast(`Funding $${shortfall} to Comp Pool...`);
       const fTx = await vaultWrite.fundVaultPool(3, fundWei);
       await fTx.wait();
     }
 
+    setBtnStep(btn, "Activating...");
     const cfg = {
       targetDirects: pr.directs,
       targetTeamVol: ethers.parseUnits(String(pr.vol), 18),
@@ -730,15 +931,14 @@ async function activatePresetComp(presetIdx) {
       durationHours: pr.hrs
     };
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    toast(`Activating ${pr.title}...`);
     const tx = await proto.startCompetitionRound(cfg);
     await tx.wait();
-    toast(`${pr.title} is now LIVE!`);
+    resetBtnStep(btn, "● ONGOING");
     await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function startCustomCompTx() {
+async function startCustomCompTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
     const p1 = Number($('cfgP1').value || 50), p2 = Number($('cfgP2').value || 30), p3 = Number($('cfgP3').value || 20);
@@ -747,12 +947,13 @@ async function startCustomCompTx() {
     if (avail < need) {
       const diff = Math.ceil(need - avail);
       const fundWei = ethers.parseUnits(String(diff), 18);
-      await ensureApprove(s, ADDR_VAULT, fundWei);
+      await ensureCycleApprove(s, ADDR_VAULT, fundWei, t => setBtnStep(btn, t));
+      setBtnStep(btn, `Funding $${diff}...`);
       const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
-      toast(`Topping up $${diff} to Comp Pool...`);
       const ft = await v.fundVaultPool(3, fundWei);
       await ft.wait();
     }
+    setBtnStep(btn, "Activating...");
     const cfg = {
       targetDirects: Number($('cfgDir').value || 3),
       targetTeamVol: ethers.parseUnits(String($('cfgVol').value || 300), 18),
@@ -764,53 +965,58 @@ async function startCustomCompTx() {
     };
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.startCompetitionRound(cfg); await tx.wait();
-    toast("Custom Competition Activated!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    resetBtnStep(btn, "✓ Activated");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function verifyPromoTx(id, ok) {
+async function verifyPromoTx(id, ok, btn) {
   const s = await getSignerVerified(); if (!s) return;
   const note = ok ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.verifyPromoLink(id, ok, note); await tx.wait(); toast("Saved!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.verifyPromoLink(id, ok, note); await tx.wait(); resetBtnStep(btn); await refreshAll(); } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function sponsorPoolTx(poolId) {
+async function sponsorPoolTx(poolId, btn) {
   const s = await getSignerVerified(); if (!s) return;
   const amt = prompt(poolId === 1 ? "Amount to add to Vault Excess Reserve:" : "Amount to add to Competition Pool:", "100");
   if (!amt || Number(amt) <= 0) return;
   try {
     const w = ethers.parseUnits(amt, 18);
-    await ensureApprove(s, ADDR_VAULT, w);
+    await ensureCycleApprove(s, ADDR_VAULT, w, t => setBtnStep(btn, t));
+    setBtnStep(btn, "Funding...");
     const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
     const tx = await v.fundVaultPool(poolId, w); await tx.wait();
-    toast("Vault Pool Funded!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
+    resetBtnStep(btn, "✓ Funded");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function finalizeCompTx() {
+async function finalizeCompTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.finalizeExpiredCompetition(); await tx.wait(); toast("Finalized!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "Ending..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.finalizeExpiredCompetition(); await tx.wait(); resetBtnStep(btn, "✓ Ended"); await refreshAll(); } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-async function setAuditorTx(active) {
+async function setAuditorTx(active, btn) {
   const s = await getSignerVerified(); if (!s) return;
   const a = ($('audAddrIn').value || "").trim();
   if (!ethers.isAddress(a)) return alert("Invalid 0x address.");
-  try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.setTaskAuditor(a, active); await tx.wait(); toast("Updated!"); $('audAddrIn').value = ""; } catch (e) { alert(cleanErr(e)); }
+  try { setBtnStep(btn, "Saving..."); const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.setTaskAuditor(a, active); await tx.wait(); resetBtnStep(btn, "✓ Saved"); $('audAddrIn').value = ""; } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
 function cleanErr(err) {
   const r = String(err?.shortMessage || err?.message || err);
+  if (r.includes("user rejected") || r.includes("User denied")) return "Transaction cancelled in wallet.";
   if (r.includes("PendingLetterOfHappiness")) return "Submit your Letter of Happiness first.";
   if (r.includes("CooldownActive")) return "15-minute newcomer cooldown is active.";
   if (r.includes("CapExceeded")) return "Max $100 active spot limit reached.";
   if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
-  if (r.includes("Only locked protocol")) return "Vault is not locked yet! In Remix, call lockProtocolPermanently(0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832) on GHM21V3Vault.";
+  if (r.includes("Only locked protocol")) return "Vault is not locked yet! Call lockProtocolPermanently(0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832) on GHM21V3Vault.";
   if (r.includes("InvalidState")) return "Action unavailable right now (check if competition round is already running or LOH is pending).";
   return r.slice(0, 180);
 }
 
-// UI RENDERING
+// ================= UI RENDERING =================
+
 function renderHeaderAndDock() {
   const now = Math.floor(Date.now() / 1000);
   const badNet = Boolean(userAddr && walChain && walChain !== CHAIN_ID);
@@ -834,13 +1040,22 @@ function renderHeaderAndDock() {
 
   [20, 40, 60, 80, 100].forEach(a => {
     const b = $('amt_' + a);
-    b.disabled = (a > open);
+    b.disabled = Boolean(mainBtnBusyTxt) || (a > open);
     b.classList.toggle('selected', selUsd === a && a <= open);
   });
 
   const u = Math.round(selUsd / 20), fee = u * 3, pay = selUsd + fee, get = u * 26, net = get - pay;
   const mainBtn = $('mainActionBtn');
   mainBtn.className = 'v2-main-btn';
+
+  // Priority 1: Live In-Button Transaction Progress (Approving USDT / Confirming PH / Syncing)
+  if (mainBtnBusyTxt) {
+    mainBtn.innerText = mainBtnBusyTxt;
+    mainBtn.classList.add('busy-state');
+    mainBtn.disabled = true;
+    if (mainSubBusyHtml) $('phDynamicLine').innerHTML = mainSubBusyHtml;
+    return;
+  }
 
   if (badNet) {
     mainBtn.innerText = "Switch to BNB Chain";
@@ -866,91 +1081,105 @@ function renderHeaderAndDock() {
   }
 }
 
-// STRICT SINGLE-ROW BUILDER FOR ALL 3 STAGES
-function buildSingleLineAddresses(list, clsName) {
-  const n = list.length;
-  const compactCls = n >= 4 ? " compact" : "";
-  return list.map((item, idx) => {
-    const wLow = item.wallet.toLowerCase();
-    const me = userAddr && wLow === userAddr.toLowerCase();
-    const isVaultSeed = wLow === ADDR_VAULT.toLowerCase();
-    const disp = isVaultSeed ? "Vault Reserve" : fitAddr(item.wallet, n);
-    const sep = idx < n - 1 ? `<span class="sep-dot">&bull;</span>` : "";
-    return `<span class="${clsName}${compactCls}${me ? ' me' : ''}${isVaultSeed ? ' ice' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.amt.toFixed(0)})</small></span>${sep}`;
-  }).join("");
-}
-
 function renderMarketplace() {
   const filled = Math.min(100, Math.max(0, st.filled));
   const left = Math.max(0, 100 - filled);
   const pctFilled = Math.min(100, Math.round(filled));
-  const pctLeft = Math.max(0, 100 - pctFilled);
 
-  // STAGE 1: PROVIDE HELP CARD (#cardId + 1) — Live Translucent Progress Bar Inside!
+  // PART 1: PROVIDE HELP — Slim 5px Bar + TOP Open Slot + Individual Contributor Rows (newest on top pushing #1 down!)
   const phCardId = st.cardId + 1;
   $('phCardNum').innerText = phCardId;
-  $('phPctLbl').innerText = `${pctFilled}% ($${filled.toFixed(0)} / $100)`;
-  $('phFillBar').style.width = `${pctFilled}%`;
+  $('phPctLbl').innerText = `${pctFilled}% • $${filled.toFixed(0)} / $100`;
+  $('phHeaderOpenLbl').innerText = `$${left.toFixed(2)} OPEN`;
+  $('phSlimBar').style.width = `${pctFilled}%`;
 
-  if (!st.phContributors.length) {
-    $('phInnerRow').innerHTML = `
-      <div class="c-single-line">
-        <span class="c-badge">#${phCardId}</span>
-        <span class="muted-xs">Waiting for next $20&ndash;$100 Provide Help</span>
+  const phHtml = [];
+  if (left > 0) {
+    phHtml.push(`
+      <div class="m-row open-slot-top">
+        <div class="r-left">
+          <span class="r-idx">+</span>
+          <span class="r-meta">Open Slot Available ($${left.toFixed(0)} remaining on Card #${phCardId})</span>
+        </div>
+        <span class="r-right green">$${left.toFixed(2)}</span>
       </div>
-      <span class="c-right-pct">$${left.toFixed(0)} Open</span>
-    `;
-  } else {
-    const phLine = buildSingleLineAddresses(st.phContributors, "addr-inline");
-    $('phInnerRow').innerHTML = `
-      <div class="c-single-line"><span class="c-badge">#${phCardId}</span>${phLine}</div>
-      <span class="c-right-pct">${pctFilled}% Filled</span>
-    `;
+    `);
   }
 
-  // STAGE 2: GET HELP CARD (#cardId) — Keeps ALL members who formed this card listed together!
-  $('ghCardNum').innerText = st.cardId;
-  const ghItems = (st.ghCardMembers && st.ghCardMembers.length)
-    ? st.ghCardMembers
-    : st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
-  const ghLine = ghItems.length
-    ? buildSingleLineAddresses(ghItems, "addr-inline")
-    : `<span class="muted-xs">Syncing...</span>`;
-
-  $('ghCardBox').innerHTML = `
-    <div class="c-single-line">
-      <span class="c-badge">#${st.cardId}</span>
-      ${ghLine}
-    </div>
-    <span class="c-right-pct">${pctLeft}% Left</span>
-  `;
-
-  // STAGE 3: COMPLETED GH CARDS — V2 Calm Muted Slate + Single Line + "100% Cleared ↗"
-  const rawQuery = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
-  const filteredDone = st.completedCards.filter(c => {
-    if (!rawQuery) return true;
-    if (String(c.cardId) === rawQuery || String(c.cardId).includes(rawQuery)) return true;
-    return c.members.some(m => m.wallet.toLowerCase().includes(rawQuery));
+  st.phIndividualRows.forEach(row => {
+    const me = userAddr && row.wallet.toLowerCase() === userAddr.toLowerCase();
+    phHtml.push(`
+      <div class="m-row ph-active ${me ? 'mine' : ''}">
+        <div class="r-left">
+          <span class="r-idx">#${row.orderNum}</span>
+          <span class="r-addr ${me ? 'me' : ''}">${sAddr(row.wallet)}</span>
+          <button class="r-copy" onclick="copyTxt('${row.wallet}', this)" title="Copy">&#10697;</button>
+          <span class="r-meta">PH:$${row.phUsd.toFixed(0)} &bull; GH:$${row.ghUsd.toFixed(0)}</span>
+        </div>
+        <span class="r-right green">$${row.phUsd.toFixed(2)}</span>
+      </div>
+    `);
   });
 
-  if (!filteredDone.length) {
-    $('completedCardsList').innerHTML = `<div class="v2-done-card"><div class="empty-row">${rawQuery ? 'No matching card or wallet.' : 'Completed Get Help cards rest here at 100% Cleared.'}</div></div>`;
-  } else {
-    $('completedCardsList').innerHTML = filteredDone.slice(0, 25).map(c => {
-      const mine = userAddr && c.members.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
-      const doneLine = buildSingleLineAddresses(c.members, "done-addr");
-      const hashUrl = c.txHash ? `https://bscscan.com/tx/${c.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
-      return `
-        <div class="v2-done-card ${mine ? 'mine' : ''}">
-          <div class="c-single-line">
-            <span class="done-badge">#${c.cardId}</span>
-            ${doneLine}
-          </div>
-          <a href="${hashUrl}" target="_blank" rel="noopener" class="done-cleared-lnk" title="Verify transaction on BscScan">100% Cleared &#8599;</a>
+  $('phRowsStack').innerHTML = phHtml.join("");
+
+  // PART 2: GET HELP & PAID OUT — Crisp Active Receiving Rows on Top + Calm Faded Paid-Out Rows Below!
+  const q = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
+  const ghHtml = [];
+
+  // 2A. Active Receiving Rows on `st.cardId`
+  st.ghRecipients.filter(r => r.rem > 0.01).forEach(r => {
+    const isVault = r.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
+    const match = !q || String(st.cardId).includes(q) || r.wallet.toLowerCase().includes(q) || (isVault && "vault reserve".includes(q));
+    if (!match) return;
+
+    const me = userAddr && r.wallet.toLowerCase() === userAddr.toLowerCase();
+    const phEst = isVault ? 0 : Math.round(r.owed / 26) * 20;
+    const dispName = isVault ? "Vault Reserve" : sAddr(r.wallet);
+    const metaTxt = isVault ? "Genesis Seed" : `PH:$${phEst} &bull; GH:$${r.owed.toFixed(0)}`;
+    const copyBtn = isVault ? "" : `<button class="r-copy" onclick="copyTxt('${r.wallet}', this)" title="Copy">&#10697;</button>`;
+
+    ghHtml.push(`
+      <div class="m-row gh-receiving ${me ? 'mine' : ''}">
+        <div class="r-left">
+          <span class="r-idx">#${st.cardId}</span>
+          <span class="r-addr ${me ? 'me' : ''} ${isVault ? 'ice' : ''}">${dispName}</span>
+          ${copyBtn}
+          <span class="r-meta">${metaTxt}</span>
         </div>
-      `;
-    }).join("");
-  }
+        <span class="r-right cyan">$${r.rem.toFixed(2)} Left</span>
+      </div>
+    `);
+  });
+
+  // 2B. Calm Faded Completed / Paid-Out Individual Rows (V2 Surplus-Style Neat Faded Slate!)
+  st.paidIndividualRows.forEach(p => {
+    const isVault = p.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
+    const match = !q || String(p.cardId).includes(q) || p.wallet.toLowerCase().includes(q) || (isVault && "vault reserve".includes(q));
+    if (!match) return;
+
+    const me = userAddr && p.wallet.toLowerCase() === userAddr.toLowerCase();
+    const dispName = isVault ? "Vault Reserve" : sAddr(p.wallet);
+    const metaTxt = isVault ? "Genesis Seed" : `PH:$${p.phUsd.toFixed(0)} &bull; GH:$${p.paidUsd.toFixed(0)}`;
+    const copyBtn = isVault ? "" : `<button class="r-copy" onclick="copyTxt('${p.wallet}', this)" title="Copy">&#10697;</button>`;
+    const hashUrl = p.txHash ? `https://bscscan.com/tx/${p.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
+
+    ghHtml.push(`
+      <div class="m-row gh-faded ${me ? 'mine' : ''}">
+        <div class="r-left">
+          <span class="r-idx">#${p.cardId}</span>
+          <span class="r-addr ${me ? 'me' : ''}">${dispName}</span>
+          ${copyBtn}
+          <span class="r-meta">${metaTxt}</span>
+        </div>
+        <a href="${hashUrl}" target="_blank" rel="noopener" class="r-paid-lnk" title="Verify on BscScan">+$${p.paidUsd.toFixed(2)} Paid &#8599;</a>
+      </div>
+    `);
+  });
+
+  $('ghRowsStream').innerHTML = ghHtml.length
+    ? ghHtml.slice(0, 35).join("")
+    : `<div class="m-row gh-faded"><div class="empty-row">No matching Get Help records found.</div></div>`;
 }
 
 function renderModals() {
@@ -986,12 +1215,12 @@ function renderModals() {
   $('communityFeedBox').innerHTML = st.promos.length ? st.promos.map(p => {
     const s = Number(p.status);
     const b = s === 1 ? '✅' : (s === 2 ? '❌' : '⏳');
-    return `<div class="feed-card"><div style="min-width:0"><b>${b} ${sAddr(p.author)}</b><a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a></div><button class="sm-btn cyan" onclick="tipTx(${Number(p.id)})">$1 Tip (${Number(p.tipsCount)})</button></div>`;
+    return `<div class="feed-card"><div style="min-width:0"><b>${b} ${sAddr(p.author)}</b><a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a></div><button class="sm-btn cyan" onclick="tipTx(${Number(p.id)}, this)">$1 Tip (${Number(p.tipsCount)})</button></div>`;
   }).join("") : `<div class="empty-row">No promos submitted yet.</div>`;
 
   if (v) {
     if ($('vltAddrStatus')) {
-      $('vltAddrStatus').innerHTML = `0x0f57...208f (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED &mdash; Lock in Remix!'}) &#8599;`;
+      $('vltAddrStatus').innerHTML = `0x0f57...208f (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED'}) &#8599;`;
     }
     $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
     $('vltCleared').innerText = `$${fmtU(v.totalExcessBurned)}`;
@@ -1006,7 +1235,6 @@ function renderModals() {
   const cr = st.compRound, cp = st.compProg;
   const compRunning = Boolean(cr && cr.active && Number(cr.endsAt) > now && Number(cr.winnersCount) < 3);
 
-  // V2-Style Operations Monitor & 1-Click Competition Selector
   if (st.isCoord) {
     $('monCardTxt').innerText = `#${st.cardId} (${Math.round(st.filled)}%)`;
     $('monResTxt').innerText = `$${v ? fmtU(v.burnerReady) : '0.00'}`;
@@ -1023,7 +1251,7 @@ function renderModals() {
             <b>${pr.title} &mdash; <span class="gold">$${totPrize} Pool</span> ($${pr.p1}/$${pr.p2}/$${pr.p3})</b>
             <small>Target: ${pr.directs} Directs &bull; $${pr.vol} Team Vol &bull; ${pr.promos} Promos</small>
           </div>
-          <button class="sm-btn ${isThisLive ? 'gold' : ''}" ${compRunning ? 'disabled' : ''} onclick="activatePresetComp(${idx})">
+          <button class="sm-btn ${isThisLive ? 'gold' : ''}" ${compRunning ? 'disabled' : ''} onclick="activatePresetComp(${idx}, this)">
             ${isThisLive ? '● ONGOING' : 'Turn On'}
           </button>
         </div>
@@ -1034,7 +1262,7 @@ function renderModals() {
     $('monPendingPromos').innerHTML = pend.length ? pend.map(p => `
       <div class="feed-card">
         <div style="min-width:0"><b>#${Number(p.id)} ${sAddr(p.author)}</b><a href="${p.url}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url}</a></div>
-        <div class="copy-bar"><button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)},true)">&#10003;</button><button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)},false)">&#10005;</button></div>
+        <div class="copy-bar"><button class="sm-btn" onclick="verifyPromoTx(${Number(p.id)},true,this)">&#10003;</button><button class="sm-btn cyan" onclick="verifyPromoTx(${Number(p.id)},false,this)">&#10005;</button></div>
       </div>
     `).join("") : `<div class="empty-row">Zero pending promos</div>`;
     $('monOpsOnlyBox').style.display = (userAddr && st.ops && userAddr.toLowerCase() === st.ops.toLowerCase()) ? 'flex' : 'none';
@@ -1063,10 +1291,12 @@ function renderModals() {
 
     const spot = ent ? Number(cp.podiumSpot) : 0;
     const btn = $('cmpBtn');
-    if (spot >= 1 && cr.claimed[spot - 1]) { btn.innerText = "Claimed ✓"; btn.disabled = true; }
-    else if (spot >= 1) { btn.innerText = `Claim #${spot} Prize!`; btn.disabled = false; }
-    else if (ent) { btn.innerText = "Auto-Tracking ✓"; btn.disabled = true; }
-    else { btn.innerText = "Enter Free"; btn.disabled = !compRunning; }
+    if (!btn.dataset.orig) {
+      if (spot >= 1 && cr.claimed[spot - 1]) { btn.innerText = "Claimed ✓"; btn.disabled = true; }
+      else if (spot >= 1) { btn.innerText = `Claim #${spot} Prize!`; btn.disabled = false; }
+      else if (ent) { btn.innerText = "Auto-Tracking ✓"; btn.disabled = true; }
+      else { btn.innerText = "Enter Free"; btn.disabled = !compRunning; }
+    }
   }
 }
 
@@ -1095,14 +1325,16 @@ function dlCert() { drawCert(); const a = document.createElement('a'); a.downloa
 window.onload = async () => {
   const ref = new URLSearchParams(window.location.search).get("ref");
   if (ref && ethers.isAddress(ref)) sponsorAddr = ethers.getAddress(ref);
+
   await getReader();
-  const p = getInjected();
-  if (p) {
-    try {
-      const a = await p.request({ method: "eth_accounts" });
-      if (a?.length) { rawWal = p; userAddr = ethers.getAddress(a[0]); walChain = await getWalChain(p); }
-    } catch {}
+
+  // Multi-stage silent wallet restore (0ms / 250ms / 700ms) so TokenPocket, Trust & MetaMask stay connected on every reload!
+  const restored = await trySilentWalletRestore();
+  if (!restored) {
+    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 250);
+    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 700);
   }
+
   await refreshAll();
   setInterval(refreshAll, 5000);
   setInterval(() => renderHeaderAndDock(), 1000);

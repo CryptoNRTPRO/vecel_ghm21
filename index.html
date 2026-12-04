@@ -38,7 +38,7 @@
 
 <main class="main-wrap">
 
-  <!-- TOP PULSE BAR (DISTINCT VAULT COLOR — NO YELLOW CLASH WITH COMP) -->
+  <!-- TOP PULSE BAR -->
   <section class="pulse-bar">
     <div class="pulse-metric"><span>VOLUME:</span><b class="green" id="hdrVolTxt">0.00 USDT</b></div>
     <div class="pulse-divider"></div>
@@ -48,7 +48,7 @@
     <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
   </section>
 
-  <!-- V2-STYLE COMPACT PROVIDE HELP & SMART STATUS DOCK (ZERO EXTRA BANNERS) -->
+  <!-- V2-STYLE COMPACT 2-ROW PROVIDE HELP & IN-BUTTON STATUS DOCK -->
   <section class="panel ph-dock">
     <div class="ph-v2-row">
       <div class="amt-pills-row">
@@ -67,41 +67,34 @@
     </div>
   </section>
 
-  <!-- UNIFIED 3-STAGE MUTUAL AID MARKETPLACE -->
+  <!-- TWO-PART INDIVIDUAL-ROW MARKETPLACE -->
   <section class="panel market-box">
 
-    <!-- STAGE 1: PROVIDE HELP CARD (LIVE PROGRESS BAR FILLING 0% -> 100%) -->
+    <!-- PART 1: PROVIDE HELP (SLIM 5PX PROGRESS BAR + TOP OPEN SLOT + INDIVIDUAL CONTRIBUTOR ROWS) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
-        PROVIDE HELP CARD #<span id="phCardNum">2</span>
+        PROVIDE HELP &mdash; CARD #<span id="phCardNum">2</span> (<span id="phPctLbl">0% &bull; $0 / $100</span>)
       </span>
-      <span class="cyan-mono" id="phPctLbl">0% ($0 / $100)</span>
-    </div>
-    <div class="v2-card ph-progress-card" id="phCardBox">
-      <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
-      <div class="card-inner-row" id="phInnerRow"></div>
+      <span class="cyan-mono" id="phHeaderOpenLbl">$100.00 OPEN</span>
     </div>
 
-    <!-- STAGE 2: GET HELP CARD (CLEAN INFLOW SVG ICON + SINGLE-LINE ADDRESSES + % LEFT) -->
+    <div class="slim-prog-track">
+      <div class="slim-prog-fill" id="phSlimBar" style="width:0%"></div>
+    </div>
+
+    <div class="indiv-stack" id="phRowsStack"></div>
+
+    <!-- PART 2: GET HELP & PAID OUT (ACTIVE RECEIVING ON TOP + CALM FADED PAID-OUT ROWS BELOW) -->
     <div class="mkt-hdr sub-gap">
       <span class="gh-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v8m0 0l-3-3m3 3l3-3M2.5 12.5h11"/></svg>
-        GET HELP CARD #<span id="ghCardNum">1</span>
-      </span>
-      <span class="top-lbl">INSTANT WALLET PAYOUT</span>
-    </div>
-    <div class="v2-card gh-calm-card" id="ghCardBox"></div>
-
-    <!-- STAGE 3: COMPLETED GH CARDS (CALM V2 MUTED SLATE + SEARCH + 100% CLEARED) -->
-    <div class="mkt-hdr sub-gap">
-      <span class="done-title">
-        <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
-        COMPLETED GH CARDS
+        GET HELP &amp; PAID OUT
       </span>
       <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # or 0x..." oninput="renderMarketplace()">
     </div>
-    <div class="completed-stream" id="completedCardsList"></div>
+
+    <div class="gh-stream" id="ghRowsStream"></div>
 
   </section>
 
@@ -145,11 +138,11 @@
     </div>
     <div class="dash-strip">
       <span>Status: <b id="dshNodeState" class="green">Ready</b></span>
-      <button class="sm-btn cyan" onclick="mintMockUsdt()">+1,000 Mock USDT</button>
+      <button class="sm-btn cyan" id="mintBtn" onclick="mintMockUsdt(this)">+1,000 Mock USDT</button>
     </div>
     <div class="inner-box row-sb">
       <span><b>V2 Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshV2Pool">$0.00</b> &bull; Got: <b id="dshV2Got">$0.00</b></span>
-      <button class="sm-btn" onclick="claimV2Tx()">Claim V2</button>
+      <button class="sm-btn" onclick="claimV2Tx(this)">Claim V2</button>
     </div>
     <div class="row-sb">
       <b class="muted-sm">MY PERSONAL TRANSACTIONS</b>
@@ -171,7 +164,7 @@
     </div>
     <div class="inner-box row-sb">
       <span>24h Green Light: <b id="tmGreenTxt" class="green">&mdash;</b></span>
-      <button class="sm-btn cyan" onclick="buyPassTx()">+24h Pass ($2)</button>
+      <button class="sm-btn cyan" id="passBtn" onclick="buyPassTx(this)">+24h Pass ($2)</button>
     </div>
     <div class="lvl5-row">
       <div class="lv-box on" id="lv1"><span>L1</span><b>$0.60</b><small>Member</small></div>
@@ -187,7 +180,7 @@
     </div>
     <div class="inner-box row-sb">
       <span>24h Manager Pool: <b class="ice" id="tmMgrPool">$0.00</b></span>
-      <button class="sm-btn" id="tmMgrBtn" onclick="claimMgrTx()">Claim Daily</button>
+      <button class="sm-btn" id="tmMgrBtn" onclick="claimMgrTx(this)">Claim Daily</button>
     </div>
   </div>
 </div>
@@ -200,7 +193,7 @@
       <div class="row-sb"><b>Submit Promo Link (+24h Green Light)</b><span class="tag-green" id="tskVerCnt">0 Verified</span></div>
       <div class="copy-bar" style="margin-top:5px">
         <input type="url" id="promoUrlField" class="in-box" placeholder="https://x.com/... or https://t.me/...">
-        <button class="action-btn sm" onclick="submitPromoTx()">Submit</button>
+        <button class="action-btn sm" id="subPromoBtn" onclick="submitPromoTx(this)">Submit</button>
       </div>
     </div>
     <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.30 VAULT)</b>
@@ -222,7 +215,7 @@
       </div>
       <div class="row-sb" style="margin-top:6px">
         <span class="muted-xs" id="cmpProg">Progress: &mdash;</span>
-        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx()">Enter Free</button>
+        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Enter Free</button>
       </div>
     </div>
   </div>
@@ -248,13 +241,13 @@
       </div>
       <div class="row-sb" style="margin-top:6px">
         <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x0f5759592962Bdb39ac9f936BA50e5DAbb55208f" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x0f57...208f (Locked &#10003;)</a></span>
-        <button class="sm-btn" onclick="clearExcessTx()">Clear Excess Now</button>
+        <button class="sm-btn" onclick="clearExcessTx(this)">Clear Excess Now</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 6: V2-STYLE OPERATIONS MONITOR & 1-CLICK COMPETITION SELECTOR -->
+<!-- POPUP 6: OPERATIONS MONITOR & 1-CLICK COMPETITION SELECTOR -->
 <div class="modal-backdrop" id="monitorModal" onclick="if(event.target===this)closeMod('monitorModal')">
   <div class="modal-card" style="max-width:540px">
     <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
@@ -269,13 +262,12 @@
     <div class="inner-box row-sb">
       <span class="muted-xs">Quick Pool Actions:</span>
       <div class="copy-bar">
-        <button class="sm-btn" onclick="sponsorPoolTx(1)">+Fund Reserve</button>
-        <button class="sm-btn gold" onclick="sponsorPoolTx(3)">+Fund Comp Pool</button>
-        <button class="sm-btn cyan" onclick="clearExcessTx()">Clear Excess</button>
+        <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
+        <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp Pool</button>
+        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Clear Excess</button>
       </div>
     </div>
 
-    <!-- V2-STYLE PRE-LISTED COMPETITIONS (1-CLICK TURN ON!) -->
     <div class="inner-box">
       <div class="row-sb">
         <b>Select &amp; Activate Competition</b>
@@ -285,7 +277,7 @@
       <div class="preset-stack" id="monPresetList"></div>
       <div class="row-sb" style="margin-top:4px">
         <button class="txt-btn" onclick="toggleCustomComp()">+ Custom Parameters</button>
-        <button class="sm-btn cyan" onclick="finalizeCompTx()">End Expired Round</button>
+        <button class="sm-btn cyan" onclick="finalizeCompTx(this)">End Expired Round</button>
       </div>
       <div id="customCompDrawer" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <div class="mini-grid3">
@@ -299,23 +291,21 @@
           <input type="number" id="cfgP3" class="in-box" value="20" placeholder="3rd $">
           <input type="number" id="cfgHrs" class="in-box" value="72" placeholder="Hours">
         </div>
-        <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="startCustomCompTx()">Activate Custom Competition</button>
+        <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="startCustomCompTx(this)">Activate Custom Competition</button>
       </div>
     </div>
 
-    <!-- PENDING PROMO VERIFICATIONS -->
     <div class="inner-box">
       <b>Pending Promo Verifications</b>
       <div class="feed-scroll" id="monPendingPromos" style="max-height:135px;margin-top:5px"></div>
     </div>
 
-    <!-- TASK AUDITOR ACCESS -->
     <div class="inner-box" id="monOpsOnlyBox">
       <b>Task Auditor Access (Operations Only)</b>
       <div class="copy-bar" style="margin-top:5px">
         <input type="text" id="audAddrIn" class="in-box" placeholder="0x... Auditor Wallet">
-        <button class="sm-btn" onclick="setAuditorTx(true)">Grant</button>
-        <button class="sm-btn cyan" onclick="setAuditorTx(false)">Revoke</button>
+        <button class="sm-btn" onclick="setAuditorTx(true, this)">Grant</button>
+        <button class="sm-btn cyan" onclick="setAuditorTx(false, this)">Revoke</button>
       </div>
     </div>
   </div>
@@ -326,15 +316,15 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Mutual Aid Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Provide Help (PH Card):</b> Tap any open amount ($20&ndash;$100). Your wallet joins the Provide Help Card as its green bar fills ($0 &rarr; $100).</div>
-      <div><b>2. Get Help (GH Card):</b> Every contribution clears the Get Help Card directly to recipient wallets in real time.</div>
-      <div><b>3. Completed GH Cards:</b> Once cleared 100%, the Get Help Card steps down into Completed GH Cards with an on-chain BscScan verification link.</div>
+      <div><b>1. Provide Help:</b> Select $20&ndash;$100 and tap Provide Help. Your individual row enters at the top of the Provide Help section as the 5px progress bar advances to 100%.</div>
+      <div><b>2. Get Help &amp; Paid Out:</b> Every contribution clears active Get Help rows directly to recipient wallets, then rests below in calm completed rows with BscScan links.</div>
+      <div><b>3. Cycle USDT Approval:</b> Approves a safe single-cycle cap (118 USDT) instead of unlimited wallet permissions.</div>
       <div><b>4. Mutual Aid Return:</b> Pay $23 ($20 PH + $3 Fee) &rarr; Get Help $26 (+$3 Net). Mandatory LOH + 15m fairness cooldown after payout.</div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 8: LETTER OF HAPPINESS (AUTO-FILLED EARNED AMOUNT & COUNTRY) -->
+<!-- POPUP 8: LETTER OF HAPPINESS (AUTO-FILLED EARNED AMOUNT & COUNTRY + IN-BUTTON STATUS) -->
 <div class="modal-backdrop" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
   <div class="modal-card" style="max-width:430px">
     <div class="modal-hdr">
@@ -370,8 +360,8 @@
     <textarea id="lohMsgIn" class="in-box" style="height:72px"></textarea>
 
     <div class="row-sb">
-      <button class="action-btn sm" style="flex:1" onclick="freeLohTx()">Post Free LOH ($0)</button>
-      <button class="sm-btn cyan" onclick="skipLohTx()">$1 Instant Skip</button>
+      <button class="action-btn sm" id="freeLohBtn" style="flex:1" onclick="freeLohTx(this)">Post Free LOH ($0)</button>
+      <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Instant Skip</button>
     </div>
   </div>
 </div>
@@ -388,14 +378,18 @@
   </div>
 </div>
 
-<!-- POPUP 10: WALLET CONNECTOR -->
+<!-- POPUP 10: PERSISTENT MULTI-WALLET CONNECTOR -->
 <div class="modal-backdrop" id="walletModal" onclick="if(event.target===this)closeMod('walletModal')">
-  <div class="modal-card" style="max-width:360px">
+  <div class="modal-card" style="max-width:365px">
     <div class="modal-hdr"><b>Connect Wallet (BNB Smart Chain)</b><button class="x-btn" onclick="closeMod('walletModal')">&#10005;</button></div>
     <button class="wal-choice" onclick="connectWal('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green">BNB Chain</span></button>
     <button class="wal-choice" onclick="connectWal('trust')"><span><b>Trust Wallet</b></span><span class="tag-green">BNB Chain</span></button>
     <button class="wal-choice" onclick="connectWal('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green">BNB Chain</span></button>
     <button class="wal-choice" onclick="connectWal('metamask')"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green">BNB Chain</span></button>
+    <div class="dash-strip" id="walSessionBox" style="display:none">
+      <span class="muted-xs">Connected: <b class="green" id="walModalAddr">&mdash;</b></span>
+      <button class="sm-btn cyan" onclick="disconnectWal()">Disconnect</button>
+    </div>
   </div>
 </div>
 
