@@ -13,7 +13,15 @@ const RPCS = [
   "https://bsc-dataseed2.bnbchain.org"
 ];
 
-const CACHE_KEY = "ghm21_v3_chain56_cache_v6";
+const CACHE_KEY = "ghm21_v3_chain56_cards_v7";
+
+// V2-STYLE PRE-LISTED SPRINT COMPETITIONS FOR 1-CLICK ACTIVATION IN MONITOR
+const COMP_PRESETS = [
+  { id: 1, title: "Fast Starter Sprint (48h)", directs: 3, vol: 200, promos: 1, p1: 25, p2: 15, p3: 10, hrs: 48 },
+  { id: 2, title: "Guider Builder Race (72h)", directs: 5, vol: 500, promos: 2, p1: 50, p2: 30, p3: 20, hrs: 72 },
+  { id: 3, title: "Community Viral Blitz (72h)", directs: 4, vol: 300, promos: 5, p1: 40, p2: 25, p3: 15, hrs: 72 },
+  { id: 4, title: "Leader Championship (120h)", directs: 10, vol: 1500, promos: 5, p1: 120, p2: 80, p3: 50, hrs: 120 }
+];
 
 const ABI_USDT = [
   "function claimTestUsdt() external",
@@ -53,7 +61,9 @@ const ABI_PROTO = [
   "event InstantCardPayout(address indexed recipient, uint256 amount, uint256 indexed cardId)",
   "event QueueExcessBurned(address indexed recipient, uint256 amount)",
   "event LetterOfHappinessSubmitted(address indexed member, string handle, string message)",
-  "event LetterOfHappinessSkipped(address indexed member, uint256 feeToBurner)"
+  "event LetterOfHappinessSkipped(address indexed member, uint256 feeToBurner)",
+  "event GreenLightPassPurchased(address indexed member, uint40 activeUntil)",
+  "event CompetitionPrizeClaimed(uint32 indexed roundId, address indexed winner, uint8 place, uint256 amount)"
 ];
 
 let readProv = null;
@@ -62,7 +72,6 @@ let userAddr = null;
 let walChain = null;
 let selUsd = 20;
 let armedUsd = 20;
-let showOnlyMyTx = true;
 let sponsorAddr = "0x0000000000000000000000000000000000000000";
 const isTouch = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
@@ -79,10 +88,10 @@ let st = {
   acc: null,
   isCoord: false,
   vault: null,
-  receivingMembers: [],
-  bookingMembers: [],
+  ghRecipients: [],
+  phContributors: [],
   completedCards: [],
-  liveEvents: [],
+  personalHistory: [],
   promos: [],
   compRound: null,
   compProg: null
@@ -91,7 +100,14 @@ let st = {
 const numU = v => { try { return Number(ethers.formatUnits(v || 0n, 18)); } catch { return 0; } };
 const fmtU = (v, d = 2) => numU(v).toFixed(d);
 const sAddr = a => (!a || a.length < 10) ? "—" : (a.slice(0, 6) + ".." + a.slice(-4));
-const sHash = h => (!h || h.length < 12) ? "—" : (h.slice(0, 6) + ".." + h.slice(-4));
+
+// Dynamic address compaction so 1 to 5 addresses ALWAYS fit on a single horizontal row without wrapping!
+function fitAddr(a, count) {
+  if (!a || a.length < 10) return "—";
+  if (count >= 4) return a.slice(0, 4) + ".." + a.slice(-2);
+  if (count === 3) return a.slice(0, 5) + ".." + a.slice(-3);
+  return a.slice(0, 6) + ".." + a.slice(-4);
+}
 
 function toast(m) {
   const w = $('toastWrap');
@@ -100,38 +116,38 @@ function toast(m) {
   d.className = 'toast-msg';
   d.innerText = m;
   w.appendChild(d);
-  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2800);
 }
 
 function openMod(id) {
   $(id).style.display = 'flex';
   if (id === 'certModal') drawCert();
-  if (id === 'dashModal') renderHistoryModal();
+  if (id === 'dashModal') loadPersonalHistory();
 }
 function closeMod(id) { $(id).style.display = 'none'; }
 
-function toggleTxScope() {
-  showOnlyMyTx = !showOnlyMyTx;
-  renderHistoryModal();
+function toggleCustomComp() {
+  const el = $('customCompDrawer');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
 }
 
 function copyTxt(t, b) {
   if (navigator.clipboard) navigator.clipboard.writeText(t);
-  if (b) { const o = b.innerText; b.innerText = "✓"; setTimeout(() => b.innerText = o, 900); }
-  toast("Copied");
+  if (b && b.tagName === 'BUTTON') { const o = b.innerText; b.innerText = "✓"; setTimeout(() => b.innerText = o, 900); }
+  toast("Copied: " + sAddr(t));
 }
 
-function loadCachedLogs() {
+function loadCardCache() {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? JSON.parse(raw) : { cards: {}, evs: {} };
+    return raw ? JSON.parse(raw) : { cards: {}, myTx: {} };
   } catch {
-    return { cards: {}, evs: {} };
+    return { cards: {}, myTx: {} };
   }
 }
 
-function saveCachedLogs(cacheObj) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(cacheObj)); } catch {}
+function saveCardCache(obj) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(obj)); } catch {}
 }
 
 async function getReader() {
@@ -264,7 +280,7 @@ async function tapAmt(usd) {
   await doProvideHelp(usd);
 }
 
-// REAL-TIME POLLING + ON-CHAIN EVENT ENGINE WITH PERSISTENT CACHE
+// REAL-TIME POLLING ENGINE
 async function refreshAll() {
   try {
     const rp = await getReader();
@@ -302,14 +318,15 @@ async function refreshAll() {
       if (rawWal) walChain = await getWalChain(rawWal);
     }
 
-    st.receivingMembers = recs.map(r => ({
+    st.ghRecipients = recs.map(r => ({
       wallet: r.wallet,
       owed: numU(r.owed),
       received: numU(r.received),
       rem: Math.max(0, numU(r.owed) - numU(r.received))
     }));
 
-    await syncLiveEventsAndCards(proto, blk);
+    await syncMarketplaceCards(proto, blk);
+    if (userAddr) await loadPersonalHistory(false);
 
     const totP = Number(pCnt), nP = Math.min(15, totP), pArr = [];
     for (let i = 0; i < nP; i++) pArr.push(proto.getPromoById(totP - 1 - i));
@@ -321,9 +338,9 @@ async function refreshAll() {
   }
 }
 
-async function queryLogsSafe(proto, filter, latestBlk) {
+async function queryLogsSafe(proto, filter, latestBlk, span = 25000) {
   try {
-    return await proto.queryFilter(filter, Math.max(0, latestBlk - 25000), latestBlk);
+    return await proto.queryFilter(filter, Math.max(0, latestBlk - span), latestBlk);
   } catch {
     try {
       return await proto.queryFilter(filter, Math.max(0, latestBlk - 4500), latestBlk);
@@ -333,64 +350,42 @@ async function queryLogsSafe(proto, filter, latestBlk) {
   }
 }
 
-async function syncLiveEventsAndCards(proto, latestBlk) {
-  const cache = loadCachedLogs();
-
-  const [phEv, payEv, burnEv, lohEv, skipEv] = await Promise.all([
+async function syncMarketplaceCards(proto, latestBlk) {
+  const cache = loadCardCache();
+  const [phEv, payEv] = await Promise.all([
     queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(), latestBlk),
-    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk),
-    queryLogsSafe(proto, proto.filters.QueueExcessBurned(), latestBlk),
-    queryLogsSafe(proto, proto.filters.LetterOfHappinessSubmitted(), latestBlk),
-    queryLogsSafe(proto, proto.filters.LetterOfHappinessSkipped(), latestBlk)
+    queryLogsSafe(proto, proto.filters.InstantCardPayout(), latestBlk)
   ]);
 
-  // 1. Booking Card (#cardId + 1) members booking right now
-  const booking = [];
+  // Stage 1: Current Provide Help Card (#cardId + 1) contributors
+  const phList = [];
   phEv.forEach(e => {
     if (Number(e.args.cardId) === st.cardId) {
-      booking.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
+      phList.push({ wallet: e.args.member, amt: numU(e.args.baseAmount) });
     }
-    const k = `ph_${e.transactionHash}_${e.index || 0}`;
-    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "PH", txt: `${sAddr(e.args.member)} booked $${numU(e.args.baseAmount).toFixed(0)}`, val: `-$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" };
   });
-  st.bookingMembers = booking;
+  st.phContributors = phList;
 
-  // 2. Completed Cards (each completed cardId < st.cardId stored with its paid members + latest tx hash!)
-  const freshCards = {};
+  // Stage 3: Completed GH Cards (< st.cardId)
+  const fresh = {};
   payEv.forEach(e => {
     const cId = Number(e.args.cardId);
     const w = e.args.recipient;
     const amt = numU(e.args.amount);
     if (cId < st.cardId) {
-      if (!freshCards[cId]) freshCards[cId] = { cardId: cId, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
-      freshCards[cId].members[w] = (freshCards[cId].members[w] || 0) + amt;
-      if (e.blockNumber >= freshCards[cId].blk) {
-        freshCards[cId].blk = e.blockNumber;
-        freshCards[cId].txHash = e.transactionHash;
+      if (!fresh[cId]) fresh[cId] = { cardId: cId, members: {}, txHash: e.transactionHash, blk: e.blockNumber };
+      fresh[cId].members[w] = (fresh[cId].members[w] || 0) + amt;
+      if (e.blockNumber >= fresh[cId].blk) {
+        fresh[cId].blk = e.blockNumber;
+        fresh[cId].txHash = e.transactionHash;
       }
     }
-    const k = `gh_${e.transactionHash}_${e.index || 0}`;
-    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: w, type: "GH", txt: `${sAddr(w)} received Card #${cId} payout`, val: `+$${fmtU(e.args.amount)}`, cls: "green" };
   });
 
-  Object.keys(freshCards).forEach(cId => { cache.cards[cId] = freshCards[cId]; });
+  Object.keys(fresh).forEach(cId => { cache.cards[cId] = fresh[cId]; });
+  saveCardCache(cache);
 
-  burnEv.forEach(e => {
-    const k = `bn_${e.transactionHash}_${e.index || 0}`;
-    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.recipient, type: "VAULT", txt: `${sAddr(e.args.recipient)} Vault excess payout`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" };
-  });
-  lohEv.forEach(e => {
-    const k = `lh_${e.transactionHash}_${e.index || 0}`;
-    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "LOH", txt: `${sAddr(e.args.member)} LOH (${e.args.handle})`, val: "Verified", cls: "green" };
-  });
-  skipEv.forEach(e => {
-    const k = `sk_${e.transactionHash}_${e.index || 0}`;
-    cache.evs[k] = { blk: e.blockNumber, idx: e.index || 0, hash: e.transactionHash, who: e.args.member, type: "SKIP", txt: `${sAddr(e.args.member)} $1 LOH Skip -> Vault`, val: "$1.00", cls: "gold" };
-  });
-
-  saveCachedLogs(cache);
-
-  const doneList = Object.values(cache.cards)
+  st.completedCards = Object.values(cache.cards)
     .filter(c => Number(c.cardId) < st.cardId)
     .sort((a, b) => Number(b.cardId) - Number(a.cardId))
     .map(c => ({
@@ -398,10 +393,71 @@ async function syncLiveEventsAndCards(proto, latestBlk) {
       txHash: c.txHash,
       members: Object.entries(c.members).map(([wallet, amt]) => ({ wallet, amt: Number(amt) }))
     }));
-  st.completedCards = doneList;
+}
 
-  const allEvs = Object.values(cache.evs).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
-  st.liveEvents = allEvs.slice(0, 60);
+// STRICTLY PERSONAL USER TRANSACTION HISTORY (INDEXED BY CONNECTED WALLET ONLY!)
+async function loadPersonalHistory(showLoading = true) {
+  const box = $('myTxHistoryList');
+  if (!box) return;
+  if (!userAddr) {
+    box.innerHTML = `<div class="empty-row">Connect your wallet to view your personal transaction history.</div>`;
+    return;
+  }
+  if (showLoading && !st.personalHistory.length) {
+    box.innerHTML = `<div class="empty-row">Syncing your personal records...</div>`;
+  }
+  try {
+    const rp = await getReader();
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
+    const latestBlk = await rp.getBlockNumber();
+    const cache = loadCardCache();
+    const uKey = userAddr.toLowerCase();
+    if (!cache.myTx[uKey]) cache.myTx[uKey] = {};
+
+    const [phEv, ghEv, bnEv, lhEv, skEv, psEv, cpEv] = await Promise.all([
+      queryLogsSafe(proto, proto.filters.ProvideHelpCompleted(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.InstantCardPayout(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.QueueExcessBurned(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.LetterOfHappinessSubmitted(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.LetterOfHappinessSkipped(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.GreenLightPassPurchased(userAddr), latestBlk, 45000),
+      queryLogsSafe(proto, proto.filters.CompetitionPrizeClaimed(null, userAddr), latestBlk, 45000)
+    ]);
+
+    const store = cache.myTx[uKey];
+    phEv.forEach(e => store[`ph_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Provide Help ($${numU(e.args.baseAmount).toFixed(0)} Card)`, val: `-$${fmtU(e.args.baseAmount + e.args.feeAmount)}`, cls: "cyan" });
+    ghEv.forEach(e => store[`gh_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Get Help Payout (Card #${e.args.cardId})`, val: `+$${fmtU(e.args.amount)}`, cls: "green" });
+    bnEv.forEach(e => store[`bn_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Vault Excess Payout`, val: `+$${fmtU(e.args.amount)}`, cls: "ice" });
+    lhEv.forEach(e => store[`lh_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Letter of Happiness`, val: `Verified`, cls: "green" });
+    skEv.forEach(e => store[`sk_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `LOH Instant Skip`, val: `-$1.00`, cls: "cyan" });
+    psEv.forEach(e => store[`ps_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `+24h Green Light Pass`, val: `-$2.00`, cls: "cyan" });
+    cpEv.forEach(e => store[`cp_${e.transactionHash}_${e.index||0}`] = { blk: e.blockNumber, idx: e.index||0, hash: e.transactionHash, lbl: `Competition Prize (#${e.args.place})`, val: `+$${fmtU(e.args.amount)}`, cls: "gold" });
+
+    saveCardCache(cache);
+    st.personalHistory = Object.values(store).sort((a, b) => (b.blk - a.blk) || (b.idx - a.idx));
+    renderPersonalHistoryDOM();
+  } catch (e) {
+    renderPersonalHistoryDOM();
+  }
+}
+
+function renderPersonalHistoryDOM() {
+  const box = $('myTxHistoryList');
+  if (!box) return;
+  if (!userAddr) {
+    box.innerHTML = `<div class="empty-row">Connect your wallet to view your personal transaction history.</div>`;
+    return;
+  }
+  if (!st.personalHistory.length) {
+    box.innerHTML = `<div class="empty-row">No personal transactions recorded for ${sAddr(userAddr)} yet.</div>`;
+    return;
+  }
+  box.innerHTML = st.personalHistory.slice(0, 30).map(it => `
+    <div class="tx-item">
+      <span>${it.lbl}</span>
+      <span><b class="${it.cls}">${it.val}</b> <a href="https://bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:5px">&#8599;</a></span>
+    </div>
+  `).join("");
 }
 
 // WRITE CALLS
@@ -414,10 +470,10 @@ async function doProvideHelp(baseUsd) {
     const baseWei = ethers.parseUnits(String(baseUsd), 18);
     await ensureApprove(s, ADDR_PROTOCOL, totWei);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    toast(`Booking $${baseUsd} Spot...`);
+    toast(`Submitting $${baseUsd} Provide Help...`);
     const tx = await proto.provideHelp(baseWei, sponsorAddr);
     await tx.wait();
-    toast(`+$${baseUsd} Spot Booked!`);
+    toast(`+$${baseUsd} Provide Help Confirmed!`);
     await refreshAll();
   } catch (e) { alert(cleanErr(e)); }
 }
@@ -436,7 +492,7 @@ async function freeLohTx() {
   const s = await getSignerVerified(); if (!s) return;
   try {
     const h = ($('lohHandleIn').value || sAddr(userAddr)).trim();
-    const m = ($('lohMsgIn').value || "Received payout on GHM21 V3!").trim();
+    const m = ($('lohMsgIn').value || "Received Get Help payout on GHM21!").trim();
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.submitLetterOfHappiness(h, m); await tx.wait();
     closeMod('lohModal'); toast("LOH Submitted!"); await refreshAll();
@@ -489,7 +545,7 @@ async function tipTx(id) {
 async function compActionTx() {
   const s = await getSignerVerified(); if (!s) return;
   const r = st.compRound, cp = st.compProg;
-  if (!r || !r.active) return alert("No active competition.");
+  if (!r || !r.active) return alert("No active competition right now.");
   try {
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     if (cp && Number(cp.roundId) === Number(r.roundId) && cp.entered && Number(cp.podiumSpot) >= 1) {
@@ -516,7 +572,75 @@ async function clearExcessTx() {
   try { const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s); const tx = await p.burnWaitingExcess(); await tx.wait(); toast("Excess Cleared!"); await refreshAll(); } catch (e) { alert(cleanErr(e)); }
 }
 
-// MONITOR / COORDINATOR ACTIONS
+// MONITOR / COORDINATOR ACTIONS (INCLUDING 1-CLICK PRESET COMPETITION ACTIVATION!)
+async function activatePresetComp(presetIdx) {
+  const pr = COMP_PRESETS[presetIdx];
+  if (!pr) return;
+  const s = await getSignerVerified(); if (!s) return;
+  try {
+    const totalPrizeUsd = pr.p1 + pr.p2 + pr.p3;
+    const availPool = st.vault ? numU(st.vault.compPool) : 0;
+
+    // Auto-fund Competition Pool if Vault.compPool needs the difference!
+    if (availPool < totalPrizeUsd) {
+      const shortfall = Math.ceil(totalPrizeUsd - availPool);
+      if (!confirm(`Competition Pool has $${availPool.toFixed(2)} and needs $${totalPrizeUsd} total prizes. Fund the $${shortfall} shortfall from your wallet and activate "${pr.title}" now?`)) return;
+      const fundWei = ethers.parseUnits(String(shortfall), 18);
+      await ensureApprove(s, ADDR_VAULT, fundWei);
+      const vaultWrite = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
+      toast(`Funding $${shortfall} to Comp Pool...`);
+      const fTx = await vaultWrite.fundVaultPool(3, fundWei);
+      await fTx.wait();
+    }
+
+    const cfg = {
+      targetDirects: pr.directs,
+      targetTeamVol: ethers.parseUnits(String(pr.vol), 18),
+      targetPromos: pr.promos,
+      firstPrize: ethers.parseUnits(String(pr.p1), 18),
+      secondPrize: ethers.parseUnits(String(pr.p2), 18),
+      thirdPrize: ethers.parseUnits(String(pr.p3), 18),
+      durationHours: pr.hrs
+    };
+    const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    toast(`Activating ${pr.title}...`);
+    const tx = await proto.startCompetitionRound(cfg);
+    await tx.wait();
+    toast(`${pr.title} is now LIVE!`);
+    await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
+}
+
+async function startCustomCompTx() {
+  const s = await getSignerVerified(); if (!s) return;
+  try {
+    const p1 = Number($('cfgP1').value || 50), p2 = Number($('cfgP2').value || 30), p3 = Number($('cfgP3').value || 20);
+    const need = p1 + p2 + p3;
+    const avail = st.vault ? numU(st.vault.compPool) : 0;
+    if (avail < need) {
+      const diff = Math.ceil(need - avail);
+      const fundWei = ethers.parseUnits(String(diff), 18);
+      await ensureApprove(s, ADDR_VAULT, fundWei);
+      const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
+      toast(`Topping up $${diff} to Comp Pool...`);
+      const ft = await v.fundVaultPool(3, fundWei);
+      await ft.wait();
+    }
+    const cfg = {
+      targetDirects: Number($('cfgDir').value || 3),
+      targetTeamVol: ethers.parseUnits(String($('cfgVol').value || 300), 18),
+      targetPromos: Number($('cfgPrm').value || 2),
+      firstPrize: ethers.parseUnits(String(p1), 18),
+      secondPrize: ethers.parseUnits(String(p2), 18),
+      thirdPrize: ethers.parseUnits(String(p3), 18),
+      durationHours: Number($('cfgHrs').value || 72)
+    };
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.startCompetitionRound(cfg); await tx.wait();
+    toast("Custom Competition Activated!"); await refreshAll();
+  } catch (e) { alert(cleanErr(e)); }
+}
+
 async function verifyPromoTx(id, ok) {
   const s = await getSignerVerified(); if (!s) return;
   const note = ok ? "Verified" : (prompt("Short rejection note:", "Lacks project relevance") || "Redo");
@@ -533,24 +657,6 @@ async function sponsorPoolTx(poolId) {
     const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
     const tx = await v.fundVaultPool(poolId, w); await tx.wait();
     toast("Vault Pool Funded!"); await refreshAll();
-  } catch (e) { alert(cleanErr(e)); }
-}
-
-async function startCompTx() {
-  const s = await getSignerVerified(); if (!s) return;
-  try {
-    const cfg = {
-      targetDirects: Number($('cfgDir').value || 3),
-      targetTeamVol: ethers.parseUnits(String($('cfgVol').value || 300), 18),
-      targetPromos: Number($('cfgPrm').value || 2),
-      firstPrize: ethers.parseUnits(String($('cfgP1').value || 50), 18),
-      secondPrize: ethers.parseUnits(String($('cfgP2').value || 30), 18),
-      thirdPrize: ethers.parseUnits(String($('cfgP3').value || 20), 18),
-      durationHours: Number($('cfgHrs').value || 72)
-    };
-    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.startCompetitionRound(cfg); await tx.wait();
-    toast("Competition Started!"); await refreshAll();
   } catch (e) { alert(cleanErr(e)); }
 }
 
@@ -572,7 +678,7 @@ function cleanErr(err) {
   if (r.includes("CooldownActive")) return "15-minute newcomer cooldown is active.";
   if (r.includes("CapExceeded")) return "Max $100 active spot limit reached.";
   if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
-  if (r.includes("InvalidState")) return "Note: Operations wallet cannot Provide Help to itself (switch to a member wallet), and confirm Vault is locked.";
+  if (r.includes("InvalidState")) return "Note: If a competition is already live, wait until it finishes (or switch to a member wallet to Provide Help).";
   return r.slice(0, 180);
 }
 
@@ -589,7 +695,7 @@ function renderHeaderAndDock(armedTouch = false) {
   $('hdrVolTxt').innerText = `${st.vol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
   $('hdrClearedTxt').innerText = `#${st.cleared}`;
   $('hdrVaultTxt').innerText = `$${st.vault ? fmtU(st.vault.burnerReady) : '0.00'}`;
-  if (st.lastAct > 0) $('hdrActTxt').innerText = `⚡ ${Math.max(0, Math.floor((now - st.lastAct)/60))}m ago • BNB`;
+  if (st.lastAct > 0) $('hdrActTxt').innerText = `${Math.max(0, Math.floor((now - st.lastAct)/60))}m ago • BNB`;
 
   const m = st.mem;
   $('lohNoticeBanner').style.display = m?.pendingLoh ? 'flex' : 'none';
@@ -610,62 +716,69 @@ function renderHeaderAndDock(armedTouch = false) {
     const s = Number(m.cooldownUntil) - now;
     $('phDynamicLine').innerHTML = `Newcomer Cooldown: <b class="cyan">${Math.floor(s/60)}m ${s%60}s</b>`;
   } else if (armedTouch) {
-    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selUsd} again</b>`;
+    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Get Help <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net) &bull; <b class="cyan">Tap $${selUsd} again</b>`;
   } else {
-    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Receive <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
+    $('phDynamicLine').innerHTML = `Pay <b>$${pay.toFixed(2)}</b> ($${selUsd} Card + $${fee} Fee) &rarr; Get Help <b class="green">$${get.toFixed(2)}</b> (+$${net.toFixed(2)} Net)`;
   }
+}
+
+// STRICT SINGLE-ROW BUILDER FOR ALL 3 STAGES
+function buildSingleLineAddresses(list, clsName, isSeedCard = false) {
+  const n = list.length;
+  const compactCls = n >= 4 ? " compact" : "";
+  return list.map((item, idx) => {
+    const me = userAddr && item.wallet.toLowerCase() === userAddr.toLowerCase();
+    const isGenesis = isSeedCard && st.ops && item.wallet.toLowerCase() === st.ops.toLowerCase();
+    const disp = isGenesis ? "Genesis Seed" : fitAddr(item.wallet, n);
+    const sep = idx < n - 1 ? `<span class="sep-dot">&bull;</span>` : "";
+    return `<span class="${clsName}${compactCls}${me ? ' me' : ''}" onclick="copyTxt('${item.wallet}')" title="${item.wallet}">${disp}<small>($${item.amt.toFixed(0)})</small></span>${sep}`;
+  }).join("");
 }
 
 function renderMarketplace() {
   const filled = Math.min(100, Math.max(0, st.filled));
   const left = Math.max(0, 100 - filled);
-  const pct = Math.min(100, Math.round(filled));
+  const pctFilled = Math.min(100, Math.round(filled));
+  const pctLeft = Math.max(0, 100 - pctFilled);
 
-  // STAGE 1: ACTIVE BOOKING CARD (#cardId + 1) — WITH TRANSLUCENT PROGRESS BAR FILLING LIVE!
-  const bookingId = st.cardId + 1;
-  $('bookingCardNum').innerText = bookingId;
-  $('bookingPctLbl').innerText = `${pct}% ($${filled.toFixed(0)} / $100)`;
-  $('bookingFillBar').style.width = `${pct}%`;
+  // STAGE 1: PROVIDE HELP CARD (#cardId + 1) — Live Translucent Progress Bar Inside!
+  const phCardId = st.cardId + 1;
+  $('phCardNum').innerText = phCardId;
+  $('phPctLbl').innerText = `${pctFilled}% ($${filled.toFixed(0)} / $100)`;
+  $('phFillBar').style.width = `${pctFilled}%`;
 
-  if (!st.bookingMembers.length) {
-    $('bookingInnerContent').innerHTML = `
-      <div class="c-left">
-        <span class="c-badge">#${bookingId}</span>
-        <span class="muted-xs">Open &mdash; tap $20&ndash;$100 above to book a spot</span>
+  if (!st.phContributors.length) {
+    $('phInnerRow').innerHTML = `
+      <div class="c-single-line">
+        <span class="c-badge">#${phCardId}</span>
+        <span class="muted-xs">Waiting for next $20&ndash;$100 Provide Help</span>
       </div>
-      <div class="c-status">$${left.toFixed(2)} Open</div>
+      <span class="c-right-pct">$${left.toFixed(0)} Open</span>
     `;
   } else {
-    const pills = st.bookingMembers.map(b => {
-      const me = userAddr && b.wallet.toLowerCase() === userAddr.toLowerCase();
-      return `<span class="m-pill ${me ? 'me' : ''}">${sAddr(b.wallet)}<small>($${b.amt.toFixed(0)})</small></span>`;
-    }).join(" &bull; ");
-    $('bookingInnerContent').innerHTML = `
-      <div class="c-left"><span class="c-badge">#${bookingId}</span>${pills}</div>
-      <div class="c-status">$${left.toFixed(2)} Open</div>
+    const phLine = buildSingleLineAddresses(st.phContributors, "addr-inline", false);
+    $('phInnerRow').innerHTML = `
+      <div class="c-single-line"><span class="c-badge">#${phCardId}</span>${phLine}</div>
+      <span class="c-right-pct">${pctFilled}% Filled</span>
     `;
   }
 
-  // STAGE 2: RECEIVING CARD (#cardId) — CALM DISPLAY OF RECIPIENTS BEING CLEARED
-  $('receivingCardNum').innerText = st.cardId;
-  $('receivingLeftLbl').innerText = `$${left.toFixed(2)} Left`;
+  // STAGE 2: GET HELP CARD (#cardId) — Strictly Single Line + Shows "X% Left" on Right!
+  $('ghCardNum').innerText = st.cardId;
+  const ghItems = st.ghRecipients.map(r => ({ wallet: r.wallet, amt: r.owed }));
+  const ghLine = ghItems.length
+    ? buildSingleLineAddresses(ghItems, "addr-inline", st.cardId === 1)
+    : `<span class="muted-xs">Syncing...</span>`;
 
-  const recPills = st.receivingMembers.map(r => {
-    const me = userAddr && r.wallet.toLowerCase() === userAddr.toLowerCase();
-    const isSeed = st.ops && r.wallet.toLowerCase() === st.ops.toLowerCase() && st.cardId === 1;
-    const lbl = isSeed ? "Genesis Seed" : sAddr(r.wallet);
-    return `<span class="m-pill ${me ? 'me' : ''}">${lbl}<small>($${r.owed.toFixed(0)})</small></span>`;
-  }).join(" &bull; ");
-
-  $('receivingCardBox').innerHTML = `
-    <div class="c-left">
+  $('ghCardBox').innerHTML = `
+    <div class="c-single-line">
       <span class="c-badge">#${st.cardId}</span>
-      ${recPills || '<span class="muted-xs">Syncing...</span>'}
+      ${ghLine}
     </div>
-    <div class="c-status">Receiving</div>
+    <span class="c-right-pct">${pctLeft}% Left</span>
   `;
 
-  // STAGE 3: COMPACT FLOWING COMPLETED CARDS + LIVE SEARCH (#CARD OR 0x WALLET)
+  // STAGE 3: COMPLETED GH CARDS — V2 Calm Muted Slate + Single Line + "100% Cleared ↗"
   const rawQuery = ($('cardSearchIn')?.value || "").trim().toLowerCase().replace(/^#/, "");
   const filteredDone = st.completedCards.filter(c => {
     if (!rawQuery) return true;
@@ -674,43 +787,23 @@ function renderMarketplace() {
   });
 
   if (!filteredDone.length) {
-    $('completedCardsList').innerHTML = `<div class="done-row"><div class="empty-row">${rawQuery ? 'No matching card or wallet found.' : 'Completed cards flow downward here with BscScan verification hashes.'}</div></div>`;
+    $('completedCardsList').innerHTML = `<div class="v2-done-card"><div class="empty-row">${rawQuery ? 'No matching card or wallet.' : 'Completed Get Help cards rest here at 100% Cleared.'}</div></div>`;
   } else {
     $('completedCardsList').innerHTML = filteredDone.slice(0, 25).map(c => {
       const mine = userAddr && c.members.some(m => m.wallet.toLowerCase() === userAddr.toLowerCase());
-      const memStr = c.members.map(m => `${sAddr(m.wallet)} <small>($${m.amt.toFixed(0)})</small>`).join(" &bull; ");
-      const hashTxt = c.txHash ? `Tx ${sHash(c.txHash)} &#8599;` : `BscScan &#8599;`;
+      const doneLine = buildSingleLineAddresses(c.members, "done-addr", c.cardId === 1);
       const hashUrl = c.txHash ? `https://bscscan.com/tx/${c.txHash}` : `https://bscscan.com/address/${ADDR_PROTOCOL}`;
       return `
-        <div class="done-row ${mine ? 'mine' : ''}">
-          <div class="done-left">
-            <span class="done-id">#${c.cardId}</span>
-            <span class="done-members">${memStr}</span>
+        <div class="v2-done-card ${mine ? 'mine' : ''}">
+          <div class="c-single-line">
+            <span class="done-badge">#${c.cardId}</span>
+            ${doneLine}
           </div>
-          <a href="${hashUrl}" target="_blank" rel="noopener" class="tx-hash-lnk" title="Verify on BscScan">${hashTxt}</a>
+          <a href="${hashUrl}" target="_blank" rel="noopener" class="done-cleared-lnk" title="Verify transaction on BscScan">100% Cleared &#8599;</a>
         </div>
       `;
     }).join("");
   }
-}
-
-function renderHistoryModal() {
-  const box = $('myTxHistoryList');
-  const fBtn = $('txFilterBtn');
-  if (!box) return;
-  if (fBtn) fBtn.innerText = (userAddr && showOnlyMyTx) ? "Showing: Mine" : "Showing: All";
-
-  const list = (userAddr && showOnlyMyTx)
-    ? st.liveEvents.filter(e => e.who && e.who.toLowerCase() === userAddr.toLowerCase())
-    : st.liveEvents;
-
-  const finalItems = list.length ? list : st.liveEvents;
-  box.innerHTML = finalItems.length ? finalItems.slice(0, 30).map(ev => `
-    <div class="tx-item">
-      <span><b class="${ev.cls}">[${ev.type}]</b> ${ev.txt}</span>
-      <span><b class="${ev.cls}">${ev.val}</b> <a href="https://bscscan.com/tx/${ev.hash}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:4px">&#8599;</a></span>
-    </div>
-  `).join("") : `<div class="empty-row">Listening for live BNB Smart Chain transactions...</div>`;
 }
 
 function renderModals() {
@@ -724,7 +817,7 @@ function renderModals() {
   $('dshNodeState').innerText = m?.pendingLoh ? "Pending LOH" : (m?.registered ? "Active" : "Ready");
   $('dshV2Pool').innerText = `$${v ? fmtU(v.v2BridgePool) : '0.00'}`;
   $('dshV2Got').innerText = `$${acc ? fmtU(acc.v2RebateClaimed) : '0.00'}`;
-  renderHistoryModal();
+  renderPersonalHistoryDOM();
 
   const rNames = ["Member", "Guider", "Leader", "Manager"];
   const rk = m ? Number(m.rank) : 0;
@@ -760,12 +853,33 @@ function renderModals() {
     $('vltS4').innerText = `$${fmtU(v.stream4PassesTips)}`;
   }
 
-  // Operations Monitor Control Panel
+  const cr = st.compRound, cp = st.compProg;
+  const compRunning = Boolean(cr && cr.active && Number(cr.endsAt) > now && Number(cr.winnersCount) < 3);
+
+  // V2-Style Operations Monitor & 1-Click Competition Selector
   if (st.isCoord) {
     $('monCardTxt').innerText = `#${st.cardId} (${Math.round(st.filled)}%)`;
     $('monResTxt').innerText = `$${v ? fmtU(v.burnerReady) : '0.00'}`;
     $('monWaitTxt').innerText = `$${st.waitEx.toFixed(2)}`;
     $('monCompTxt').innerText = `$${v ? fmtU(v.compPool) : '0.00'}`;
+    $('monActiveCompBadge').innerText = compRunning ? `Round #${Number(cr.roundId)} LIVE` : "Ready to Activate";
+
+    $('monPresetList').innerHTML = COMP_PRESETS.map((pr, idx) => {
+      const totPrize = pr.p1 + pr.p2 + pr.p3;
+      const isThisLive = compRunning && Number(cr.targetDirects) === pr.directs && Math.round(numU(cr.prizes[0])) === pr.p1;
+      return `
+        <div class="preset-row ${isThisLive ? 'live-round' : ''}">
+          <div class="preset-info">
+            <b>${pr.title} &mdash; <span class="gold">$${totPrize} Pool</span> ($${pr.p1}/$${pr.p2}/$${pr.p3})</b>
+            <small>Target: ${pr.directs} Directs &bull; $${pr.vol} Team Vol &bull; ${pr.promos} Promos</small>
+          </div>
+          <button class="sm-btn ${isThisLive ? 'gold' : ''}" ${compRunning ? 'disabled' : ''} onclick="activatePresetComp(${idx})">
+            ${isThisLive ? '● ONGOING' : 'Turn On'}
+          </button>
+        </div>
+      `;
+    }).join("");
+
     const pend = st.promos.filter(p => Number(p.status) === 0);
     $('monPendingPromos').innerHTML = pend.length ? pend.map(p => `
       <div class="feed-card">
@@ -776,11 +890,10 @@ function renderModals() {
     $('monOpsOnlyBox').style.display = (userAddr && st.ops && userAddr.toLowerCase() === st.ops.toLowerCase()) ? 'flex' : 'none';
   }
 
-  const cr = st.compRound, cp = st.compProg;
   if (cr && Number(cr.roundId) > 0) {
-    $('cmpTitle').innerText = `Round #${Number(cr.roundId)} ${cr.active ? '(LIVE)' : '(Ended)'}`;
+    $('cmpTitle').innerText = `Round #${Number(cr.roundId)} ${compRunning ? '● LIVE' : '(Ended)'}`;
     $('cmpEscrow').innerText = `Escrow: $${v ? fmtU(v.compEscrow) : '0.00'}`;
-    $('cmpDesc').innerText = `Target: ${Number(cr.targetDirects)}+ Dir • $${numU(cr.targetTeamVol).toFixed(0)}+ Vol • ${Number(cr.targetPromos)}+ Promos`;
+    $('cmpDesc').innerText = `Target: ${Number(cr.targetDirects)}+ Directs • $${numU(cr.targetTeamVol).toFixed(0)}+ Team Vol • ${Number(cr.targetPromos)}+ Promos`;
     $('cmpP1').innerText = `$${numU(cr.prizes[0]).toFixed(0)}`;
     $('cmpP2').innerText = `$${numU(cr.prizes[1]).toFixed(0)}`;
     $('cmpP3').innerText = `$${numU(cr.prizes[2]).toFixed(0)}`;
@@ -803,7 +916,7 @@ function renderModals() {
     if (spot >= 1 && cr.claimed[spot - 1]) { btn.innerText = "Claimed ✓"; btn.disabled = true; }
     else if (spot >= 1) { btn.innerText = `Claim #${spot} Prize!`; btn.disabled = false; }
     else if (ent) { btn.innerText = "Auto-Tracking ✓"; btn.disabled = true; }
-    else { btn.innerText = "Enter Free"; btn.disabled = !cr.active; }
+    else { btn.innerText = "Enter Free"; btn.disabled = !compRunning; }
   }
 }
 
@@ -821,10 +934,10 @@ function drawCert() {
   ctx.fillStyle = "#05080B"; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "#00FFA3"; ctx.lineWidth = 3; ctx.strokeRect(24, 24, W - 48, H - 48);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#00FFA3"; ctx.font = "800 15px monospace"; ctx.fillText("GHM21 V3 // MARKETPLACE PROTOCOL", W/2, 95);
+  ctx.fillStyle = "#00FFA3"; ctx.font = "800 15px monospace"; ctx.fillText("GHM21 // MUTUAL AID MARKETPLACE PROTOCOL", W/2, 95);
   ctx.fillStyle = "#FFF"; ctx.font = "900 34px system-ui, sans-serif"; ctx.fillText("CERTIFICATE OF LEADERSHIP", W/2, 150);
   ctx.fillStyle = "#FFD700"; ctx.font = "900 36px system-ui, sans-serif"; ctx.fillText((($('certNameIn')?.value || "GHM21 LEADER").trim()).toUpperCase(), W/2, 235);
-  ctx.fillStyle = "#7F90A4"; ctx.font = "700 16px monospace"; ctx.fillText(`WALLET: ${userAddr ? sAddr(userAddr) : '0x...'} • RANK: ${rNames[rk]}`, W/2, 300);
+  ctx.fillStyle = "#7B8C9E"; ctx.font = "700 16px monospace"; ctx.fillText(`WALLET: ${userAddr ? sAddr(userAddr) : '0x...'} • RANK: ${rNames[rk]}`, W/2, 300);
   ctx.fillStyle = "#00FFA3"; ctx.font = "800 13px monospace"; ctx.fillText("CODE IS LAW • TRANSPARENCY IS TRUST", W/2, 510);
 }
 function dlCert() { drawCert(); const a = document.createElement('a'); a.download = "GHM21_Certificate.png"; a.href = $('certCv').toDataURL("image/png"); a.click(); }
