@@ -1,10 +1,11 @@
 :root {
   --bg: #05080B;
-  --panel: #0A0F15;
-  --card: #0F161E;
-  --v2-faded-bg: #0B1016;
-  --v2-faded-text: #7D8FA3;
-  --v2-faded-sub: #596A7D;
+  --panel: #0D1219;
+  --card: #10171F;
+  --v2-faded-bg: #10171F;
+  --v2-faded-border: #23272E;
+  --v2-faded-text: #8B8E91;
+  --v2-faded-sub: #51565D;
   --soft: rgba(255, 255, 255, 0.07);
   --green: #00FFA3;
   --cyan: #00D1FF;
@@ -124,6 +125,10 @@ html, body {
   background: var(--gold);
   color: #161100;
 }
+.v2-main-btn.cd-skip-state {
+  background: linear-gradient(135deg, #00D1FF, #00FFA3);
+  color: #041512;
+}
 
 .ph-v2-subrow {
   display: flex;
@@ -154,27 +159,27 @@ html, body {
 .sec-svg { width: 13px; height: 13px; flex-shrink: 0; }
 .dot-green { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; box-shadow: 0 0 6px var(--green); }
 
-/* UNIFIED SINGLE-LINE MARKETPLACE CARDS */
+/* UNIFIED MARKETPLACE CARDS (WRAPS CLEANLY ON SMALL PHONES WITH ZERO ADDRESS COMPRESSION) */
 .u-card {
   position: relative;
   overflow: hidden;
   background: var(--card);
-  border: 1px solid var(--soft);
+  border: 1px solid var(--v2-faded-border);
   border-radius: 8px;
-  height: 40px;
-  padding: 0 10px;
+  min-height: 40px;
+  height: auto;
+  padding: 7px 11px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
   font-family: monospace;
-  white-space: nowrap;
 }
 
 /* Stage 1: Provide Help Card (Moving Progress Bar Inside) */
 .ph-progress-card {
-  border-color: rgba(0, 255, 163, 0.46);
+  border-color: rgba(0, 255, 163, 0.48);
   padding: 0;
 }
 .card-fill-layer {
@@ -182,7 +187,7 @@ html, body {
   top: 0;
   left: 0;
   bottom: 0;
-  background: linear-gradient(90deg, rgba(0, 255, 163, 0.22), rgba(0, 209, 255, 0.16));
+  background: linear-gradient(90deg, rgba(0, 255, 163, 0.20), rgba(0, 209, 255, 0.14));
   border-right: 2px solid var(--green);
   transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
@@ -192,100 +197,81 @@ html, body {
   position: relative;
   z-index: 2;
   width: 100%;
-  height: 100%;
-  padding: 0 10px;
+  min-height: 40px;
+  padding: 7px 11px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+  gap: 8px;
 }
 
-/* Stage 2: Unified Get Help Card (All Card Members Together + Live Remaining Status) */
+/* Stage 2: Getting Help Card (All Card Members Together + Live Remaining Counter) */
 .gh-unified-card {
-  border-color: rgba(0, 209, 255, 0.36);
+  border-color: rgba(0, 209, 255, 0.38);
   background: linear-gradient(90deg, rgba(0, 209, 255, 0.055), var(--card) 65%);
 }
 
-/* Stage 3A: Stepped-Down Card Still Clearing Remaining Balance (Un-faded Amber/Cyan Highlight) */
+/* Stage 3A: Stepped-Down Card Still Clearing Remaining Balance */
 .u-card.stepped-clearing {
-  height: 36px;
+  min-height: 38px;
   background: linear-gradient(90deg, rgba(255, 215, 0, 0.05), var(--card) 65%);
-  border-color: rgba(255, 215, 0, 0.36);
+  border-color: rgba(255, 215, 0, 0.35);
 }
 
-/* Stage 3B: Calm Faded Completed V2 Card */
+/* Stage 3B: Exact V2 Surplus Queue Calm Card Style (#10171F bg, #23272E border, #8B8E91 text, #51565D sub) */
 .u-card.stepped-faded {
-  height: 36px;
+  min-height: 38px;
   background: var(--v2-faded-bg);
-  border-color: rgba(255, 255, 255, 0.04);
-  opacity: 0.64;
-  transition: opacity 0.16s, border-color 0.16s;
+  border: 1px solid var(--v2-faded-border);
+  transition: border-color 0.16s;
 }
 .u-card.stepped-faded:hover {
-  opacity: 0.92;
-  border-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(139, 142, 145, 0.38);
 }
 .u-card.mine {
-  border-color: rgba(0, 255, 163, 0.45) !important;
+  border-color: rgba(0, 255, 163, 0.42) !important;
 }
 
-/* SMART MOBILE-AWARE ADDRESS LINE & DENSITY SCALING (1 TO 5 MEMBERS ALWAYS FIT!) */
+/* FULL 0x802F...CF65 ADDRESS LIST (WRAPS NEATLY ON SMALL PHONES WITHOUT CHOPPING) */
 .c-single-line {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: nowrap;
-  white-space: nowrap;
+  gap: 4px 7px;
+  flex-wrap: wrap;
   min-width: 0;
   flex: 1;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.c-single-line::-webkit-scrollbar { display: none; }
-.c-single-line.dens-3 { gap: 4px; }
-.c-single-line.dens-4 { gap: 3.5px; }
-.c-single-line.dens-5 { gap: 3px; }
 
 .c-badge {
   font-size: 10.5px;
   font-weight: 800;
-  padding: 2px 5px;
+  padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--muted);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--v2-faded-text);
   flex-shrink: 0;
 }
 .ph-progress-card .c-badge { background: rgba(0, 255, 163, 0.16); color: var(--green); }
 .gh-unified-card .c-badge { background: rgba(0, 209, 255, 0.15); color: var(--cyan); }
 .stepped-clearing .c-badge { background: rgba(255, 215, 0, 0.14); color: var(--gold); }
-.stepped-faded .c-badge { background: rgba(255, 255, 255, 0.03); color: var(--v2-faded-sub); }
+.stepped-faded .c-badge { background: #161E27; color: #6E757C; }
 
 .addr-inline {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  color: #E2ECF6;
+  color: #DCE4EC;
   cursor: pointer;
-  flex-shrink: 0;
+  white-space: nowrap;
 }
-.stepped-faded .addr-inline { color: var(--v2-faded-text); font-weight: 600; }
-.addr-inline small { color: var(--muted); font-weight: 600; font-size: 10px; margin-left: 1px; }
+.stepped-faded .addr-inline { color: var(--v2-faded-text); font-weight: 700; }
+.addr-inline small { color: #6E7B8B; font-weight: 600; font-size: 10.5px; margin-left: 2px; }
 .stepped-faded .addr-inline small { color: var(--v2-faded-sub); }
 .addr-inline.me { color: var(--green) !important; }
 
-/* Progressive compact sizing as more wallets share one $100 card */
-.dens-2 .addr-inline { font-size: 11px; }
-.dens-3 .addr-inline { font-size: 10.5px; letter-spacing: -0.15px; }
-.dens-3 .addr-inline small { font-size: 9.5px; }
-.dens-4 .addr-inline { font-size: 10px; letter-spacing: -0.25px; }
-.dens-4 .addr-inline small { font-size: 9px; }
-.dens-5 .addr-inline { font-size: 9.5px; letter-spacing: -0.35px; }
-.dens-5 .addr-inline small { font-size: 8.8px; }
-
-.sep-dot { color: #4A5A6C; font-size: 9px; flex-shrink: 0; }
+.sep-dot { color: var(--v2-faded-sub); font-size: 10px; }
 
 .c-right-tag {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
   color: var(--green);
   flex-shrink: 0;
@@ -295,7 +281,7 @@ html, body {
 
 .card-status-lnk {
   text-decoration: none;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
   flex-shrink: 0;
   white-space: nowrap;
@@ -304,18 +290,45 @@ html, body {
 .card-status-lnk:hover { color: var(--cyan); }
 .card-status-lnk.rem-pending { color: var(--gold); font-weight: 800; }
 
+/* SEARCH INPUT WITH INSIDE RIGHT CLICKABLE CLEAR (X) BUTTON */
+.search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 158px;
+  flex-shrink: 0;
+}
 .search-in {
-  background: #070B10;
-  border: 1px solid rgba(255,255,255,0.07);
-  color: #C8D4E2;
+  background: #090D12;
+  border: 1px solid var(--v2-faded-border);
+  color: #D0D7DE;
   font-family: monospace;
   font-size: 11px;
-  padding: 4px 8px;
+  padding: 5px 24px 5px 8px;
   border-radius: 6px;
-  width: 140px;
+  width: 100%;
   outline: none;
 }
 .search-in:focus { border-color: var(--cyan); }
+.search-clear-x {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  color: #9DA7B3;
+  font-size: 10px;
+  line-height: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.search-clear-x:hover { background: rgba(255, 51, 102, 0.25); color: #FFF; }
 
 /* INNER SCROLLABLE COMPLETED STREAM (PAGE & FOOTER STAY LOCKED) */
 .gh-stream {
@@ -413,16 +426,37 @@ html, body {
   .ph-v2-row { flex-wrap: wrap; }
   .v2-main-btn { width: 100%; }
   .amt-btn { padding: 7px 9px; font-size: 12.5px; }
-  .search-in { width: 120px; }
-  .u-card, .card-inner-row { padding: 0 8px; gap: 5px; }
-  .c-badge { font-size: 9.5px; padding: 1px 4px; }
-  .dens-1 .addr-inline { font-size: 11px; }
-  .dens-2 .addr-inline { font-size: 10.5px; letter-spacing: -0.2px; }
-  .dens-3 .addr-inline { font-size: 9.8px; letter-spacing: -0.3px; }
-  .dens-4 .addr-inline { font-size: 9.3px; letter-spacing: -0.35px; }
-  .dens-5 .addr-inline { font-size: 8.9px; letter-spacing: -0.4px; }
-  .c-right-tag, .card-status-lnk { font-size: 10px; }
-  .r-meta { font-size: 10px; }
+  .search-wrap { width: 138px; }
+  .u-card, .card-inner-row { padding: 7px 9px; gap: 6px; }
+  .addr-inline { font-size: 11px; }
+  .addr-inline small { font-size: 10px; }
+  .c-right-tag, .card-status-lnk { font-size: 10.5px; }
 }
-
 @media (max-height: 460px) { html, body { height: auto; min-height: 100dvh; overflow-y: auto; } .main-wrap, .market-box { overflow: visible; } .gh-stream { max-height: 220px; } }
+
+.closer-pill {
+  font-family: monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gold);
+  background: rgba(255, 215, 0, 0.10);
+  border: 1px solid rgba(255, 215, 0, 0.30);
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.closer-pill.hot {
+  background: rgba(255, 215, 0, 0.18);
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.22);
+}
+.rot-subline {
+  font-family: monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}

@@ -42,7 +42,7 @@
   <section class="pulse-bar">
     <div class="pulse-metric"><span>VOLUME:</span><b class="green" id="hdrVolTxt">0.00 USDT</b></div>
     <div class="pulse-divider"></div>
-    <div class="pulse-metric"><span>CLEARED:</span><b class="cyan" id="hdrClearedTxt">#0</b></div>
+    <div class="pulse-metric"><span>ROTATED:</span><b class="cyan" id="hdrClearedTxt">#0</b></div>
     <div class="pulse-divider"></div>
     <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">$0.00</b></div>
     <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
@@ -62,44 +62,40 @@
     </div>
 
     <div class="ph-v2-subrow">
-      <span id="phDynamicLine">Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get Help <b class="green">$26.00</b> (+$3.00 Net)</span>
+      <span id="phDynamicLine">Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get Help <b class="green">$25.00</b> (+$2.00 Net)</span>
       <span class="cyan-mono" id="phOpenTxt">Open: $100.00</span>
     </div>
   </section>
 
-  <!-- 3-STAGE UNIFIED CARD MARKETPLACE (LOCKED PAGE + INNER SCROLLABLE COMPLETED CARDS) -->
+  <!-- SINGLE-LANE 1:1 ROTATING CARD MARKETPLACE (1 LIVE $100 CARD + COMPLETED HISTORY) -->
   <section class="panel market-box">
 
-    <!-- STAGE 1: PROVIDE HELP CARD (MOVING PROGRESS BAR INSIDE THIS UNIFIED CARD) -->
+    <!-- LIVE ROTATING $100 CARD (1 PH = 1 GH + VAULT PROFIT TOP-UP + $1 CLOSER BONUS) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
-        PROVIDE HELP CARD #<span id="phCardNum">2</span>
+        LIVE ROTATING CARD #<span id="phCardNum">2</span> &mdash; <span id="phPctLbl">0% ($0 / $100)</span>
       </span>
-      <span class="cyan-mono" id="phPctLbl">0% ($0 / $100)</span>
+      <span class="closer-pill" id="closerHeaderBadge">&#127942; Finish Card = +$1.00 Bonus!</span>
     </div>
     <div class="u-card ph-progress-card" id="phCardBox">
       <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
       <div class="card-inner-row" id="phInnerRow"></div>
     </div>
-
-    <!-- STAGE 2: GET HELP CARD (ONE UNIFIED CARD HOLDING ALL ITS MEMBERS + LIVE REMAINING COUNTER) -->
-    <div class="mkt-hdr sub-gap">
-      <span class="gh-title">
-        <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v8m0 0l-3-3m3 3l3-3M2.5 12.5h11"/></svg>
-        GET HELP CARD #<span id="ghCardNum">1</span>
-      </span>
-      <span class="top-lbl" id="ghHdrHint">INSTANT WALLET PAYOUT</span>
+    <div class="rot-subline" id="receivingSubLine">
+      1:1 Instant Payout Target: <b class="cyan" id="recTargetTxt">Card #1 &bull; Vault Reserve ($100)</b>
     </div>
-    <div class="u-card gh-unified-card" id="ghCardBox"></div>
 
-    <!-- STAGE 3: SCROLLABLE STEPPED-DOWN CARDS (PARTIAL CLEARING IF ANY + FADED COMPLETED CARDS) -->
+    <!-- COMPLETED CARDS (1 PH = 1 GH • 100% PAID + V2 SURPLUS CALM PALETTE) -->
     <div class="mkt-hdr sub-gap">
       <span class="done-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
-        COMPLETED GH CARDS
+        COMPLETED CARDS (1 PH = 1 GH &bull; 100% PAID)
       </span>
-      <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # or 0x..." oninput="renderMarketplace()">
+      <div class="search-wrap">
+        <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # or 0x..." oninput="onSearchInput()">
+        <button type="button" class="search-clear-x" id="clearSearchBtn" onclick="clearCardSearch()" title="Clear search" style="display:none">&#10005;</button>
+      </div>
     </div>
     <div class="gh-stream" id="completedCardsStream"></div>
 
@@ -128,8 +124,8 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832" target="_blank" rel="noopener" class="contract-lnk">0xa998...6832 &#8599;</a>
-    <button class="copy-ic" onclick="copyTxt('0xa998BF2D3F391FE4d35Fda751451df1De0Ea6832', this)" title="Copy">&#10697;</button>
+    <a href="https://bscscan.com/address/0x434ba388f2C525Cf2F8C38b132B2A93278ACff65" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x434b...ff65 &#8599;</a>
+    <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
 
@@ -141,11 +137,15 @@
       <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
       <div class="m-stat"><span>Total PH</span><b id="dshTotPh">$0.00</b></div>
       <div class="m-stat"><span>Total GH</span><b class="green" id="dshTotGh">$0.00</b></div>
-      <div class="m-stat"><span>Expected GH</span><b class="ice" id="dshActiveOwed">$0.00</b></div>
+      <div class="m-stat"><span>Active 1:1 + Closer</span><b class="ice" id="dshActiveOwed">$0.00</b></div>
     </div>
     <div class="dash-strip">
       <span>Status: <b id="dshNodeState" class="green">Ready</b></span>
       <button class="sm-btn cyan" id="mintBtn" onclick="mintMockUsdt(this)">+1,000 Mock USDT</button>
+    </div>
+    <div class="inner-box row-sb">
+      <span><b>Active Cap:</b> <b class="cyan" id="dshCapTxt">$100 (1 Card)</b></span>
+      <button class="sm-btn" id="dualPassBtn" onclick="buyDualPassTx(this)">+Dual-Card Pass ($2)</button>
     </div>
     <div class="inner-box row-sb">
       <span><b>V2 Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshV2Pool">$0.00</b> &bull; Got: <b id="dshV2Got">$0.00</b></span>
@@ -222,7 +222,7 @@
       </div>
       <div class="row-sb" style="margin-top:6px">
         <span class="muted-xs" id="cmpProg">Progress: &mdash;</span>
-        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Enter Free</button>
+        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Buy Ticket ($2)</button>
       </div>
     </div>
   </div>
@@ -234,8 +234,8 @@
     <div class="modal-hdr"><b>Permanently Locked V3 Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Vault Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
-      <div class="m-stat"><span>Excess Cleared</span><b class="green" id="vltCleared">$0.00</b></div>
-      <div class="m-stat"><span>Waiting Excess</span><b class="cyan" id="vltWait">$0.00</b></div>
+      <div class="m-stat"><span>Profit Paid Out</span><b class="green" id="vltCleared">$0.00</b></div>
+      <div class="m-stat"><span>Unit Payout</span><b class="cyan" id="vltWait">$25.00</b></div>
       <div class="m-stat"><span>90d Safety</span><b id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
@@ -247,8 +247,8 @@
         <div class="m-stat"><span>Passes</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x0f5759592962Bdb39ac9f936BA50e5DAbb55208f" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x0f57...208f (Locked &#10003;)</a></span>
-        <button class="sm-btn" onclick="clearExcessTx(this)">Clear Excess Now</button>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x195b67C55D858cA458dA7Fc0E5788eCdC9369D0b" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x195b...9D0b (Locked &#10003;)</a></span>
+        <button class="sm-btn" onclick="clearExcessTx(this)">Sweep 48h Idle</button>
       </div>
     </div>
   </div>
@@ -260,9 +260,9 @@
     <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
 
     <div class="mini-grid4">
-      <div class="m-stat"><span>GH Card</span><b class="green" id="monCardTxt">#1</b></div>
+      <div class="m-stat"><span>Live Card</span><b class="green" id="monCardTxt">#2</b></div>
       <div class="m-stat"><span>Vault Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
-      <div class="m-stat"><span>Waiting Excess</span><b class="cyan" id="monWaitTxt">$0.00</b></div>
+      <div class="m-stat"><span>Unit Payout</span><b class="cyan" id="monWaitTxt">$25.00</b></div>
       <div class="m-stat"><span>Comp Pool</span><b class="gold" id="monCompTxt">$0.00</b></div>
     </div>
 
@@ -271,7 +271,7 @@
       <div class="copy-bar">
         <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
         <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp Pool</button>
-        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Clear Excess</button>
+        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep Idle</button>
       </div>
     </div>
 
@@ -323,10 +323,10 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Mutual Aid Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Unified Cards:</b> Select $20&ndash;$100 and tap Provide Help. All contributors on a $100 card stay together as one card from Provide Help &rarr; Get Help &rarr; Completed GH Cards.</div>
-      <div><b>2. Get Help &amp; Paid Out:</b> Every contribution clears active Get Help rows directly to recipient wallets, then rests below in calm completed rows with BscScan links.</div>
-      <div><b>3. Cycle USDT Approval:</b> Approves a safe single-cycle cap (118 USDT) instead of unlimited wallet permissions.</div>
-      <div><b>4. Mutual Aid Return:</b> Pay $23 ($20 PH + $3 Fee) &rarr; Get Help $26 (+$3 Net). Mandatory LOH + 15m fairness cooldown after payout.</div>
+      <div><b>1. Single Rotating $100 Card (1 PH = 1 GH):</b> One live $100 card rotates 1-for-1 with zero waiting queue. Closing the final spot on any card wins an instant <b class="gold">+$1.00 Card Closer Bonus</b>!</div>
+      <div><b>2. Net Wallet Return:</b> Pay $23 ($20 Card + $3 Fee) &rarr; Receive <b class="green">$25.00 Net</b> directly to wallet (+$2.00 Net per $20 unit / +$10.00 per $100 card), while $0.50 recycles automatically into the Vault Excess Burner.</div>
+      <div><b>3. Vault Accelerators:</b> Mandatory LOH ($0 Free or $1 Skip) + 15m cooldown ($1 Instant Skip), 12h newcomer Green Light (+24h via Promo or $2 Pass), $2 Dual-Card Pass, $2 Self-Funding Comp Ticket, and 48h idle Manager sweep.</div>
+      <div><b>4. Safe Cycle Approval:</b> Uses a bounded cycle allowance (235 USDT) instead of unlimited wallet approvals.</div>
     </div>
   </div>
 </div>
@@ -340,7 +340,7 @@
     </div>
 
     <div class="dash-strip">
-      <span>Get Help Earned: <b class="green" id="lohEarnedBadge">+$26.00 USDT</b></span>
+      <span>Get Help Earned: <b class="green" id="lohEarnedBadge">+$25.00 USDT</b></span>
       <span class="tag-green" id="lohDateBadge">Today</span>
     </div>
 
