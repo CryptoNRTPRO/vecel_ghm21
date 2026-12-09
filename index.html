@@ -61,7 +61,7 @@
     </div>
 
     <div class="ph-v2-subrow">
-      <span id="phDynamicLine">R1/3: Pay <b>$20.00</b> &rarr; Instant <b class="cyan">$3.00</b> Rebate (15%) + Listed <b class="green">$13.00</b> (65%)</span>
+      <span id="phDynamicLine">R1/3: Pay <b>$20.00</b> &rarr; Instant <b class="cyan">$3.00</b> Rebate (15%) + Listed <b class="green">$13.00</b> (65%) &bull; Circle: <b class="green">+$4.00</b></span>
       <span class="cyan-mono" id="phOpenTxt">Circle: R1/3</span>
     </div>
   </section>
@@ -75,7 +75,7 @@
         <i class="dot-green"></i>
         LIVE 1:1 CARD #<span id="phCardNum">1</span> &mdash; <span id="phPctLbl">1 PH = 1 GH</span>
       </span>
-      <span class="closer-pill" id="closerHeaderBadge">Elastic Vault: 65% Rate</span>
+      <span class="closer-pill" id="closerHeaderBadge">Recommit: +40% ($14)</span>
     </div>
     <div class="u-card ph-progress-card" id="phCardBox">
       <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
@@ -123,7 +123,7 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0x734e9ed4cA0972762535141Ef736FAf6F795754A" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x734e...754A &#8599;</a>
+    <a href="https://bscscan.com/address/0x326e51c60a30c2f15159b3491328F93c18BbcA2D" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x326e...cA2D &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
@@ -234,7 +234,7 @@
     <div class="mini-grid4">
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
       <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
-      <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">65%</b></div>
+      <div class="m-stat"><span>Recommit Markup</span><b class="cyan" id="vltWait">+40%</b></div>
       <div class="m-stat"><span>90d Safety</span><b id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
@@ -246,7 +246,7 @@
         <div class="m-stat"><span>Passes/Tips</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x1Eb056783024168B26183c05daA968b46A763Ac2" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x1Eb0...3Ac2 (Locked &#10003;)</a></span>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xf75762227248A7Fcbe78f0dFd8193C299A17Ca8b" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xf757...Ca8b (Locked &#10003;)</a></span>
         <button class="sm-btn" onclick="clearExcessTx(this)">Sweep &amp; Sync</button>
       </div>
     </div>
@@ -323,8 +323,8 @@
     <div class="modal-hdr"><b>GHM21 Single-Line 3-Round Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
       <div><b>1. One Single Line (1 PH = 1 GH, Zero Surplus Line):</b> Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. When a larger PH clears a smaller #1, excess parks in the Elastic Vault; when a smaller PH/Recommit hits a larger #1, the Vault tops up the difference automatically!</div>
-      <div><b>2. 3-Round Circle Profit (Paid Re-Entry Only):</b> After your #1 card clears, submit LOH ($0 Free or $1 Skip) to unlock Rounds 2 &amp; 3 at <b class="cyan">50% Flat</b> (5% internal fee) for <b class="green">65%</b> listing ($20 Circle: $40 total paid &rarr; $42 returned = +$2 Net | $100 Circle: $200 &rarr; $210 = +$10 Net).</div>
-      <div><b>3. 5 Built-In Vault Safeguards:</b> Zero-freeze partial-fill fallback, dynamic Vault tier gates ($20/$50 open; $100 @ $150 Vault; $500 @ $1,000 Vault), 55% recommit auto-brake below $50 Vault, 2.5% recommit Vault stream, and 48h idle Manager sweep.</div>
+      <div><b>2. 3-Round Circle Profit (Paid Re-Entry Only):</b> After your #1 card clears, submit LOH ($0 Free or $1 Skip) to unlock Rounds 2 &amp; 3 at <b class="cyan">50% Flat</b> (5% internal fee) listed at <b class="green">+40% ($14 on $10)</b> &mdash; $20 Circle: $40 paid &rarr; $44 returned (<b class="green">+$4 Net</b>) | $100 Circle: $200 &rarr; $220 (<b class="green">+$20 Net</b>).</div>
+      <div><b>3. 5 Built-In Vault Safeguards:</b> Zero-freeze partial-fill fallback, dynamic Vault tier gates ($20/$50 open; $100 @ $150 Vault; $500 @ $1,000 Vault), profit-only V1 +30% ($13 on $10 = +$2 Net) safety floor below $50 Vault, 2.5% recommit Vault stream, and 48h idle Manager sweep.</div>
       <div><b>4. Safe Cycle Approval:</b> Uses a bounded cycle allowance (210 USDT, or exact tier for $500) instead of unlimited wallet approvals.</div>
     </div>
   </div>

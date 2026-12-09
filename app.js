@@ -2,8 +2,8 @@ const $ = id => document.getElementById(id);
 
 // LIVE DEPLOYED GHM21 V3 v10 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0x1Eb056783024168B26183c05daA968b46A763Ac2";
-const ADDR_PROTOCOL = "0x734e9ed4cA0972762535141Ef736FAf6F795754A";
+const ADDR_VAULT    = "0xf75762227248A7Fcbe78f0dFd8193C299A17Ca8b";
+const ADDR_PROTOCOL = "0x326e51c60a30c2f15159b3491328F93c18BbcA2D";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -25,7 +25,7 @@ const LOG_RPCS = [
 // Bounded Cycle Approval (210 USDT covers full $100 3-round circle [$100+$50+$50] + skips; scales cleanly if $500 selected)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("210", 18);
 
-const CACHE_KEY      = "ghm21_v3_v18_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const CACHE_KEY      = "ghm21_v3_v19_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY   = "ghm21_v3_wal_kind";
 const WAL_ADDR_KEY   = "ghm21_v3_wal_addr";
 const WAL_MANUAL_OFF = "ghm21_v3_wal_off";
@@ -107,7 +107,7 @@ let st = {
   tailCardId: 1,
   cleared: 0,
   maxTier: 50,
-  recommitPct: 65,
+  recommitPct: 70,
   lastAct: 0,
   usdtBal: 0,
   mem: null,
@@ -273,9 +273,10 @@ function detectDefaultCountry() {
 function getLatestTurnEarnedUsd() {
   if (st.lastCycleEarnedUsd && st.lastCycleEarnedUsd >= 1) return st.lastCycleEarnedUsd;
   const tier = st.mem ? numU(st.mem.circleTier) : 0;
-  if (tier >= 20) return tier * 0.65;
+  const rnd = st.mem ? Number(st.mem.circleRound) : 0;
+  if (tier >= 20) return rnd === 1 ? (tier * 0.65) : ((tier * st.recommitPct) / 100);
   const tot = st.acc ? numU(st.acc.totalPayoutReceived) : 0;
-  return tot >= 1 ? tot : 13;
+  return tot >= 1 ? tot : 14;
 }
 
 function refreshLohAutoText() {
@@ -616,7 +617,7 @@ async function refreshAll() {
     st.tailCardId = Number(snap.tailCardId);
     st.cleared = Number(snap.cardsCleared);
     st.maxTier = Math.max(50, Math.round(numU(snap.unlockedMaxTier)));
-    st.recommitPct = Number(snap.currentRecommitPct) || 65;
+    st.recommitPct = Number(snap.currentRecommitPct) || 70;
     st.lastAct = Number(snap.lastActivityTime);
     st.mem = snap.member;
     st.acc = snap.accounting;
@@ -1149,17 +1150,21 @@ function renderHeaderAndDock() {
     const nextR = cRnd + 1;
     const pay50 = cTier / 2;
     const listTarget = (cTier * st.recommitPct) / 100;
+    const markupPct = Math.round((st.recommitPct - 50) * 2); // 70% of tier = +40% on 50% recommit; 65% of tier = +30% on 50% recommit
     mainBtn.innerText = `Recommit R${nextR}/3 ($${pay50})`;
     mainBtn.classList.add('recommit-state');
     mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `R${nextR}/3 ($${cTier} Circle): Pay <b>$${pay50.toFixed(2)}</b> (50% Flat, 5% Internal Fee) &rarr; Listed <b class="green">$${listTarget.toFixed(2)}</b> (${st.recommitPct}%)`;
+    $('phDynamicLine').innerHTML = `R${nextR}/3 ($${cTier} Circle): Pay <b>$${pay50.toFixed(2)}</b> (5% Internal Fee) &rarr; Listed <b class="green">$${listTarget.toFixed(2)}</b> (+${markupPct}% on $${pay50})`;
   } else {
     const reb15 = selUsd * 0.15;
     const list65 = selUsd * 0.65;
-    const netCircle = selUsd * 0.10; // at 65% all 3 rounds: $40 in -> $42 out = +$2 (+10% of tier)
+    // Standard (+40% recommit = $14 on $10): 15% + 65% + 70% + 70% - 200% = +20% of tier (+$4 on $20 | +$20 on $100)
+    // V1 Floor (+30% recommit = $13 on $10): 15% + 65% + 65% + 65% - 200% = +10% of tier (+$2 on $20 | +$10 on $100)
+    const netCircle = st.recommitPct >= 70 ? (selUsd * 0.20) : (selUsd * 0.10);
+    const stdNet = selUsd * 0.20;
     mainBtn.innerText = `Provide Help ($${selUsd}) • R1/3`;
     mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `R1/3: Pay <b>$${selUsd.toFixed(2)}</b> &rarr; Instant <b class="cyan">$${reb15.toFixed(2)}</b> Rebate (15%) + Listed <b class="green">$${list65.toFixed(2)}</b> (65%) &bull; Circle: <b class="green">+$${netCircle.toFixed(2)}</b>`;
+    $('phDynamicLine').innerHTML = `R1/3: Pay <b>$${selUsd.toFixed(2)}</b> &rarr; Instant <b class="cyan">$${reb15.toFixed(2)}</b> Rebate (15%) + Listed <b class="green">$${list65.toFixed(2)}</b> (65%) &bull; Circle: <b class="green">+$${(st.recommitPct >= 70 ? netCircle : stdNet).toFixed(2)}</b>`;
   }
 }
 
@@ -1189,11 +1194,11 @@ function renderMarketplace() {
   // Header Badge: Elastic Vault Rate & Tier Unlock Info
   const badge = $('closerHeaderBadge');
   if (badge) {
-    const autoBraked = st.recommitPct < 65;
-    badge.className = `closer-pill${autoBraked ? '' : ' hot'}`;
-    badge.innerText = autoBraked
-      ? `Auto-Brake: 55% (<$50 Vault)`
-      : `65% Full Rate • Max $${st.maxTier}`;
+    const onFloor = st.recommitPct < 70;
+    badge.className = `closer-pill${onFloor ? '' : ' hot'}`;
+    badge.innerText = onFloor
+      ? `V1 Safety Floor: +30% (<$50 Vault)`
+      : `Recommit +40% • Max $${st.maxTier}`;
   }
 
   // LINE 1: THE ONE ACTIVE #1 SEEKER CARD
@@ -1323,7 +1328,7 @@ function renderModals() {
   if (v) {
     $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
     $('vltCleared').innerText = `$${fmtU(v.totalElasticPaid)}`;
-    $('vltWait').innerText = `${st.recommitPct}%`;
+    $('vltWait').innerText = st.recommitPct >= 70 ? '+40% (70%)' : '+30% (65%)';
     $('vltSafe').innerText = `$${fmtU(v.safetyReserve)}`;
     $('vltS1').innerText = `$${fmtU(v.stream1RelayAndFees)}`;
     $('vltS2').innerText = `$${fmtU(v.stream2Matrix)}`;
