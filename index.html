@@ -42,51 +42,50 @@
   <section class="pulse-bar">
     <div class="pulse-metric"><span>VOLUME:</span><b class="green" id="hdrVolTxt">0.00 USDT</b></div>
     <div class="pulse-divider"></div>
-    <div class="pulse-metric"><span>ROTATED:</span><b class="cyan" id="hdrClearedTxt">#0</b></div>
+    <div class="pulse-metric"><span>CLEARED:</span><b class="cyan" id="hdrClearedTxt">#0</b></div>
     <div class="pulse-divider"></div>
     <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">$0.00</b></div>
     <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
   </section>
 
-  <!-- V2-STYLE COMPACT 2-ROW PROVIDE HELP & IN-BUTTON STATUS DOCK -->
+  <!-- V2-STYLE COMPACT 2-ROW 3-ROUND CIRCLE DOCK ($20 / $50 / $100 / $500) -->
   <section class="panel ph-dock">
     <div class="ph-v2-row">
       <div class="amt-pills-row">
-        <button class="amt-btn" id="amt_20" onclick="selectAmt(20)">$20</button>
-        <button class="amt-btn" id="amt_40" onclick="selectAmt(40)">$40</button>
-        <button class="amt-btn" id="amt_60" onclick="selectAmt(60)">$60</button>
-        <button class="amt-btn" id="amt_80" onclick="selectAmt(80)">$80</button>
-        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)">$100</button>
+        <button class="amt-btn selected" id="amt_20" onclick="selectAmt(20)">$20</button>
+        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)">$50</button>
+        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)" title="Unlocks at $150 Vault">$100</button>
+        <button class="amt-btn" id="amt_500" onclick="selectAmt(500)" title="Unlocks at $1,000 Vault">$500</button>
       </div>
-      <button class="v2-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help ($23)</button>
+      <button class="v2-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help ($20) &bull; R1/3</button>
     </div>
 
     <div class="ph-v2-subrow">
-      <span id="phDynamicLine">Pay <b>$23.00</b> ($20 Card + $3 Fee) &rarr; Get Help <b class="green">$25.00</b> (+$2.00 Net)</span>
-      <span class="cyan-mono" id="phOpenTxt">Open: $100.00</span>
+      <span id="phDynamicLine">R1/3: Pay <b>$20.00</b> &rarr; Instant <b class="cyan">$3.00</b> Rebate (15%) + Listed <b class="green">$13.00</b> (65%)</span>
+      <span class="cyan-mono" id="phOpenTxt">Circle: R1/3</span>
     </div>
   </section>
 
-  <!-- SINGLE-LANE 1:1 ROTATING CARD MARKETPLACE (1 LIVE $100 CARD + COMPLETED HISTORY) -->
+  <!-- SINGLE-LINE 1 PH = 1 GH MARKETPLACE (1 LIVE CARD + SCROLLABLE COMPLETED CARDS) -->
   <section class="panel market-box">
 
-    <!-- LIVE ROTATING $100 CARD (1 PH = 1 GH + VAULT PROFIT TOP-UP + $1 CLOSER BONUS) -->
+    <!-- LINE 1: THE ONE ACTIVE #1 SEEKER CARD (ELASTIC VAULT BRIDGES EXCESS IN & OUT) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
-        LIVE ROTATING CARD #<span id="phCardNum">2</span> &mdash; <span id="phPctLbl">0% ($0 / $100)</span>
+        LIVE 1:1 CARD #<span id="phCardNum">1</span> &mdash; <span id="phPctLbl">1 PH = 1 GH</span>
       </span>
-      <span class="closer-pill" id="closerHeaderBadge">&#127942; Finish Card = +$1.00 Bonus!</span>
+      <span class="closer-pill" id="closerHeaderBadge">Elastic Vault: 65% Rate</span>
     </div>
     <div class="u-card ph-progress-card" id="phCardBox">
       <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
       <div class="card-inner-row" id="phInnerRow"></div>
     </div>
     <div class="rot-subline" id="receivingSubLine">
-      1:1 Instant Payout Target: <b class="cyan" id="recTargetTxt">Card #1 &bull; Vault Reserve ($100)</b>
+      <span>Elastic Buffer: <b class="cyan" id="recTargetTxt">In &amp; Out Active &bull; Zero Surplus Line</b></span>
     </div>
 
-    <!-- COMPLETED CARDS (1 PH = 1 GH • 100% PAID + V2 SURPLUS CALM PALETTE) -->
+    <!-- LINE 2: INNER-SCROLLABLE COMPLETED CARDS (V2 CALM #10171F / #8B8E91 PALETTE + X CLEAR SEARCH) -->
     <div class="mkt-hdr sub-gap">
       <span class="done-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
@@ -103,7 +102,7 @@
 
 </main>
 
-<!-- FOOTER: [ VAULT ] + SOCIAL ICONS ON LEFT, CONTRACT ON RIGHT -->
+<!-- FIXED GOOGLE-STYLE FOOTER: [ VAULT ] + SOCIAL ICONS ON LEFT, CONTRACT ON RIGHT -->
 <footer class="foot-strip">
   <div class="foot-l">
     <span class="foot-btn" onclick="openMod('vaultModal')">[ Vault ]</span>
@@ -124,7 +123,7 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0x434ba388f2C525Cf2F8C38b132B2A93278ACff65" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x434b...ff65 &#8599;</a>
+    <a href="https://bscscan.com/address/0x734e9ed4cA0972762535141Ef736FAf6F795754A" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x734e...754A &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
@@ -135,17 +134,17 @@
     <div class="modal-hdr"><b>My Dashboard</b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
-      <div class="m-stat"><span>Total PH</span><b id="dshTotPh">$0.00</b></div>
-      <div class="m-stat"><span>Total GH</span><b class="green" id="dshTotGh">$0.00</b></div>
-      <div class="m-stat"><span>Active 1:1 + Closer</span><b class="ice" id="dshActiveOwed">$0.00</b></div>
+      <div class="m-stat"><span>Total Paid</span><b id="dshTotPh">$0.00</b></div>
+      <div class="m-stat"><span>Total Received</span><b class="green" id="dshTotGh">$0.00</b></div>
+      <div class="m-stat"><span>Circle Stage</span><b class="ice" id="dshActiveOwed">R1/3 &bull; 0&#127891;</b></div>
     </div>
     <div class="dash-strip">
-      <span>Status: <b id="dshNodeState" class="green">Ready</b></span>
+      <span>Status: <b id="dshNodeState" class="green">Ready for R1/3</b></span>
       <button class="sm-btn cyan" id="mintBtn" onclick="mintMockUsdt(this)">+1,000 Mock USDT</button>
     </div>
     <div class="inner-box row-sb">
-      <span><b>Active Cap:</b> <b class="cyan" id="dshCapTxt">$100 (1 Card)</b></span>
-      <button class="sm-btn" id="dualPassBtn" onclick="buyDualPassTx(this)">+Dual-Card Pass ($2)</button>
+      <span><b>Tier Gate:</b> <b class="cyan" id="dshCapTxt">Up to $50 Open</b></span>
+      <span class="tag-green" id="dshCardRefBadge">No Active Card</span>
     </div>
     <div class="inner-box row-sb">
       <span><b>V2 Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshV2Pool">$0.00</b> &bull; Got: <b id="dshV2Got">$0.00</b></span>
@@ -162,7 +161,7 @@
 <!-- POPUP 2: TEAM & MATRIX -->
 <div class="modal-backdrop" id="teamModal" onclick="if(event.target===this)closeMod('teamModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>My Team &amp; 5-Level Matrix</b><button class="x-btn" onclick="closeMod('teamModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b>My Team &amp; 5-Level Matrix (10% R1 + 1% Recommit)</b><button class="x-btn" onclick="closeMod('teamModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Rank</span><b class="cyan" id="tmRankTxt">Member</b></div>
       <div class="m-stat"><span>Directs</span><b id="tmDirTxt">0</b></div>
@@ -170,15 +169,15 @@
       <div class="m-stat"><span>Earned</span><b class="green" id="tmRefEarned">$0.00</b></div>
     </div>
     <div class="inner-box row-sb">
-      <span>24h Green Light: <b id="tmGreenTxt" class="green">&mdash;</b></span>
+      <span>Green Light Timer: <b id="tmGreenTxt" class="green">&mdash;</b></span>
       <button class="sm-btn cyan" id="passBtn" onclick="buyPassTx(this)">+24h Pass ($2)</button>
     </div>
     <div class="lvl5-row">
-      <div class="lv-box on" id="lv1"><span>L1</span><b>$0.60</b><small>Member</small></div>
-      <div class="lv-box" id="lv2"><span>L2</span><b>$0.15</b><small>Guider</small></div>
-      <div class="lv-box" id="lv3"><span>L3</span><b>$0.11</b><small>Leader</small></div>
-      <div class="lv-box" id="lv4"><span>L4</span><b>$0.07</b><small>Manager</small></div>
-      <div class="lv-box" id="lv5"><span>L5</span><b>$0.07</b><small>Manager</small></div>
+      <div class="lv-box on" id="lv1"><span>L1</span><b>6.0%</b><small>Member</small></div>
+      <div class="lv-box" id="lv2"><span>L2</span><b>1.5%</b><small>Guider</small></div>
+      <div class="lv-box" id="lv3"><span>L3</span><b>1.1%</b><small>Leader</small></div>
+      <div class="lv-box" id="lv4"><span>L4</span><b>0.7%</b><small>Manager</small></div>
+      <div class="lv-box" id="lv5"><span>L5</span><b>0.7%</b><small>Manager</small></div>
     </div>
     <div class="copy-bar">
       <input type="text" id="refLinkField" class="in-box" readonly value="https://ghm21.io/?ref=">
@@ -228,27 +227,27 @@
   </div>
 </div>
 
-<!-- POPUP 5: VAULT RESERVE -->
+<!-- POPUP 5: ELASTIC VAULT RESERVE -->
 <div class="modal-backdrop" id="vaultModal" onclick="if(event.target===this)closeMod('vaultModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>Permanently Locked V3 Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b>Permanently Locked Elastic V3 Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
     <div class="mini-grid4">
-      <div class="m-stat"><span>Vault Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
-      <div class="m-stat"><span>Profit Paid Out</span><b class="green" id="vltCleared">$0.00</b></div>
-      <div class="m-stat"><span>Unit Payout</span><b class="cyan" id="vltWait">$25.00</b></div>
+      <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
+      <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
+      <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">65%</b></div>
       <div class="m-stat"><span>90d Safety</span><b id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
-      <b>4 Non-Debt Vault Streams</b>
+      <b>4 Non-Debt Elastic Vault Inflow Streams</b>
       <div class="mini-grid4" style="margin-top:5px">
-        <div class="m-stat"><span>Checkout</span><b id="vltS1">$0.00</b></div>
+        <div class="m-stat"><span>Relay+2.5%</span><b id="vltS1">$0.00</b></div>
         <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
         <div class="m-stat"><span>LOH Skip</span><b id="vltS3">$0.00</b></div>
-        <div class="m-stat"><span>Passes</span><b id="vltS4">$0.00</b></div>
+        <div class="m-stat"><span>Passes/Tips</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x195b67C55D858cA458dA7Fc0E5788eCdC9369D0b" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x195b...9D0b (Locked &#10003;)</a></span>
-        <button class="sm-btn" onclick="clearExcessTx(this)">Sweep 48h Idle</button>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x1Eb056783024168B26183c05daA968b46A763Ac2" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x1Eb0...3Ac2 (Locked &#10003;)</a></span>
+        <button class="sm-btn" onclick="clearExcessTx(this)">Sweep &amp; Sync</button>
       </div>
     </div>
   </div>
@@ -260,9 +259,9 @@
     <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
 
     <div class="mini-grid4">
-      <div class="m-stat"><span>Live Card</span><b class="green" id="monCardTxt">#2</b></div>
-      <div class="m-stat"><span>Vault Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
-      <div class="m-stat"><span>Unit Payout</span><b class="cyan" id="monWaitTxt">$25.00</b></div>
+      <div class="m-stat"><span>Live Card</span><b class="green" id="monCardTxt">#1</b></div>
+      <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
+      <div class="m-stat"><span>Max Tier</span><b class="cyan" id="monWaitTxt">$50</b></div>
       <div class="m-stat"><span>Comp Pool</span><b class="gold" id="monCompTxt">$0.00</b></div>
     </div>
 
@@ -271,7 +270,7 @@
       <div class="copy-bar">
         <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
         <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp Pool</button>
-        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep Idle</button>
+        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep &amp; Clear</button>
       </div>
     </div>
 
@@ -321,12 +320,12 @@
 <!-- POPUP 7: RULES -->
 <div class="modal-backdrop" id="rulesModal" onclick="if(event.target===this)closeMod('rulesModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>GHM21 Mutual Aid Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b>GHM21 Single-Line 3-Round Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Single Rotating $100 Card (1 PH = 1 GH):</b> One live $100 card rotates 1-for-1 with zero waiting queue. Closing the final spot on any card wins an instant <b class="gold">+$1.00 Card Closer Bonus</b>!</div>
-      <div><b>2. Net Wallet Return:</b> Pay $23 ($20 Card + $3 Fee) &rarr; Receive <b class="green">$25.00 Net</b> directly to wallet (+$2.00 Net per $20 unit / +$10.00 per $100 card), while $0.50 recycles automatically into the Vault Excess Burner.</div>
-      <div><b>3. Vault Accelerators:</b> Mandatory LOH ($0 Free or $1 Skip) + 15m cooldown ($1 Instant Skip), 12h newcomer Green Light (+24h via Promo or $2 Pass), $2 Dual-Card Pass, $2 Self-Funding Comp Ticket, and 48h idle Manager sweep.</div>
-      <div><b>4. Safe Cycle Approval:</b> Uses a bounded cycle allowance (235 USDT) instead of unlimited wallet approvals.</div>
+      <div><b>1. One Single Line (1 PH = 1 GH, Zero Surplus Line):</b> Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. When a larger PH clears a smaller #1, excess parks in the Elastic Vault; when a smaller PH/Recommit hits a larger #1, the Vault tops up the difference automatically!</div>
+      <div><b>2. 3-Round Circle Profit (Paid Re-Entry Only):</b> After your #1 card clears, submit LOH ($0 Free or $1 Skip) to unlock Rounds 2 &amp; 3 at <b class="cyan">50% Flat</b> (5% internal fee) for <b class="green">65%</b> listing ($20 Circle: $40 total paid &rarr; $42 returned = +$2 Net | $100 Circle: $200 &rarr; $210 = +$10 Net).</div>
+      <div><b>3. 5 Built-In Vault Safeguards:</b> Zero-freeze partial-fill fallback, dynamic Vault tier gates ($20/$50 open; $100 @ $150 Vault; $500 @ $1,000 Vault), 55% recommit auto-brake below $50 Vault, 2.5% recommit Vault stream, and 48h idle Manager sweep.</div>
+      <div><b>4. Safe Cycle Approval:</b> Uses a bounded cycle allowance (210 USDT, or exact tier for $500) instead of unlimited wallet approvals.</div>
     </div>
   </div>
 </div>
@@ -340,7 +339,7 @@
     </div>
 
     <div class="dash-strip">
-      <span>Get Help Earned: <b class="green" id="lohEarnedBadge">+$25.00 USDT</b></span>
+      <span>Round Payout Earned: <b class="green" id="lohEarnedBadge">+$13.00 USDT</b></span>
       <span class="tag-green" id="lohDateBadge">Today</span>
     </div>
 

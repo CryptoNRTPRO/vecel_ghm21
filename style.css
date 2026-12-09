@@ -460,3 +460,27 @@ html, body {
   flex-wrap: wrap;
   flex-shrink: 0;
 }
+
+.v2-main-btn.recommit-state {
+  background: linear-gradient(135deg, #00D1FF, #00FFA3);
+  color: #031512;
+}
+.rnd-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 209, 255, 0.13);
+  color: var(--cyan);
+}
+.stepped-faded .rnd-tag {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--v2-faded-sub);
+}
+.card-meta-txt {
+  font-size: 11px;
+  color: #7D8B99;
+}
+.stepped-faded .card-meta-txt {
+  color: var(--v2-faded-sub);
+}
