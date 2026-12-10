@@ -1,9 +1,9 @@
 const $ = id => document.getElementById(id);
 
-// LIVE DEPLOYED GHM21 v16 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
+// LIVE DEPLOYED GHM21 v17 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0xcaa410F6569AF95555E7488739c9463f6bF60839";
-const ADDR_PROTOCOL = "0x3814A882642b96D956C8d2e6582AbEf6ae3a1366";
+const ADDR_VAULT    = "0x82061e0F657B08b4879f07a088048abE980d12c6";
+const ADDR_PROTOCOL = "0xcC3E0f8B2a54d2ac70a63c63D1907dfa6dFA36a9";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -25,7 +25,7 @@ const LOG_RPCS = [
 // Bounded Cycle Approval (220 USDT covers full $100 3-round circle [$100+$52.50+$52.50] + skips; scales cleanly for $500)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("220", 18);
 
-const CACHE_KEY       = "ghm21_v22_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const CACHE_KEY       = "ghm21_v23_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY    = "ghm21_wal_kind";
 const WAL_ADDR_KEY    = "ghm21_wal_addr";
 const WAL_MANUAL_OFF  = "ghm21_wal_off";
@@ -124,6 +124,8 @@ let rawWal = null;
 let userAddr = null;
 let walChain = null;
 let selUsd = 20;
+let customPhRaw = "20";
+let isTypingCustomPh = false;
 let sponsorAddr = "0x0000000000000000000000000000000000000000";
 
 let mainBtnBusyTxt = "";
@@ -1060,19 +1062,82 @@ function isZombieDormant(m, nowSec) {
 function getMinAllowedPhFromParity(m) {
   if (!m) return 20;
   const par = Math.round(numU(m.parityPh));
-  if (par >= 500) return 100;
-  if (par === 100) return 50;
-  return 20;
+  if (par <= 0) return 20;
+  let minStep = Math.floor(par / 20) * 10;
+  if (minStep < 20) minStep = 20;
+  if (minStep > st.maxPh) minStep = st.maxPh;
+  return minStep;
+}
+
+function getVaultCeilingOnly() {
+  const vRes = st.vault ? numU(st.vault.burnerReady) : 0;
+  const byV = Math.floor((vRes * 2) / 50) * 10;
+  const cap = byV > 100 ? byV : 100;
+  return cap > 1000 ? 1000 : cap;
+}
+
+function validateCustomPh(valNum) {
+  const m = st.mem;
+  const minParity = getMinAllowedPhFromParity(m);
+  const minRelayPh = Math.max(20, Math.ceil((st.minNextRelay / 0.72) / 10) * 10);
+  const minReq = Math.max(20, minParity, minRelayPh);
+
+  if (!Number.isFinite(valNum) || valNum <= 0) {
+    return { ok: false, reason: `Enter PH ($${minReq} – $${st.maxPh} in $10s)`, rightTxt: `Min $${minReq}` };
+  }
+  if (valNum < 20) {
+    return { ok: false, reason: `Minimum PH is <b>$20</b>`, rightTxt: `Min $20` };
+  }
+  if (valNum % 10 !== 0) {
+    const near = Math.max(20, Math.min(st.maxPh, Math.round(valNum / 10) * 10));
+    return { ok: false, reason: `Use <b>$10 multiples</b> (e.g. $${near})`, rightTxt: `$10 Steps` };
+  }
+  if (valNum > 1000) {
+    return { ok: false, reason: `Protocol max ceiling is <b>$1,000</b>`, rightTxt: `Max $1,000` };
+  }
+  if (valNum > st.maxPh) {
+    const vCap = getVaultCeilingOnly();
+    const grads = m ? Number(m.completedCircles) : 0;
+    if (valNum <= vCap && grads === 0 && valNum > 300) {
+      return { ok: false, reason: `<b>$${valNum}</b> unlocks after <b>1 completed circle</b> (Max $${st.maxPh} now)`, rightTxt: `Need 1🎓` };
+    }
+    if (valNum <= vCap && grads === 1 && valNum > 500) {
+      return { ok: false, reason: `<b>$${valNum}</b> unlocks after <b>2 completed circles</b> (Max $${st.maxPh} now)`, rightTxt: `Need 2🎓` };
+    }
+    const reqVault = Math.ceil(valNum * 2.5);
+    return { ok: false, reason: `Max open: <b class="cyan">$${st.maxPh}</b> ($${valNum} unlocks @ <b>$${reqVault}</b> Vault)`, rightTxt: `Max $${st.maxPh}` };
+  }
+  if (valNum < minParity) {
+    return { ok: false, reason: `Step-down floor is <b>$${minParity}</b> (50% of prior $${Math.round(numU(m.parityPh))} PH)`, rightTxt: `Min $${minParity}` };
+  }
+  if (valNum * 0.72 + 0.0001 < st.minNextRelay) {
+    return { ok: false, reason: `Card #${st.liveCardId} needs <b>$${minRelayPh}+</b> PH for 1-hit clear`, rightTxt: `Min $${minRelayPh}` };
+  }
+  return { ok: true, reason: "", rightTxt: "" };
 }
 
 function selectAmt(usd) {
-  if (usd > st.maxPh) return;
   const cRnd = st.mem ? Number(st.mem.circleRound) : 0;
   if (cRnd === 1 || cRnd === 2) return;
+  if (usd > st.maxPh) return;
   const minParity = getMinAllowedPhFromParity(st.mem);
   if (usd < minParity) return;
   if (usd * 0.72 + 0.0001 < st.minNextRelay) return;
   selUsd = usd;
+  customPhRaw = String(usd);
+  if ($('customPhIn')) $('customPhIn').value = String(usd);
+  renderHeaderAndDock();
+}
+
+function onCustomPhInput(inp) {
+  const cRnd = st.mem ? Number(st.mem.circleRound) : 0;
+  if (cRnd === 1 || cRnd === 2) return;
+  isTypingCustomPh = true;
+  customPhRaw = (inp?.value || "").trim();
+  const parsed = Number(customPhRaw);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    selUsd = Math.round(parsed);
+  }
   renderHeaderAndDock();
 }
 
@@ -1099,8 +1164,11 @@ async function onMainActionClick() {
     return await doRecommitRound();
   }
 
-  const usePh = Math.min(selUsd, st.maxPh);
-  await doProvideHelpRound1(usePh);
+  const check = validateCustomPh(Number(customPhRaw || selUsd));
+  if (!check.ok) {
+    return alert(check.reason.replace(/<[^>]+>/g, ""));
+  }
+  await doProvideHelpRound1(Number(customPhRaw || selUsd));
 }
 
 // ================= RESILIENT 100% ON-CHAIN SYNC ENGINE =================
@@ -1344,6 +1412,7 @@ async function doProvideHelpRound1(phUsd) {
     setMainBusy("Syncing...", "Waiting for BNB Chain confirmation...");
     await tx.wait();
 
+    isTypingCustomPh = false;
     setMainBusy("✓ Confirmed!", `<b class="green">+$${reb} Rebate sent &bull; Listed GH $${gh65}</b>`);
     sendAlertsNotification("PH", `🟢 <b>Provide Help (R1/3)</b>
 Wallet <code>${sAddr(userAddr)}</code> contributed <b>$${phUsd.toFixed(2)} USDT</b> (+$${reb} instant rebate • GH: $${gh65}).`, tx.hash);
@@ -1956,13 +2025,19 @@ function renderHeaderAndDock() {
   const isRecommitStage = (activeRef === 0 && (cRnd === 1 || cRnd === 2));
   const minParityPh = getMinAllowedPhFromParity(m);
 
-  const validAmounts = [20, 50, 100, 500].filter(a => a <= st.maxPh && a >= minParityPh && (a * 0.72 + 0.0001 >= st.minNextRelay));
-  if (!isRecommitStage && validAmounts.length && !validAmounts.includes(selUsd)) {
-    selUsd = validAmounts[0];
-  }
-  const dispPh = isRecommitStage ? cPh : selUsd;
+  const minRelayPh = Math.max(20, Math.ceil((st.minNextRelay / 0.72) / 10) * 10);
+  const autoFloorPh = Math.min(st.maxPh, Math.max(20, minParityPh, minRelayPh));
 
-  [20, 50, 100, 500].forEach(a => {
+  if (!isRecommitStage && !isTypingCustomPh) {
+    if (selUsd < autoFloorPh || selUsd > st.maxPh || selUsd % 10 !== 0) {
+      selUsd = autoFloorPh;
+    }
+    customPhRaw = String(selUsd);
+  }
+  const typedNum = Number(customPhRaw);
+  const dispPh = isRecommitStage ? cPh : (Number.isFinite(typedNum) && typedNum > 0 ? Math.round(typedNum) : selUsd);
+
+  [20, 50, 100].forEach(a => {
     const b = $('amt_' + a);
     if (!b) return;
     const lockedByVault = a > st.maxPh;
@@ -1970,8 +2045,29 @@ function renderHeaderAndDock() {
     const lockedByRelay = !isRecommitStage && (a * 0.72 + 0.0001 < st.minNextRelay);
     const lockedByCircle = isRecommitStage && a !== cPh;
     b.disabled = Boolean(mainBtnBusyTxt) || activeRef > 0 || lockedByVault || lockedByParity || lockedByRelay || lockedByCircle;
-    b.classList.toggle('selected', dispPh === a);
+    b.classList.toggle('selected', dispPh === a && (!customPhRaw || Number(customPhRaw) === a));
   });
+
+  const cIn = $('customPhIn');
+  const phValidation = (!isRecommitStage && activeRef === 0 && !oweLoh && !inCd && !dormant72)
+    ? validateCustomPh(customPhRaw === "" ? NaN : Number(customPhRaw))
+    : { ok: true, reason: "", rightTxt: "" };
+
+  if (cIn) {
+    const lockInput = Boolean(mainBtnBusyTxt) || activeRef > 0 || isRecommitStage || oweLoh || inCd || dormant72;
+    cIn.disabled = lockInput;
+    cIn.max = String(st.maxPh);
+    if (isRecommitStage) {
+      const recPay = Number(((cPh / 2) * 1.05).toFixed(2));
+      cIn.value = String(recPay);
+      cIn.classList.remove('in-warn');
+    } else {
+      if (document.activeElement !== cIn) {
+        cIn.value = customPhRaw;
+      }
+      cIn.classList.toggle('in-warn', !phValidation.ok);
+    }
+  }
 
   const mainBtn = $('mainActionBtn');
   mainBtn.className = 'v2-main-btn';
@@ -2036,14 +2132,21 @@ function renderHeaderAndDock() {
       : `Card #${st.liveCardId} needs <b>$${st.minNextRelay.toFixed(2)}</b> fresh PH`;
     $('phOpenTxt').innerText = `GH: $${listTarget.toFixed(2)}`;
   } else {
-    const reb15 = selUsd * 0.15;
-    const list65 = selUsd * 0.65;
-    const canClearHead = (selUsd * 0.72 + 0.0001 >= st.minNextRelay);
-    const stdNet = selUsd * 0.15;
-    mainBtn.innerText = canClearHead ? `PH ($${selUsd})` : `Higher PH`;
-    mainBtn.disabled = !canClearHead;
-    $('phDynamicLine').innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
-    $('phOpenTxt').innerText = grads > 0 ? `Net +$${stdNet.toFixed(2)} • ${grads}🎓` : `Net +$${stdNet.toFixed(2)}`;
+    if (!phValidation.ok) {
+      mainBtn.innerText = `Max $${st.maxPh}`;
+      mainBtn.disabled = true;
+      $('phDynamicLine').innerHTML = phValidation.reason;
+      $('phOpenTxt').innerText = phValidation.rightTxt;
+    } else {
+      const useAmt = Number(customPhRaw || selUsd);
+      const reb15 = useAmt * 0.15;
+      const list65 = useAmt * 0.65;
+      const stdNet = useAmt * 0.15;
+      mainBtn.innerText = `PH ($${useAmt})`;
+      mainBtn.disabled = false;
+      $('phDynamicLine').innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
+      $('phOpenTxt').innerText = grads > 0 ? `Net +$${stdNet.toFixed(2)} • ${grads}🎓` : `Net +$${stdNet.toFixed(2)}`;
+    }
   }
 }
 
@@ -2160,8 +2263,14 @@ function renderModals() {
   else $('dshNodeState').innerText = "Ready for R1/3";
 
   if ($('dshCapTxt')) {
-    const nextUnlock = st.maxPh < 500 ? " ($500 @ $500 Vault + 1🎓)" : " (All Open)";
-    $('dshCapTxt').innerText = `$20 / $50 / $100 Open${st.maxPh >= 500 ? ' + $500' : ''}${nextUnlock}`;
+    let nxtNote = " (Max $1,000 Reached)";
+    if (st.maxPh < 1000) {
+      const vCap = getVaultCeilingOnly();
+      if (grads === 0 && vCap > 300 && st.maxPh === 300) nxtNote = " ($310–$500 @ 1🎓)";
+      else if (grads === 1 && vCap > 500 && st.maxPh === 500) nxtNote = " ($510–$1,000 @ 2🎓)";
+      else nxtNote = ` ($${st.maxPh + 10} @ $${Math.ceil((st.maxPh + 10) * 2.5)} Vault)`;
+    }
+    $('dshCapTxt').innerText = `$20–$${st.maxPh} ($10 steps)${nxtNote}`;
   }
   if ($('dshCardRefBadge')) {
     const cap25 = totPhVal * 2.5;

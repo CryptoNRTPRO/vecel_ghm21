@@ -137,6 +137,48 @@ html, body {
 }
 .amt-btn:disabled { background: #080C11; border-color: rgba(255,255,255,0.04); color: rgba(255,255,255,0.20); cursor: not-allowed; }
 
+.ph-act-grp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.custom-ph-in {
+  width: 62px;
+  background: #060A0F;
+  border: 1px solid rgba(0, 209, 255, 0.42);
+  color: var(--green);
+  font-family: monospace;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  padding: 6px 4px;
+  border-radius: 6px;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.custom-ph-in::-webkit-outer-spin-button,
+.custom-ph-in::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.custom-ph-in:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 7px rgba(0, 255, 163, 0.20);
+}
+.custom-ph-in.in-warn {
+  border-color: var(--red);
+  color: var(--gold);
+}
+.custom-ph-in:disabled {
+  background: #080C11;
+  border-color: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .v2-main-btn {
   background: linear-gradient(135deg, var(--green), var(--cyan));
   color: #03150E;
@@ -396,7 +438,9 @@ html, body {
   .ph-v2-row { flex-wrap: nowrap; gap: 5px; }
   .amt-pills-row { gap: 4px; }
   .amt-btn { padding: 6px 7px; font-size: 11.5px; }
-  .v2-main-btn { width: auto; padding: 6px 10px; font-size: 11.5px; }
+  .ph-act-grp { gap: 4px; }
+  .custom-ph-in { width: 52px; padding: 6px 3px; font-size: 11.5px; }
+  .v2-main-btn { width: auto; padding: 6px 9px; font-size: 11.5px; }
   .ph-v2-subrow { font-size: 10.5px; }
   .cyan-mono { font-size: 10.5px; }
 
