@@ -1,9 +1,9 @@
 const $ = id => document.getElementById(id);
 
-// LIVE DEPLOYED GHM21 v15 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
+// LIVE DEPLOYED GHM21 v16 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0xB6e73D4B155016B8f638d606c2236478549E2d82";
-const ADDR_PROTOCOL = "0x9f45dB5EC82BD685C5AC133B2458FEA6eCFb226e";
+const ADDR_VAULT    = "0xcaa410F6569AF95555E7488739c9463f6bF60839";
+const ADDR_PROTOCOL = "0x3814A882642b96D956C8d2e6582AbEf6ae3a1366";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -25,7 +25,7 @@ const LOG_RPCS = [
 // Bounded Cycle Approval (220 USDT covers full $100 3-round circle [$100+$52.50+$52.50] + skips; scales cleanly for $500)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("220", 18);
 
-const CACHE_KEY       = "ghm21_v21_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const CACHE_KEY       = "ghm21_v22_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY    = "ghm21_wal_kind";
 const WAL_ADDR_KEY    = "ghm21_wal_addr";
 const WAL_MANUAL_OFF  = "ghm21_wal_off";
@@ -2160,11 +2160,8 @@ function renderModals() {
   else $('dshNodeState').innerText = "Ready for R1/3";
 
   if ($('dshCapTxt')) {
-    const isGenesis = st.liveCardId === 1 && st.liveCard && st.liveCard.targetUsd === 0;
-    const nextUnlock = isGenesis
-      ? " (Genesis #1: $20/$50/$100 Open)"
-      : (st.maxPh < 50 ? " ($50 @ $25 Vault)" : (st.maxPh < 100 ? " ($100 @ $175 Vault)" : (st.maxPh < 500 ? " ($500 @ $875 Vault + 1🎓)" : " (All Open)")));
-    $('dshCapTxt').innerText = `Up to $${st.maxPh} Open${nextUnlock}`;
+    const nextUnlock = st.maxPh < 500 ? " ($500 @ $500 Vault + 1🎓)" : " (All Open)";
+    $('dshCapTxt').innerText = `$20 / $50 / $100 Open${st.maxPh >= 500 ? ' + $500' : ''}${nextUnlock}`;
   }
   if ($('dshCardRefBadge')) {
     const cap25 = totPhVal * 2.5;
