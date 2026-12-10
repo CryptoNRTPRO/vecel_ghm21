@@ -42,11 +42,11 @@
 <main class="main-wrap">
 
   <section class="pulse-bar">
-    <div class="pulse-metric"><span>VOL:</span><b class="green" id="hdrVolTxt">$0.00</b></div>
+    <div class="pulse-metric"><span>VOL:</span><b class="green" id="hdrVolTxt">&mdash;</b></div>
     <div class="pulse-divider"></div>
-    <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">$0.00</b></div>
+    <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">&mdash;</b></div>
     <div class="pulse-divider"></div>
-    <div class="pulse-metric"><span>MEMBERS:</span><b class="cyan" id="hdrMembersTxt">1</b></div>
+    <div class="pulse-metric"><span>MEMBERS:</span><b class="cyan" id="hdrMembersTxt">&mdash;</b></div>
     <div class="pulse-live" id="hdrActTxt">BNB</div>
   </section>
 
@@ -60,11 +60,11 @@
     <div class="ph-dock-row">
       <div class="amt-pills-row">
         <button class="amt-btn selected" id="amt_20" onclick="selectAmt(20)">$20</button>
-        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)" title="Always Open ($50 PH)">$50</button>
-        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)" title="Always Open ($100 PH)">$100</button>
+        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)">$50</button>
+        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)">$100</button>
       </div>
       <div class="ph-act-grp">
-        <input type="number" id="customPhIn" class="custom-ph-in" value="20" min="20" max="1000" step="10" inputmode="numeric" placeholder="$10s" title="Type any $10 multiple ($20 - $1,000)" oninput="onCustomPhInput(this)">
+        <input type="number" id="customPhIn" class="custom-ph-in" value="20" min="20" max="10000" step="10" inputmode="numeric" placeholder="$10s" title="Type any $10 multiple ($20 - $10,000)" oninput="onCustomPhInput(this)">
         <button class="dock-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help</button>
       </div>
     </div>
@@ -82,13 +82,13 @@
         <i class="dot-green"></i>
         LIVE CARD #<span id="phCardNum">1</span> <small id="phPctLbl"></small>
       </span>
-      <span class="closer-pill" id="closerHeaderBadge">+40% &bull; Max $100</span>
+      <span class="closer-pill" id="closerHeaderBadge">+40% &bull; $20&ndash;$100</span>
     </div>
     <div class="u-card ph-progress-card" id="phCardBox">
       <div class="card-inner-row" id="phInnerRow"></div>
     </div>
     <div class="rot-subline" id="receivingSubLine">
-      <span>Buffer: <b class="cyan" id="recTargetTxt">$0.00 Ready &bull; 100% 1-Hit Clear</b></span>
+      <span>Buffer: <b class="cyan" id="recTargetTxt">Syncing Elastic Reserve...</b></span>
     </div>
 
     <div class="mkt-hdr sub-gap">
@@ -111,23 +111,23 @@
   <div class="foot-l">
     <span class="foot-btn" onclick="openMod('vaultModal')">[ Vault ]</span>
 
-    <a href="https://facebook.com" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook">
+    <a href="#" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook" style="display:none">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
     </a>
-    <a href="https://t.me/GHM21_CHNL" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
+    <a href="https://t.me/GHM21_CHNL" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram" aria-label="Telegram">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
     </a>
-    <a href="https://whatsapp.com" id="footWaLnk" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp">
+    <a href="#" id="footWaLnk" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp" style="display:none">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5L2 22l5.188-1.359c1.469.813 3.125 1.25 4.844 1.25 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-1.984 1.422-.516.078-1.172.109-1.906-.125-.453-.141-1.031-.344-1.766-.656-3.109-1.344-5.141-4.484-5.297-4.688-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.625-.391.828-.391.203 0 .406.016.594.016.188 0 .438-.078.688.531.25.609.859 2.109.938 2.266.078.156.125.344.031.547-.094.203-.141.328-.297.5-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.719.813 2.016.953.297.141.484.219.563.344.078.125.078.734-.172 1.438z"/></svg>
     </a>
-    <a href="https://tiktok.com" id="footTtLnk" target="_blank" rel="noopener" class="soc-icon" title="TikTok" aria-label="TikTok">
+    <a href="#" id="footTtLnk" target="_blank" rel="noopener" class="soc-icon" title="TikTok" aria-label="TikTok" style="display:none">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
     </a>
   </div>
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0xc1589ddF086CFcF69daB2Bb6AA113133286A6A1D" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xc158...6A1D &#8599;</a>
+    <a href="https://bscscan.com/address/0x0ED28459d98F14d2C2F00b037B84d7eBc2b021f6" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x0ED2...21f6 &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
@@ -143,11 +143,7 @@
     </div>
     <div class="dash-strip">
       <span>Status: <b id="dshNodeState" class="green">Ready for R1/3</b></span>
-      <button class="sm-btn cyan" id="mintBtn" onclick="mintMockUsdt(this)">+1,000 Mock USDT</button>
-    </div>
-    <div class="inner-box row-sb">
-      <span><b>PH Gate:</b> <b class="cyan" id="dshCapTxt">Up to $100 Open</b></span>
-      <span class="tag-green" id="dshCardRefBadge">2.5x Cap: $0.00</span>
+      <span class="tag-green" id="dshCardRefBadge">2.5x Cap: $0/$0</span>
     </div>
 
     <div class="inner-box">
@@ -156,20 +152,22 @@
         <span class="tag-gold" id="tgStatusBadge">Not Linked</span>
       </div>
       <div class="copy-bar" style="margin-top:4px">
-        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username (1 Telegram per wallet)">
-        <button class="sm-btn" onclick="saveTelegramProfile(this, false)">Save</button>
-        <button class="sm-btn cyan" onclick="saveTelegramProfile(this, true)">Start &#8599;</button>
+        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username or Telegram ID">
+        <button class="sm-btn" type="button" onclick="saveTelegramProfile(this)">Save</button>
+        <button class="sm-btn cyan" type="button" onclick="startTelegramBot(this)">Start &#8599;</button>
       </div>
+      <div id="dashTgStatus" class="inline-status-bar" style="display:none;margin-top:4px"></div>
     </div>
 
-    <div class="inner-box row-sb">
+    <div class="inner-box row-sb" id="dshBridgeBox" style="display:none">
       <span><b>Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshBridgePool">$0.00</b> &bull; Got: <b id="dshBridgeGot">$0.00</b></span>
-      <button class="sm-btn" onclick="claimBridgeTx(this)">Claim Bridge</button>
+      <button class="sm-btn" id="dshBridgeBtn" onclick="claimBridgeTx(this)">Claim Bridge</button>
     </div>
+
     <div class="row-sb">
       <b class="muted-sm">MY PERSONAL TRANSACTIONS</b>
       <div class="copy-bar">
-        <button class="txt-btn" type="button" onclick="closeMod('dashModal');openMod('vaultModal')">&#9829; Support</button>
+        <button class="txt-btn" type="button" onclick="closeMod('dashModal');openMod('vaultModal')">&#9829; Donate</button>
         <button class="sm-btn cyan" onclick="loadPersonalHistory()">&#8635; Refresh</button>
       </div>
     </div>
@@ -200,9 +198,12 @@
       <div class="lv-box" id="lv4"><span>L4</span><b>0.7%</b><small>Manager</small></div>
       <div class="lv-box" id="lv5"><span>L5</span><b>0.7%</b><small>Manager</small></div>
     </div>
-    <div class="muted-xs" id="tmSponsorNote">Sponsor: &mdash; &bull; PH-Parity &amp; 10-Hop Dynamic Compression Active</div>
+    <div class="dash-strip">
+      <span>Sponsor: <b class="cyan" id="tmSponsorAddr">&mdash;</b></span>
+      <span class="muted-xs" id="tmParityNote">Parity: PH $20 &bull; 10-Hop Compression</span>
+    </div>
     <div class="copy-bar">
-      <input type="text" id="refLinkField" class="in-box" readonly value="https://ghm21.io/?ref=">
+      <input type="text" id="refLinkField" class="in-box" readonly value="">
       <button class="sm-btn" onclick="copyTxt($('refLinkField').value, this)">Copy</button>
       <button class="sm-btn gold" onclick="openMod('certModal')">Certificate</button>
     </div>
@@ -216,11 +217,6 @@
 <div class="modal-backdrop" id="tasksModal" onclick="if(event.target===this)closeMod('tasksModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>Tasks &amp; Community Feed (<span id="tasksHdrChan">@GHM21_tasks</span>)</b><button class="x-btn" onclick="closeMod('tasksModal')">&#10005;</button></div>
-
-    <div class="inner-box row-sb" id="taskTgGateBox">
-      <span class="muted-xs" id="taskTgGateTxt">Save &amp; start <b>GHM21 Alerts</b> Telegram first to unlock tasks.</span>
-      <button class="sm-btn cyan" onclick="closeMod('tasksModal');openMod('dashModal')">Link Telegram</button>
-    </div>
 
     <div class="inner-box">
       <div class="row-sb">
@@ -248,15 +244,16 @@
     <div class="modal-hdr"><b>&#127942; Vault Sprint Competition</b><button class="x-btn" onclick="closeMod('compModal')">&#10005;</button></div>
     <div class="inner-box">
       <div class="row-sb"><b id="cmpTitle">No Active Competition</b><span class="tag-gold" id="cmpEscrow">Escrow: $0.00</span></div>
-      <div class="muted-xs" id="cmpDesc">Coordinator will activate the next Sprint Competition soon.</div>
-      <div class="podium-row">
-        <div class="pod-box"><span>1st Prize</span><b class="gold" id="cmpP1">$0</b><small id="cmpS1">&mdash;</small></div>
-        <div class="pod-box"><span>2nd Prize</span><b class="cyan" id="cmpP2">$0</b><small id="cmpS2">&mdash;</small></div>
-        <div class="pod-box"><span>3rd Prize</span><b class="green" id="cmpP3">$0</b><small id="cmpS3">&mdash;</small></div>
+      <div class="muted-xs" id="cmpDesc">Next community competition will be announced soon.</div>
+      <div class="muted-xs cyan" id="cmpEndBanner" style="display:none"></div>
+      <div class="podium-row" id="cmpBoxesRow" style="display:none">
+        <div class="pod-box"><span id="cmpL1">1st Prize</span><b class="gold" id="cmpP1">$0</b><small id="cmpS1">&mdash;</small></div>
+        <div class="pod-box"><span id="cmpL2">2nd Prize</span><b class="cyan" id="cmpP2">$0</b><small id="cmpS2">&mdash;</small></div>
+        <div class="pod-box"><span id="cmpL3">3rd Prize</span><b class="green" id="cmpP3">$0</b><small id="cmpS3">&mdash;</small></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs" id="cmpProg">Progress: &mdash;</span>
-        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Join Comp ($2)</button>
+        <span class="muted-xs" id="cmpProg">Stand by for the next round.</span>
+        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)" disabled>Idle</button>
       </div>
     </div>
   </div>
@@ -274,46 +271,43 @@
     <div class="inner-box">
       <b>4 Non-Debt Elastic Vault Inflow Streams</b>
       <div class="mini-grid4" style="margin-top:5px">
-        <div class="m-stat"><span>Relay+5%</span><b id="vltS1">$0.00</b></div>
+        <div class="m-stat"><span>Relay+5.5%</span><b id="vltS1">$0.00</b></div>
         <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
         <div class="m-stat"><span>LOH/Combo</span><b id="vltS3">$0.00</b></div>
         <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xEBa2c9be8b8596A9b6c34f0eEa7e291FB4f7A08C" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xEBa2...A08C (Locked &#10003;)</a></span>
-        <div class="copy-bar">
-          <span class="tag-green">$25 Floor Shield</span>
-          <button class="sm-btn gold" id="safetyClaimBtn" style="display:none" onclick="claimSafetyTx(this)">Claim 90d Safety</button>
-        </div>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xcaD4f29a21C8b4e914223418EC2D89C54cDa77A9" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xcaD4...77A9 (Locked &#10003;)</a></span>
+        <span class="tag-green">$25 Floor Shield</span>
       </div>
     </div>
     <div class="inner-box row-sb">
-      <span class="muted-xs">&#9829; Free-Will Support (70% Vault / 30% Ops):</span>
+      <span class="muted-xs">&#9829; Free-Will Donation (70% Vault / 30% Ops):</span>
       <div class="copy-bar">
         <input type="number" id="supportUsdIn" class="in-box" style="width:68px;padding:5px 6px" value="5" min="1" step="1">
-        <button class="sm-btn cyan" onclick="supportProtocolTx(this)">Contribute</button>
+        <button class="sm-btn cyan" onclick="supportProtocolTx(this)">Donate</button>
       </div>
     </div>
   </div>
 </div>
 
 <div class="modal-backdrop" id="monitorModal" onclick="if(event.target===this)closeMod('monitorModal')">
-  <div class="modal-card" style="max-width:540px">
-    <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
+  <div class="modal-card" style="max-width:550px">
+    <div class="modal-hdr"><b id="monModalTitle">Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
 
-    <div class="mini-grid4">
+    <div class="mini-grid4" id="monStatsGrid">
       <div class="m-stat"><span>Graduated / Mgrs</span><b class="green" id="monMembersTxt">0&#127891; / 1 Mgr</b></div>
       <div class="m-stat"><span>Total Volume</span><b class="cyan" id="monVolStatTxt">$0</b></div>
       <div class="m-stat"><span>Cards (#Live / Paid)</span><b class="green" id="monCardTxt">#1 / 0</b></div>
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
       <div class="m-stat"><span>Vault In / Out</span><b class="cyan" id="monFlowTxt">+$0 / -$0</b></div>
-      <div class="m-stat"><span>PH Welcome Gate</span><b class="green" id="monWaitTxt">$20–$100</b></div>
-      <div class="m-stat"><span>Comp / Mgr / Safe</span><b class="gold" id="monCompTxt">$0 / $0 / $0</b></div>
+      <div class="m-stat"><span>PH Ceiling</span><b class="green" id="monWaitTxt">$20&ndash;$100</b></div>
+      <div class="m-stat"><span>Comp / Esc / Mgr</span><b class="gold" id="monCompTxt">$0 / $0 / $0</b></div>
       <div class="m-stat"><span>Tasks / Live Ads</span><b id="monOpsWorkTxt">0 / 0</b></div>
     </div>
 
-    <div class="inner-box row-sb">
-      <span class="muted-xs">Quick Pool Actions:</span>
+    <div class="inner-box row-sb" id="monPoolActionsBox">
+      <span class="muted-xs">Pool Actions:</span>
       <div class="copy-bar">
         <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
         <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp</button>
@@ -322,58 +316,90 @@
       </div>
     </div>
 
-    <div class="inner-box">
+    <div class="inner-box" id="monCompControlBox">
       <div class="row-sb">
-        <b>Activate Competition</b>
+        <b>Competition Engine (Podium / Capped / Unlimited)</b>
         <span class="tag-gold" id="monActiveCompBadge">Idle</span>
       </div>
       <div class="copy-bar" style="margin-top:4px">
         <select id="monCompSel" class="in-box" onchange="onMonCompSelectChange(this)">
-          <option value="0">Starter Sprint (24h) &mdash; $30 Pot (1 Dir &bull; $40 Vol &bull; 1 Task)</option>
-          <option value="1" selected>Daily Builder (48h) &mdash; $50 Pot (2 Dir &bull; $100 Vol &bull; 1 Task)</option>
-          <option value="2">Promo Boost (48h) &mdash; $50 Pot (1 Dir &bull; $60 Vol &bull; 3 Tasks)</option>
-          <option value="3">Team Sprint (72h) &mdash; $100 Pot (3 Dir &bull; $200 Vol &bull; 2 Tasks)</option>
-          <option value="custom">&#9881; Custom Sprint (Set Directs / Pool $ / Hours)...</option>
+          <option value="0">24h Unlimited Task Rally &mdash; $30 Pot (Free Entry &bull; 1 Dir &bull; 1 Task)</option>
+          <option value="1" selected>48h Builder Podium (3 Spots) &mdash; $50 Pot ($2 Ticket &bull; 2 Dir &bull; $100 Vol)</option>
+          <option value="2">3-Day Top 10 Bounty (10 Spots) &mdash; $50 Pot (Free Entry &bull; 1 Dir &bull; 2 Tasks)</option>
+          <option value="3">7-Day Leader Podium (3 Spots) &mdash; $100 Pot ($2 Ticket &bull; 3 Dir &bull; $200 Vol)</option>
+          <option value="custom">&#9881; Custom Competition (Mode / Spots / Exact End Date)...</option>
         </select>
         <button class="action-btn sm" id="monStartCompBtn" onclick="startSelectedCompTx(this)">Start</button>
-        <button class="sm-btn cyan" id="monEndCompBtn" onclick="finalizeCompTx(this)" title="End Expired Round">End</button>
+        <button class="sm-btn cyan" id="monEndCompBtn" onclick="finalizeCompTx(this)" title="Finalize Ended Round">End</button>
       </div>
-      <div id="customCompDrawer" style="display:none;margin-top:5px;padding-top:5px;border-top:1px solid var(--soft)">
+      <div id="customCompDrawer" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <div class="mini-grid3">
-          <input type="number" id="cfgGoalDir" class="in-box" value="2" min="1" placeholder="Directs Goal">
-          <input type="number" id="cfgPoolUsd" class="in-box" value="30" min="5" placeholder="Total Pool $">
-          <input type="number" id="cfgHrs" class="in-box" value="48" min="1" placeholder="Hours (24/48)">
+          <select id="cfgCompMode" class="in-box" onchange="onCustomCompModeChange()">
+            <option value="2">Unlimited Winners (Split Pot)</option>
+            <option value="1">Limited Spots (Top N)</option>
+            <option value="0">3-Spot Podium (50/30/20)</option>
+          </select>
+          <select id="cfgCompEntry" class="in-box">
+            <option value="free">$0 Free Entry</option>
+            <option value="paid">$2 Ticket (+$1 Pot)</option>
+          </select>
+          <input type="number" id="cfgMaxSpots" class="in-box" value="20" min="1" max="500" placeholder="Max Winners" style="display:none">
         </div>
-        <div class="muted-xs" style="margin-top:3px">Auto-splits Pool 50% / 30% / 20% across 1st, 2nd &amp; 3rd ($0 Vol hurdle &bull; 1 Task).</div>
+        <div class="mini-grid4" style="margin-top:5px">
+          <input type="number" id="cfgPoolUsd" class="in-box" value="50" min="5" placeholder="Pot $">
+          <input type="number" id="cfgGoalDir" class="in-box" value="1" min="0" placeholder="Directs">
+          <input type="number" id="cfgGoalVol" class="in-box" value="0" min="0" placeholder="Vol $">
+          <input type="number" id="cfgGoalTasks" class="in-box" value="1" min="0" placeholder="Tasks">
+        </div>
+        <div class="copy-bar" style="margin-top:5px">
+          <select id="cfgDurMode" class="in-box" style="max-width:155px" onchange="onCompDurModeChange()">
+            <option value="24">End in 24 Hours</option>
+            <option value="72" selected>End in 3 Days</option>
+            <option value="168">End in 7 Days</option>
+            <option value="date">Exact Day &amp; Time...</option>
+          </select>
+          <input type="datetime-local" id="cfgExactDate" class="in-box" style="display:none">
+        </div>
       </div>
     </div>
 
-    <div class="inner-box">
+    <div class="inner-box" id="monTaskDeskBox">
       <div class="row-sb">
-        <b>Task Audit Feed</b>
+        <b>Task Verification Desk</b>
         <div class="copy-bar">
           <button class="tab-pill on" id="tabTaskRev" type="button" onclick="setMonTaskTab('review')">Needs Review</button>
           <button class="tab-pill" id="tabTaskAud" type="button" onclick="setMonTaskTab('audited')">Audited History</button>
         </div>
       </div>
-      <div class="feed-scroll" id="monPendingPromos" style="max-height:135px;margin-top:5px"></div>
+      <div class="feed-scroll" id="monPendingPromos" style="max-height:175px;margin-top:5px"></div>
     </div>
 
-    <div class="inner-box">
+    <div class="inner-box" id="monAdsControlBox">
       <div class="row-sb">
         <b>Live Spotlight Ads (&#10005; Remove)</b>
-        <span class="muted-sm" id="monAdMetaTxt">0 Active</span>
+        <span class="muted-sm" id="monAdMetaTxt">0 Live</span>
       </div>
-      <div class="feed-scroll" id="monActiveAdsBox" style="max-height:100px;margin-top:5px"></div>
+      <div class="feed-scroll" id="monActiveAdsBox" style="max-height:105px;margin-top:5px"></div>
     </div>
 
     <div class="inner-box" id="monOpsOnlyBox">
-      <b>Task Verifier &amp; Emergency Link Switcher (Operations Only)</b>
-      <div class="copy-bar" style="margin-top:5px">
-        <input type="text" id="audAddrIn" class="in-box" placeholder="0x... Verifier Wallet">
-        <button class="sm-btn" onclick="setAuditorTx(true, this)">&#10003;</button>
-        <button class="sm-btn cyan" onclick="setAuditorTx(false, this)">&#10005;</button>
+      <b>Role Compartmentalization &amp; Channels (Operations Only)</b>
+
+      <div class="muted-xs" style="margin-top:4px">1. Isolated Task Verifiers (Sees Task Desk ONLY):</div>
+      <div class="copy-bar">
+        <input type="text" id="verAddrIn" class="in-box" placeholder="0x... Task Verifier Wallet">
+        <button class="sm-btn" onclick="setVerifierRoleTx(true, this)" title="Grant Task Desk">&#10003; Add</button>
+        <button class="sm-btn cyan" onclick="setVerifierRoleTx(false, this)" title="Revoke Task Desk">&#10005;</button>
       </div>
+      <div id="verListChips" class="chips-wrap" style="display:none"></div>
+
+      <div class="muted-xs" style="margin-top:5px">2. Rotatable System Auditor (Monitor, Comp &amp; Ads &bull; Current: <b class="cyan" id="curAuditorBadge">None</b>):</div>
+      <div class="copy-bar">
+        <input type="text" id="rotAudAddrIn" class="in-box" placeholder="0x... Rotated Auditor Wallet">
+        <button class="sm-btn gold" onclick="rotateAuditorTx(true, this)">Rotate</button>
+        <button class="sm-btn cyan" onclick="rotateAuditorTx(false, this)">Clear</button>
+      </div>
+
       <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <button class="txt-btn" type="button" onclick="toggleLinksDrawer()">&#9881; Replace Social / Telegram Channels</button>
         <div class="copy-bar">
@@ -390,11 +416,11 @@
         </div>
         <div class="copy-bar">
           <input type="url" id="cfgTgUrl" class="in-box" placeholder="Footer Telegram URL (https://t.me/...)">
-          <input type="url" id="cfgFbUrl" class="in-box" placeholder="Facebook URL (https://...)">
+          <input type="url" id="cfgFbUrl" class="in-box" placeholder="Facebook URL (optional)">
         </div>
         <div class="copy-bar">
-          <input type="url" id="cfgWaUrl" class="in-box" placeholder="WhatsApp URL (https://...)">
-          <input type="url" id="cfgTtUrl" class="in-box" placeholder="TikTok URL (https://...)">
+          <input type="url" id="cfgWaUrl" class="in-box" placeholder="WhatsApp URL (optional)">
+          <input type="url" id="cfgTtUrl" class="in-box" placeholder="TikTok URL (optional)">
         </div>
         <button class="action-btn sm" type="button" onclick="saveLiveSocialLinks(this)">Save Live Channels &amp; Socials (0-Gas Sign)</button>
       </div>
@@ -408,19 +434,19 @@
     <div class="rules-stack">
       <div class="rule-card">
         <div class="rule-head"><span class="rule-num">RULE 01</span><b>Strict 1 PH = 1 GH Single Line</b></div>
-        <div class="rule-body">Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Every seeker at #1 clears <b class="green">100% in 1 hit</b> &mdash; excess relay feeds the Locked Elastic Vault, and the Vault bridges smaller turns automatically.</div>
+        <div class="rule-body">Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Everyday cards at #1 clear <b class="green">100% in 1 hit</b> &mdash; surplus feeds the Locked Elastic Vault, while oversized cards stream direct peer-to-peer relay with zero bounced transactions.</div>
       </div>
       <div class="rule-card">
-        <div class="rule-head"><span class="rule-num">RULE 02</span><b>3-Round Circle &amp; +40% Recommits</b></div>
+        <div class="rule-head"><span class="rule-num">RULE 02</span><b>3-Round Circle &amp; Permanent +40% Recommits</b></div>
         <div class="rule-body">After payout, post a free LOH screenshot (or tap <b class="cyan">$1.50 Skip All</b> to clear LOH &amp; 15m cooldown at once). Rounds 2 &amp; 3 pay <b class="cyan">50% + 8% health fee</b> ($10.80 on $20 PH) and permanently list at <b class="green">+40% ($14.00)</b> ($20 Circle: $41.60 in &rarr; $44.00 out = <b class="green">+$2.40 Net</b> | $100 Circle: $208 in &rarr; $220 out = <b class="green">+$12.00 Net</b>).</div>
       </div>
       <div class="rule-card">
-        <div class="rule-head"><span class="rule-num">RULE 03</span><b>Dynamic Vault Traffic Controller</b></div>
-        <div class="rule-body">To protect the <b class="cyan">$25.00 Vault Floor</b>, small PH slots automatically fade out whenever Live Card #1 needs a larger 1-hit relay, while top capacity scales in $10 steps from $100 up to $1,000 at 2.5x Vault cover ($300 max on 1st circle, $500 after 1&#127891;, $1,000 after 2&#127891;).</div>
+        <div class="rule-head"><span class="rule-num">RULE 03</span><b>$20 Always Open &amp; Progressive $10,000 Sensor</b></div>
+        <div class="rule-body"><b class="green">$20 PH</b> and recommits are always open 24/7. After completing 3 rounds + cooldown, start your fresh circle freely from $20 up to your unlocked sensor ceiling &mdash; scaling in $10 steps up to <b class="cyan">$10,000</b> ($300 on 1st circle, $1,000 @ 1&#127891;, $2,500 @ 2&#127891;, $5,000 @ 3&#127891;, $10,000 @ 5&#127891; with 4x Vault cover).</div>
       </div>
       <div class="rule-card">
-        <div class="rule-head"><span class="rule-num">RULE 04</span><b>Tasks, 24h Matrix Grace &amp; Guards</b></div>
-        <div class="rule-body">Stay active via 1 verified social task every 20h (extra posts share as Community Boosts for $1 tips) or a $2/$5 Green Light Pass. Paid members enjoy a <b class="cyan">24h LOH Grace Window</b> on matrix bonuses, 10-hop compression, 72h active parity, and a 2.5x passive cap.</div>
+        <div class="rule-head"><span class="rule-num">RULE 04</span><b>Tasks, 24h Matrix Grace &amp; Anti-Duplicate Guards</b></div>
+        <div class="rule-body">Stay active via 1 unique social task every 20h (duplicate links &amp; screenshots are blocked across all wallets; extra posts share as Community Boosts for $1 tips) or a $2/$5 Green Light Pass. Paid members enjoy a <b class="cyan">24h LOH Grace Window</b> on matrix bonuses, 10-hop compression, 72h active parity, and a 2.5x passive cap.</div>
       </div>
     </div>
   </div>
@@ -434,7 +460,7 @@
     </div>
 
     <div class="dash-strip">
-      <span>Payout Received: <b class="green" id="lohEarnedBadge">+$13.00 USDT</b></span>
+      <span>Payout Received: <b class="green" id="lohEarnedBadge">+$0.00 USDT</b></span>
       <span class="tag-green" id="lohDateBadge">Today</span>
     </div>
 
@@ -483,12 +509,16 @@
 </div>
 
 <div class="modal-backdrop" id="certModal" onclick="if(event.target===this)closeMod('certModal')">
-  <div class="modal-card">
-    <div class="modal-hdr"><b>Leadership Certificate</b><button class="x-btn" onclick="closeMod('certModal')">&#10005;</button></div>
-    <canvas id="certCv" width="900" height="580" style="width:100%;border-radius:8px;border:1px solid var(--green)"></canvas>
+  <div class="modal-card" style="max-width:560px">
+    <div class="modal-hdr"><b>Official GHM21 Web3 Certificate</b><button class="x-btn" onclick="closeMod('certModal')">&#10005;</button></div>
+    <div class="cert-frame-wrap">
+      <canvas id="certCv" width="960" height="620" class="cert-canvas"></canvas>
+    </div>
+    <div id="certModalStatus" class="inline-status-bar" style="display:none"></div>
     <div class="copy-bar">
-      <input type="text" id="certNameIn" class="in-box" value="GHM21 LEADER" oninput="drawCert()">
-      <button class="action-btn sm" onclick="dlCert()">Download</button>
+      <input type="text" id="certNameIn" class="in-box" maxlength="30" placeholder="Enter Your Name or Title" value="GHM21 LEADER" oninput="drawCert()">
+      <button class="action-btn sm" type="button" onclick="dlCert(this)">Download</button>
+      <button class="sm-btn cyan" type="button" onclick="sendCertToTelegram(this)">Send to Telegram &#8599;</button>
     </div>
   </div>
 </div>
@@ -496,10 +526,10 @@
 <div class="modal-backdrop" id="walletModal" onclick="if(event.target===this)closeMod('walletModal')">
   <div class="modal-card" style="max-width:365px">
     <div class="modal-hdr"><b>Connect Wallet (BNB Smart Chain)</b><button class="x-btn" onclick="closeMod('walletModal')">&#10005;</button></div>
-    <button class="wal-choice" onclick="connectWal('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green">BNB Chain</span></button>
-    <button class="wal-choice" onclick="connectWal('trust')"><span><b>Trust Wallet</b></span><span class="tag-green">BNB Chain</span></button>
-    <button class="wal-choice" onclick="connectWal('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green">BNB Chain</span></button>
-    <button class="wal-choice" onclick="connectWal('metamask')"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green" id="walTag_tokenpocket">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('trust')"><span><b>Trust Wallet</b></span><span class="tag-green" id="walTag_trust">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green" id="walTag_safepal">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('metamask')"><span><b>MetaMask / Brave / Rabby</b></span><span class="tag-green" id="walTag_metamask">BNB Chain</span></button>
     <div class="dash-strip" id="walSessionBox" style="display:none">
       <span class="muted-xs">Connected: <b class="green" id="walModalAddr">&mdash;</b></span>
       <button class="sm-btn cyan" onclick="disconnectWal()">Disconnect</button>
@@ -514,7 +544,7 @@
       <button class="x-btn" onclick="closeMod('adModal')">&#10005;</button>
     </div>
     <div class="dash-strip">
-      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">1+</b> USDT Members &amp; <b class="cyan">@GHM21_CHNL</b></span>
+      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">&mdash;</b> USDT Members &amp; <b class="cyan">@GHM21_CHNL</b></span>
       <span class="tag-green" id="adTotalClicksBadge">0 Clicks</span>
     </div>
     <div class="muted-xs">Higher plans hold the Spotlight stage longer per rotation (up to 12s) and auto-pin inside our main Telegram channel.</div>

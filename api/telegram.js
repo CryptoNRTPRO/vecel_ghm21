@@ -8,7 +8,7 @@ export const config = {
   }
 };
 
-const PROTOCOL_ADDR = "0xc1589ddF086CFcF69daB2Bb6AA113133286A6A1D";
+const PROTOCOL_ADDR = "0x0ED28459d98F14d2C2F00b037B84d7eBc2b021f6";
 const BSC_RPCS = [
   "https://bsc-rpc.publicnode.com",
   "https://bsc.drpc.org",
@@ -19,6 +19,7 @@ const BSC_RPCS = [
 const LINKS_TMP_PATH = "/tmp/ghm21_live_links.json";
 const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks.json";
 const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones.json";
+const TASK_URLS_TMP_PATH = "/tmp/ghm21_task_urls.json";
 
 const boundHandleToWallet = new Map();
 const boundChatToWallet = new Map();
@@ -29,6 +30,7 @@ let cachedOpsWallet = "";
 let liveLinksMemory = null;
 let adClicksMemory = null;
 let milestonesMemory = null;
+let taskUrlsMemory = null;
 
 const MEMBER_MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 const VOLUME_MILESTONES = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
@@ -88,6 +90,41 @@ function getMilestonesStore() {
 
 function saveMilestonesStore() {
   if (milestonesMemory) saveJsonTmp(MILESTONES_TMP_PATH, milestonesMemory);
+}
+
+function getTaskUrlsStore() {
+  if (!taskUrlsMemory) taskUrlsMemory = loadJsonTmp(TASK_URLS_TMP_PATH, {});
+  return taskUrlsMemory;
+}
+
+function saveTaskUrlsStore() {
+  if (taskUrlsMemory) saveJsonTmp(TASK_URLS_TMP_PATH, taskUrlsMemory);
+}
+
+function canonicalizeTaskUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || "").trim());
+    if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+    let host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "twitter.com" || host === "mobile.twitter.com") host = "x.com";
+    if (host === "m.facebook.com" || host === "web.facebook.com" || host === "fb.com") host = "facebook.com";
+    if (host === "telegram.me") host = "t.me";
+    if (host === "youtu.be") {
+      const vid = (u.pathname || "").replace(/^\/+|\/+$/g, "");
+      return vid ? `https://youtube.com/watch?v=${vid.toLowerCase()}` : "";
+    }
+    const cleanPath = (u.pathname || "/").replace(/\/+$/, "");
+    const keepParams = ["v", "id", "story_fbid", "fbid"];
+    const kept = [];
+    for (const k of keepParams) {
+      const val = u.searchParams.get(k);
+      if (val) kept.push(`${k}=${val.toLowerCase()}`);
+    }
+    const qStr = kept.length ? `?${kept.join("&")}` : "";
+    return `https://${host}${cleanPath.toLowerCase()}${qStr}`;
+  } catch {
+    return "";
+  }
 }
 
 function sanitizeChannelId(raw, fallback) {
@@ -315,6 +352,48 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, adClicks: clk.byId || {}, totalAdClicks: Number(clk.total || 0) });
     }
 
+    if (action === "send_certificate") {
+      if (!token) {
+        return res.status(200).json({ ok: false, error: "Telegram Bot Token is not configured on the server yet." });
+      }
+      const chatId = String(body.chatId || "").trim();
+      const wallet = String(body.wallet || "").trim();
+      const certName = String(body.certName || "GHM21 LEADER").trim();
+      const rankName = String(body.rankName || "MEMBER").trim();
+      const imageBase64 = String(body.imageBase64 || "");
+
+      if (!chatId || !/^-?\d{5,20}$/.test(chatId)) {
+        return res.status(200).json({
+          ok: false,
+          needStart: true,
+          error: "Save your Telegram ID or @username in Dashboard and tap Start ↗ on GHM21 Alerts once so the bot can DM your certificate."
+        });
+      }
+      if (!imageBase64 || imageBase64.length < 100) {
+        return res.status(400).json({ ok: false, error: "Certificate image could not be encoded." });
+      }
+
+      const rawB64 = imageBase64.includes(",") ? imageBase64.split(",")[1] : imageBase64;
+      const buf = Buffer.from(rawB64, "base64");
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append(
+        "caption",
+        `🎓 GHM21 Official Web3 Leadership Certificate\n👤 Recipient: ${certName}\n🏅 Rank: ${rankName}\n🔐 Wallet: ${wallet.slice(0, 6)}...${wallet.slice(-4)}\n\nCode is Law • Transparency is Trust`
+      );
+      form.append("photo", new Blob([buf], { type: "image/png" }), "GHM21_Certificate.png");
+
+      const sent = await tgFormCall(token, "sendPhoto", form).catch(e => ({ ok: false, description: String(e?.message || "timeout") }));
+      if (!sent?.ok) {
+        return res.status(200).json({
+          ok: false,
+          needStart: true,
+          error: `Telegram could not DM Chat ID ${chatId} (${sent?.description || "Tap Start ↗ on GHM21 Alerts first"}).`
+        });
+      }
+      return res.status(200).json({ ok: true });
+    }
+
     if (action === "broadcast_ad") {
       if (!token) return res.status(200).json({ ok: true, configured: false });
       const txHash = String(body.txHash || "").trim();
@@ -376,7 +455,7 @@ export default async function handler(req, res) {
         fired = true;
         await tgCall(token, "sendMessage", {
           chat_id: mainChat,
-          text: `🎉 <b>GHM21 COMMUNITY MILESTONE!</b>\n\n👥 <b>${members.toLocaleString()}+ Verified USDT Participants</b> on BNB Smart Chain!\n📊 Total Volume: <b>$${volume.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</b>\n🛡️ Locked Elastic Reserve: <b>$${vaultUsd.toFixed(2)} USDT</b>\n\n<i>Code is Law • 100% 1-Hit Single Line</i>`,
+          text: `🎉 <b>GHM21 COMMUNITY MILESTONE!</b>\n\n👥 <b>${members.toLocaleString()}+ Verified USDT Participants</b> on BNB Smart Chain!\n📊 Total Volume: <b>$${volume.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</b>\n🛡️ Locked Elastic Reserve: <b>$${vaultUsd.toFixed(2)} USDT</b>\n\n<i>Code is Law • 100% Peer-to-Peer Single Line</i>`,
           parse_mode: "HTML",
           disable_web_page_preview: true
         }).catch(() => null);
@@ -456,7 +535,10 @@ export default async function handler(req, res) {
     }
 
     if (action === "lookup_chat") {
-      const rawHandle = String(body.handle || "").trim().replace(/^@/, "").toLowerCase();
+      const rawIn = String(body.handle || "").trim().replace(/^ID:/i, "");
+      const isNumId = /^\d{5,16}$/.test(rawIn);
+      const rawHandle = isNumId ? "" : rawIn.replace(/^@/, "").toLowerCase();
+      const directChatId = isNumId ? rawIn : "";
       const wallet = String(body.wallet || "").trim();
       const wLow = wallet.toLowerCase();
       const wTag = wLow.startsWith("0x") ? wLow.slice(2, 12) : wLow;
@@ -466,17 +548,28 @@ export default async function handler(req, res) {
       if (rawHandle && boundHandleToWallet.has(rawHandle) && boundHandleToWallet.get(rawHandle) !== wLow && boundHandleToWallet.get(rawHandle) !== wTag) {
         return res.status(400).json({
           ok: false,
-          error: "This Telegram account is already linked to another wallet."
+          error: "This Telegram @username is already linked to another wallet."
+        });
+      }
+      if (directChatId && boundChatToWallet.has(directChatId) && boundChatToWallet.get(directChatId) !== wLow && boundChatToWallet.get(directChatId) !== wTag) {
+        return res.status(400).json({
+          ok: false,
+          error: "This Telegram Account ID is already linked to another wallet."
         });
       }
 
       if (!token) {
         if (rawHandle) boundHandleToWallet.set(rawHandle, wLow);
-        return res.status(200).json({ ok: true, configured: false, chatId: "" });
+        if (directChatId) boundChatToWallet.set(directChatId, wLow);
+        return res.status(200).json({ ok: true, configured: false, chatId: directChatId });
+      }
+
+      if (directChatId) {
+        boundChatToWallet.set(directChatId, wLow);
       }
 
       const upd = await tgCall(token, "getUpdates", { limit: 100 }).catch(() => null);
-      let foundChatId = "";
+      let foundChatId = directChatId;
       let foundUser = "";
 
       if (upd?.ok && Array.isArray(upd.result)) {
@@ -486,9 +579,9 @@ export default async function handler(req, res) {
           const uName = String(m.from.username || "").toLowerCase();
           const cId = String(m.chat.id);
           const txt = String(m.text || "").toLowerCase().trim();
-          const startMatch = txt.match(/^\/start\s+([0-9a-f]{8,40})/);
+          const startMatch = txt.match(/^\/start\s+([0-9a-f_]{6,44})/);
           if (startMatch) {
-            const tag = startMatch[1];
+            const tag = startMatch[1].replace(/^link_/, "");
             if (!boundChatToWallet.has(cId)) boundChatToWallet.set(cId, tag);
             if (uName && !boundHandleToWallet.has(uName)) boundHandleToWallet.set(uName, tag);
           }
@@ -511,16 +604,16 @@ export default async function handler(req, res) {
           const cId = String(m.chat.id);
           const txt = String(m.text || "").toLowerCase();
 
-          if ((rawHandle && uName === rawHandle) || (wTag && txt.includes(wTag))) {
+          if ((directChatId && cId === directChatId) || (rawHandle && uName === rawHandle) || (wTag && txt.includes(wTag))) {
             const owner = boundChatToWallet.get(cId);
             if (owner && owner !== wLow && owner !== wTag) {
               return res.status(400).json({
                 ok: false,
-                error: "This Telegram Chat ID is already bound to another wallet."
+                error: "This Telegram Account ID is already bound to another wallet."
               });
             }
             foundChatId = cId;
-            foundUser = m.from.username ? `@${m.from.username}` : String(m.from.first_name || "Member");
+            foundUser = m.from.username ? `@${m.from.username}` : (directChatId ? `ID:${cId}` : String(m.from.first_name || "Member"));
             boundChatToWallet.set(cId, wLow);
             if (uName) boundHandleToWallet.set(uName, wLow);
             break;
@@ -532,10 +625,10 @@ export default async function handler(req, res) {
         boundHandleToWallet.set(rawHandle, wLow);
       }
 
-      if (foundChatId) {
+      if (foundChatId && body.sendWelcome) {
         await tgCall(token, "sendMessage", {
           chat_id: foundChatId,
-          text: `✅ <b>GHM21 Alerts Linked!</b>\nWallet: <code>${wallet}</code>\nPrivate login, PH, 1:1 payout, and task alerts are now active.`,
+          text: `✅ <b>GHM21 Alerts Linked!</b>\nWallet: <code>${wallet}</code>\nPrivate login, PH, 1:1 payout, certificate, and task alerts are now active.`,
           parse_mode: "HTML",
           disable_web_page_preview: true
         }).catch(() => null);
@@ -660,6 +753,7 @@ export default async function handler(req, res) {
 
     if (action === "upload_task_media") {
       const postUrl = String(body.postUrl || "").trim();
+      const canonUrl = canonicalizeTaskUrl(postUrl);
       const mediaBase64 = String(body.mediaBase64 || "");
       const mediaHash = String(body.mediaHash || "").trim().toLowerCase();
       const mimeType = String(body.mimeType || "image/jpeg");
@@ -668,13 +762,27 @@ export default async function handler(req, res) {
       const tgUser = String(body.tgHandle || body.tgChatId || "");
       const isBoost = Boolean(body.isCommunityBoost);
 
-      if (!isDeepSocialPostUrl(postUrl)) {
+      if (!isDeepSocialPostUrl(postUrl) || !canonUrl) {
         return res.status(400).json({
           ok: false,
           validationError: true,
           error: "Paste your exact post/video link (not a bare homepage like facebook.com/)."
         });
       }
+
+      const urlStore = getTaskUrlsStore();
+      if (urlStore[canonUrl]) {
+        const prevU = urlStore[canonUrl];
+        const samePendingRetry = wLow && prevU.wallet === wLow && !prevU.confirmed && (Date.now() - Number(prevU.at || 0) < 600000);
+        if (!samePendingRetry) {
+          return res.status(400).json({
+            ok: false,
+            duplicate: true,
+            error: "Duplicate task link! This post URL has already been submitted and cannot be reused by you or any other participant."
+          });
+        }
+      }
+
       if (!mediaBase64 || mediaBase64.length < 64) {
         return res.status(400).json({
           ok: false,
@@ -692,7 +800,7 @@ export default async function handler(req, res) {
             error: "Duplicate picture/video detected! You cannot reuse an already submitted screenshot."
           });
         }
-        return res.status(200).json({ ok: true, mediaRef: prev.mediaRef || "tg-proof", hosted: true });
+        return res.status(200).json({ ok: true, mediaRef: prev.mediaRef || "tg-proof", canonicalUrl: canonUrl, hosted: true });
       }
 
       const isVid = mimeType.startsWith("video/");
@@ -708,7 +816,7 @@ export default async function handler(req, res) {
           form.append("chat_id", taskChat);
           form.append(
             "caption",
-            `📣 GHM21 ${isBoost ? "Community Boost" : "Task Proof"}\n👤 Telegram: ${tgUser}\n🔐 Wallet: ${wallet}\n🔗 Post: ${postUrl}`
+            `📣 GHM21 ${isBoost ? "Community Boost" : "Task Proof"}\n👤 Telegram: ${tgUser}\n🔐 Wallet: ${wallet}\n🔗 Post: ${canonUrl}`
           );
           form.append(isVid ? "video" : "photo", new Blob([buf], { type: mimeType }), `proof.${ext}`);
 
@@ -727,11 +835,32 @@ export default async function handler(req, res) {
         } catch {}
       }
 
+      urlStore[canonUrl] = { wallet: wLow, confirmed: false, at: Date.now() };
+      saveTaskUrlsStore();
+
       if (hosted && mediaHash) {
-        usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: true, postedAt: Date.now(), mediaRef });
+        usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: false, postedAt: Date.now(), mediaRef });
       }
 
-      return res.status(200).json({ ok: true, mediaRef, hosted, failOpen: !hosted });
+      return res.status(200).json({ ok: true, mediaRef, canonicalUrl: canonUrl, hosted, failOpen: !hosted });
+    }
+
+    if (action === "confirm_task_tx") {
+      const canonUrl = canonicalizeTaskUrl(body.postUrl || "");
+      const mediaHash = String(body.mediaHash || "").trim().toLowerCase();
+      if (canonUrl) {
+        const urlStore = getTaskUrlsStore();
+        if (urlStore[canonUrl]) {
+          urlStore[canonUrl].confirmed = true;
+          saveTaskUrlsStore();
+        }
+      }
+      if (mediaHash && usedMediaRegistry.has(mediaHash)) {
+        const rec = usedMediaRegistry.get(mediaHash);
+        rec.confirmed = true;
+        usedMediaRegistry.set(mediaHash, rec);
+      }
+      return res.status(200).json({ ok: true });
     }
 
     if (action === "notify") {
