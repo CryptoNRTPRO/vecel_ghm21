@@ -38,54 +38,58 @@
 
 <main class="main-wrap">
 
-  <!-- TOP PULSE BAR -->
+  <!-- CLEAN TOP PULSE BAR (VOLUME | VAULT | LIVE • BNB) -->
   <section class="pulse-bar">
     <div class="pulse-metric"><span>VOLUME:</span><b class="green" id="hdrVolTxt">0.00 USDT</b></div>
-    <div class="pulse-divider"></div>
-    <div class="pulse-metric"><span>CLEARED:</span><b class="cyan" id="hdrClearedTxt">#0</b></div>
     <div class="pulse-divider"></div>
     <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">$0.00</b></div>
     <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
   </section>
 
-  <!-- V2-STYLE COMPACT 2-ROW 3-ROUND CIRCLE DOCK ($20 / $50 / $100 / $500) -->
+  <!-- RAZOR-THIN 28PX 1-LINE SPOTLIGHT STRIP (100% TO ELASTIC VAULT) -->
+  <section class="spotlight-strip">
+    <span class="spot-tag">&#9889; SPOTLIGHT</span>
+    <a href="#" class="spot-link" id="spotLinkEl" onclick="return onSpotlightClick(event)">Promote your channel, P2P desk or link to active USDT members</a>
+    <button type="button" class="spot-buy-btn" onclick="openMod('adModal')">+Ad $0.50</button>
+  </section>
+
+  <!-- COMPACT 2-ROW 3-ROUND PH DOCK ($20 / $50 / $100 / $500) -->
   <section class="panel ph-dock">
     <div class="ph-v2-row">
       <div class="amt-pills-row">
         <button class="amt-btn selected" id="amt_20" onclick="selectAmt(20)">$20</button>
-        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)">$50</button>
-        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)" title="Unlocks at $150 Vault">$100</button>
-        <button class="amt-btn" id="amt_500" onclick="selectAmt(500)" title="Unlocks at $1,000 Vault">$500</button>
+        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)" title="Unlocks at $50 Vault">$50</button>
+        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)" title="Unlocks at $175 Vault">$100</button>
+        <button class="amt-btn" id="amt_500" onclick="selectAmt(500)" title="Unlocks at $875 Vault + 1 Circle">$500</button>
       </div>
       <button class="v2-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help ($20) &bull; R1/3</button>
     </div>
 
     <div class="ph-v2-subrow">
-      <span id="phDynamicLine">R1/3: Pay <b>$20.00</b> &rarr; Instant <b class="cyan">$3.00</b> Rebate (15%) + Listed <b class="green">$13.00</b> (65%) &bull; Circle: <b class="green">+$4.00</b></span>
-      <span class="cyan-mono" id="phOpenTxt">Circle: R1/3</span>
+      <span id="phDynamicLine">R1/3: Pay <b>$20.00</b> &rarr; Instant <b class="cyan">$3.00</b> Rebate (15%) + Listed <b class="green">$13.00</b> (65%) &bull; Circle: <b class="green">+$3.00</b></span>
+      <span class="cyan-mono" id="phOpenTxt">Max PH: $20</span>
     </div>
   </section>
 
-  <!-- SINGLE-LINE 1 PH = 1 GH MARKETPLACE (1 LIVE CARD + SCROLLABLE COMPLETED CARDS) -->
+  <!-- SINGLE-LINE 1 PH = 1 GH MARKETPLACE (1 STRICT FULL-CLEAR LIVE CARD + COMPLETED STREAM) -->
   <section class="panel market-box">
 
-    <!-- LINE 1: THE ONE ACTIVE #1 SEEKER CARD (ELASTIC VAULT BRIDGES EXCESS IN & OUT) -->
+    <!-- LINE 1: THE ONE ACTIVE #1 SEEKER CARD (100% 1-HIT CLEAR) -->
     <div class="mkt-hdr">
       <span class="lane-title">
         <i class="dot-green"></i>
         LIVE 1:1 CARD #<span id="phCardNum">1</span> &mdash; <span id="phPctLbl">1 PH = 1 GH</span>
       </span>
-      <span class="closer-pill" id="closerHeaderBadge">Recommit: +40% ($14)</span>
+      <span class="closer-pill" id="closerHeaderBadge">Recommit +40% &bull; Max PH $20</span>
     </div>
     <div class="u-card ph-progress-card" id="phCardBox">
-      <div class="card-fill-layer" id="phFillBar" style="width:0%"></div>
       <div class="card-inner-row" id="phInnerRow"></div>
     </div>
     <div class="rot-subline" id="receivingSubLine">
-      <span>Elastic Buffer: <b class="cyan" id="recTargetTxt">In &amp; Out Active &bull; Zero Surplus Line</b></span>
+      <span>Elastic Buffer: <b class="cyan" id="recTargetTxt">$0.00 Ready (In &amp; Out) &bull; Instant 1-Hit Clear</b></span>
     </div>
 
-    <!-- LINE 2: INNER-SCROLLABLE COMPLETED CARDS (V2 CALM #10171F / #8B8E91 PALETTE + X CLEAR SEARCH) -->
+    <!-- LINE 2: INNER-SCROLLABLE COMPLETED CARDS -->
     <div class="mkt-hdr sub-gap">
       <span class="done-title">
         <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
@@ -102,7 +106,7 @@
 
 </main>
 
-<!-- FIXED GOOGLE-STYLE FOOTER: [ VAULT ] + SOCIAL ICONS ON LEFT, CONTRACT ON RIGHT -->
+<!-- FIXED FOOTER: [ VAULT ] + SOCIAL ICONS ON LEFT, PROTOCOL ON RIGHT -->
 <footer class="foot-strip">
   <div class="foot-l">
     <span class="foot-btn" onclick="openMod('vaultModal')">[ Vault ]</span>
@@ -110,7 +114,7 @@
     <a href="https://facebook.com" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
     </a>
-    <a href="https://t.me/GHM21M" target="_blank" rel="noopener" class="soc-icon" title="Telegram" aria-label="Telegram">
+    <a href="https://t.me/GHM21_loh" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
     </a>
     <a href="https://whatsapp.com" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp">
@@ -123,19 +127,19 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0x326e51c60a30c2f15159b3491328F93c18BbcA2D" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x326e...cA2D &#8599;</a>
+    <a href="https://bscscan.com/address/0x00368Dd972d48A5FF59be2eB1620029FDeD5E9d9" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0x0036...E9d9 &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
 
-<!-- POPUP 1: DASHBOARD & STRICTLY PERSONAL TRANSACTION HISTORY -->
+<!-- POPUP 1: DASHBOARD, GHM21 ALERTS LINK & PERSONAL HISTORY -->
 <div class="modal-backdrop" id="dashModal" onclick="if(event.target===this)closeMod('dashModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>My Dashboard</b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
-      <div class="m-stat"><span>Total Paid</span><b id="dshTotPh">$0.00</b></div>
-      <div class="m-stat"><span>Total Received</span><b class="green" id="dshTotGh">$0.00</b></div>
+      <div class="m-stat"><span>Total PH</span><b id="dshTotPh">$0.00</b></div>
+      <div class="m-stat"><span>Total GH</span><b class="green" id="dshTotGh">$0.00</b></div>
       <div class="m-stat"><span>Circle Stage</span><b class="ice" id="dshActiveOwed">R1/3 &bull; 0&#127891;</b></div>
     </div>
     <div class="dash-strip">
@@ -143,12 +147,26 @@
       <button class="sm-btn cyan" id="mintBtn" onclick="mintMockUsdt(this)">+1,000 Mock USDT</button>
     </div>
     <div class="inner-box row-sb">
-      <span><b>Tier Gate:</b> <b class="cyan" id="dshCapTxt">Up to $50 Open</b></span>
-      <span class="tag-green" id="dshCardRefBadge">No Active Card</span>
+      <span><b>PH Gate:</b> <b class="cyan" id="dshCapTxt">Up to $20 Open</b></span>
+      <span class="tag-green" id="dshCardRefBadge">2.5x Cap: $0.00</span>
     </div>
+
+    <!-- GHM21 ALERTS TELEGRAM LINKING (REQUIRED FOR TASKS & LIVE DM ALERTS) -->
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>GHM21 Alerts (Telegram DMs &amp; Task Gate)</b>
+        <span class="tag-gold" id="tgStatusBadge">Not Linked</span>
+      </div>
+      <div class="copy-bar" style="margin-top:4px">
+        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username or numeric Chat ID">
+        <button class="sm-btn" onclick="saveTelegramProfile(this)">Save</button>
+        <button class="sm-btn cyan" onclick="openAlertsBotStart()">Start Bot &#8599;</button>
+      </div>
+    </div>
+
     <div class="inner-box row-sb">
-      <span><b>V2 Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshV2Pool">$0.00</b> &bull; Got: <b id="dshV2Got">$0.00</b></span>
-      <button class="sm-btn" onclick="claimV2Tx(this)">Claim V2</button>
+      <span><b>Loyalty Bridge</b> &bull; Pool: <b class="green" id="dshBridgePool">$0.00</b> &bull; Got: <b id="dshBridgeGot">$0.00</b></span>
+      <button class="sm-btn" onclick="claimBridgeTx(this)">Claim Bridge</button>
     </div>
     <div class="row-sb">
       <b class="muted-sm">MY PERSONAL TRANSACTIONS</b>
@@ -158,7 +176,7 @@
   </div>
 </div>
 
-<!-- POPUP 2: TEAM & MATRIX -->
+<!-- POPUP 2: TEAM, DYNAMIC COMPRESSION & 24H / 7D GREEN LIGHT PASSES -->
 <div class="modal-backdrop" id="teamModal" onclick="if(event.target===this)closeMod('teamModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>My Team &amp; 5-Level Matrix (10% R1 + 1% Recommit)</b><button class="x-btn" onclick="closeMod('teamModal')">&#10005;</button></div>
@@ -169,8 +187,11 @@
       <div class="m-stat"><span>Earned</span><b class="green" id="tmRefEarned">$0.00</b></div>
     </div>
     <div class="inner-box row-sb">
-      <span>Green Light Timer: <b id="tmGreenTxt" class="green">&mdash;</b></span>
-      <button class="sm-btn cyan" id="passBtn" onclick="buyPassTx(this)">+24h Pass ($2)</button>
+      <span>Green Light: <b id="tmGreenTxt" class="green">&mdash;</b></span>
+      <div class="copy-bar">
+        <button class="sm-btn cyan" id="passBtn" onclick="buyPassTx(this)">+24h ($2)</button>
+        <button class="sm-btn gold" id="weekPassBtn" onclick="buyWeekPassTx(this)">+7d ($5)</button>
+      </div>
     </div>
     <div class="lvl5-row">
       <div class="lv-box on" id="lv1"><span>L1</span><b>6.0%</b><small>Member</small></div>
@@ -179,6 +200,7 @@
       <div class="lv-box" id="lv4"><span>L4</span><b>0.7%</b><small>Manager</small></div>
       <div class="lv-box" id="lv5"><span>L5</span><b>0.7%</b><small>Manager</small></div>
     </div>
+    <div class="muted-xs" id="tmSponsorNote">Sponsor: &mdash; &bull; PH-Parity &amp; 10-Hop Dynamic Compression Active</div>
     <div class="copy-bar">
       <input type="text" id="refLinkField" class="in-box" readonly value="https://ghm21.io/?ref=">
       <button class="sm-btn" onclick="copyTxt($('refLinkField').value, this)">Copy</button>
@@ -191,17 +213,32 @@
   </div>
 </div>
 
-<!-- POPUP 3: TASKS & FEED -->
+<!-- POPUP 3: LAYER 1+2 TASKS (LINK + PHOTO/VIDEO PROOF -> INSTANT +24H GREEN LIGHT) -->
 <div class="modal-backdrop" id="tasksModal" onclick="if(event.target===this)closeMod('tasksModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>Tasks &amp; Community Feed</b><button class="x-btn" onclick="closeMod('tasksModal')">&#10005;</button></div>
+
+    <!-- TELEGRAM REQUIREMENT GATE -->
+    <div class="inner-box row-sb" id="taskTgGateBox">
+      <span class="muted-xs" id="taskTgGateTxt">Link <b>GHM21 Alerts</b> Telegram first to unlock instant +24h tasks.</span>
+      <button class="sm-btn cyan" onclick="closeMod('tasksModal');openMod('dashModal')">Link Telegram</button>
+    </div>
+
     <div class="inner-box">
-      <div class="row-sb"><b>Submit Promo Link (+24h Green Light)</b><span class="tag-green" id="tskVerCnt">0 Verified</span></div>
+      <div class="row-sb">
+        <b>Submit Post Link + Photo/Video (+24h Instant)</b>
+        <span class="tag-green" id="tskVerCnt">0 Verified</span>
+      </div>
+      <input type="url" id="promoUrlField" class="in-box" style="margin-top:5px" placeholder="Post URL (e.g. https://x.com/user/status/... or https://t.me/...)">
       <div class="copy-bar" style="margin-top:5px">
-        <input type="url" id="promoUrlField" class="in-box" placeholder="https://x.com/... or https://t.me/...">
+        <label class="file-pick-lbl" for="promoMediaFile">
+          <span id="promoMediaLbl">&#128247; Attach Photo / Video</span>
+        </label>
+        <input type="file" id="promoMediaFile" accept="image/*,video/*" style="display:none" onchange="onTaskMediaSelected(this)">
         <button class="action-btn sm" id="subPromoBtn" onclick="submitPromoTx(this)">Submit</button>
       </div>
     </div>
+
     <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.30 VAULT)</b>
     <div class="feed-scroll" id="communityFeedBox"></div>
   </div>
@@ -221,20 +258,20 @@
       </div>
       <div class="row-sb" style="margin-top:6px">
         <span class="muted-xs" id="cmpProg">Progress: &mdash;</span>
-        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Buy Ticket ($2)</button>
+        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)">Join Comp ($2)</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 5: ELASTIC VAULT RESERVE -->
+<!-- POPUP 5: LOCKED ELASTIC VAULT -->
 <div class="modal-backdrop" id="vaultModal" onclick="if(event.target===this)closeMod('vaultModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>Permanently Locked Elastic V3 Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b>Locked Elastic Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
       <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
-      <div class="m-stat"><span>Recommit Markup</span><b class="cyan" id="vltWait">+40%</b></div>
+      <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">+40%</b></div>
       <div class="m-stat"><span>90d Safety</span><b id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
@@ -242,18 +279,21 @@
       <div class="mini-grid4" style="margin-top:5px">
         <div class="m-stat"><span>Relay+2.5%</span><b id="vltS1">$0.00</b></div>
         <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
-        <div class="m-stat"><span>LOH Skip</span><b id="vltS3">$0.00</b></div>
-        <div class="m-stat"><span>Passes/Tips</span><b id="vltS4">$0.00</b></div>
+        <div class="m-stat"><span>LOH/Combo</span><b id="vltS3">$0.00</b></div>
+        <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xf75762227248A7Fcbe78f0dFd8193C299A17Ca8b" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xf757...Ca8b (Locked &#10003;)</a></span>
-        <button class="sm-btn" onclick="clearExcessTx(this)">Sweep &amp; Sync</button>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x435E00eF52b4A3C8ecB1719360e9875Ea31f2D3e" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x435E...2D3e (Locked &#10003;)</a></span>
+        <div class="copy-bar">
+          <button class="sm-btn gold" id="safetyClaimBtn" style="display:none" onclick="claimSafetyTx(this)">Claim 90d Safety</button>
+          <button class="sm-btn" onclick="clearExcessTx(this)">Sweep Vault</button>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 6: OPERATIONS MONITOR & 1-CLICK COMPETITION SELECTOR -->
+<!-- POPUP 6: OPERATIONS MONITOR, SIMPLE COMPETITIONS, ADS & ✓/✕ VERIFIER -->
 <div class="modal-backdrop" id="monitorModal" onclick="if(event.target===this)closeMod('monitorModal')">
   <div class="modal-card" style="max-width:540px">
     <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
@@ -261,7 +301,7 @@
     <div class="mini-grid4">
       <div class="m-stat"><span>Live Card</span><b class="green" id="monCardTxt">#1</b></div>
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
-      <div class="m-stat"><span>Max Tier</span><b class="cyan" id="monWaitTxt">$50</b></div>
+      <div class="m-stat"><span>Max PH</span><b class="cyan" id="monWaitTxt">$20</b></div>
       <div class="m-stat"><span>Comp Pool</span><b class="gold" id="monCompTxt">$0.00</b></div>
     </div>
 
@@ -269,8 +309,9 @@
       <span class="muted-xs">Quick Pool Actions:</span>
       <div class="copy-bar">
         <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
-        <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp Pool</button>
-        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep &amp; Clear</button>
+        <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp</button>
+        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep 48h</button>
+        <button class="sm-btn gold" id="monSysSweepBtn" style="display:none" onclick="systemSweepTx(this)">90d Sweep</button>
       </div>
     </div>
 
@@ -279,67 +320,67 @@
         <b>Select &amp; Activate Competition</b>
         <span class="tag-gold" id="monActiveCompBadge">Idle</span>
       </div>
-      <div class="muted-xs">Turn on any preset competition below so all members see it live in &#127942; Comp:</div>
       <div class="preset-stack" id="monPresetList"></div>
       <div class="row-sb" style="margin-top:4px">
-        <button class="txt-btn" onclick="toggleCustomComp()">+ Custom Parameters</button>
-        <button class="sm-btn cyan" onclick="finalizeCompTx(this)">End Expired Round</button>
+        <button class="txt-btn" onclick="toggleCustomComp()">+ Simple Custom Competition</button>
+        <button class="sm-btn cyan" onclick="finalizeCompTx(this)">End Expired</button>
       </div>
+      <!-- SIMPLE 3-INPUT CUSTOM COMPETITION (AUTO 50% / 30% / 20% PRIZE SPLIT) -->
       <div id="customCompDrawer" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <div class="mini-grid3">
-          <input type="number" id="cfgDir" class="in-box" value="3" placeholder="Directs">
-          <input type="number" id="cfgVol" class="in-box" value="300" placeholder="Vol $">
-          <input type="number" id="cfgPrm" class="in-box" value="2" placeholder="Promos">
+          <input type="number" id="cfgGoalDir" class="in-box" value="2" min="1" placeholder="Directs Goal">
+          <input type="number" id="cfgPoolUsd" class="in-box" value="30" min="5" placeholder="Total Pool $">
+          <input type="number" id="cfgHrs" class="in-box" value="48" min="1" placeholder="Hours (24/48)">
         </div>
-        <div class="mini-grid4" style="margin-top:5px">
-          <input type="number" id="cfgP1" class="in-box" value="50" placeholder="1st $">
-          <input type="number" id="cfgP2" class="in-box" value="30" placeholder="2nd $">
-          <input type="number" id="cfgP3" class="in-box" value="20" placeholder="3rd $">
-          <input type="number" id="cfgHrs" class="in-box" value="72" placeholder="Hours">
-        </div>
-        <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="startCustomCompTx(this)">Activate Custom Competition</button>
+        <div class="muted-xs" style="margin-top:4px">Auto-splits Pool 50% / 30% / 20% across 1st, 2nd &amp; 3rd ($0 Vol hurdle &bull; 1 Task).</div>
+        <button class="action-btn sm" style="width:100%;margin-top:6px" onclick="startCustomCompTx(this)">Start Custom Comp</button>
       </div>
     </div>
 
     <div class="inner-box">
-      <b>Pending Promo Verifications</b>
+      <b>Task Review Feed (&#10003; Confirm / &#10005; Revoke +24h)</b>
       <div class="feed-scroll" id="monPendingPromos" style="max-height:135px;margin-top:5px"></div>
     </div>
 
+    <div class="inner-box">
+      <b>Live Spotlight Ads (&#10005; Remove)</b>
+      <div class="feed-scroll" id="monActiveAdsBox" style="max-height:95px;margin-top:5px"></div>
+    </div>
+
     <div class="inner-box" id="monOpsOnlyBox">
-      <b>Task Auditor Access (Operations Only)</b>
+      <b>Task Verifier Access (Operations Only)</b>
       <div class="copy-bar" style="margin-top:5px">
-        <input type="text" id="audAddrIn" class="in-box" placeholder="0x... Auditor Wallet">
-        <button class="sm-btn" onclick="setAuditorTx(true, this)">Grant</button>
-        <button class="sm-btn cyan" onclick="setAuditorTx(false, this)">Revoke</button>
+        <input type="text" id="audAddrIn" class="in-box" placeholder="0x... Verifier Wallet">
+        <button class="sm-btn" onclick="setAuditorTx(true, this)">&#10003;</button>
+        <button class="sm-btn cyan" onclick="setAuditorTx(false, this)">&#10005;</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 7: RULES -->
+<!-- POPUP 7: MINIMAL VERSION-FREE RULES -->
 <div class="modal-backdrop" id="rulesModal" onclick="if(event.target===this)closeMod('rulesModal')">
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Single-Line 3-Round Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. One Single Line (1 PH = 1 GH, Zero Surplus Line):</b> Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. When a larger PH clears a smaller #1, excess parks in the Elastic Vault; when a smaller PH/Recommit hits a larger #1, the Vault tops up the difference automatically!</div>
-      <div><b>2. 3-Round Circle Profit (Paid Re-Entry Only):</b> After your #1 card clears, submit LOH ($0 Free or $1 Skip) to unlock Rounds 2 &amp; 3 at <b class="cyan">50% Flat</b> (5% internal fee) listed at <b class="green">+40% ($14 on $10)</b> &mdash; $20 Circle: $40 paid &rarr; $44 returned (<b class="green">+$4 Net</b>) | $100 Circle: $200 &rarr; $220 (<b class="green">+$20 Net</b>).</div>
-      <div><b>3. 5 Built-In Vault Safeguards:</b> Zero-freeze partial-fill fallback, dynamic Vault tier gates ($20/$50 open; $100 @ $150 Vault; $500 @ $1,000 Vault), profit-only V1 +30% ($13 on $10 = +$2 Net) safety floor below $50 Vault, 2.5% recommit Vault stream, and 48h idle Manager sweep.</div>
-      <div><b>4. Safe Cycle Approval:</b> Uses a bounded cycle allowance (210 USDT, or exact tier for $500) instead of unlimited wallet approvals.</div>
+      <div><b>1. Strict 1 PH = 1 GH Single Line:</b> Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Every card clears <b class="green">100% in 1 hit</b> &mdash; excess from larger PHs parks in the Locked Elastic Vault, and the Vault bridges smaller turns automatically.</div>
+      <div><b>2. 3-Round Circle Profit:</b> After your card clears, post a free LOH (or tap <b class="cyan">$1.50 Instant Re-Entry</b> to clear both LOH &amp; 15m cooldown at once). Rounds 2 &amp; 3 (`recommit1`, `recommit2`) pay <b class="cyan">50% + 5% fee</b> ($10.50 on $20 PH) and list at <b class="green">+40% ($14.00)</b> ($20 Circle: $41 in &rarr; $44 out = <b class="green">+$3.00 Net</b> | $100 Circle: $205 in &rarr; $220 out = <b class="green">+$15.00 Net</b>).</div>
+      <div><b>3. Un-Drainable 3-Step Vault Governor:</b> Standard <b class="green">+40%</b> at $50+ margin; steps to <b class="cyan">Safety Floor (+30%)</b> at $25&ndash;$49 Vault; activates <b class="gold">Vault Shield</b> below $25 so the Vault can never run dry. Max PH unlocks dynamically ($20 open; $50 @ $50 Vault; $100 @ $175 Vault; $500 @ $875 Vault + 1 circle).</div>
+      <div><b>4. Fair Matrix &amp; Anti-Exploit Guards:</b> 10-hop dynamic compression across 5 levels, PH-parity bonus cap (excess burns into Vault), and a 2.5x passive earnings ceiling. Zero stopping cap; 90-day complete inactivity unlocks pro-rata safety claims &amp; dormancy sweep.</div>
     </div>
   </div>
 </div>
 
-<!-- POPUP 8: LETTER OF HAPPINESS (AUTO-FILLED EARNED AMOUNT & COUNTRY + IN-BUTTON STATUS) -->
+<!-- POPUP 8: LETTER OF HAPPINESS + 1-CLICK $1.50 COMBO SKIP -->
 <div class="modal-backdrop" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
-  <div class="modal-card" style="max-width:430px">
+  <div class="modal-card" style="max-width:435px">
     <div class="modal-hdr">
-      <b>Letter of Happiness</b>
+      <b>Letter of Happiness (@GHM21_loh)</b>
       <button class="x-btn" onclick="closeMod('lohModal')">&#10005;</button>
     </div>
 
     <div class="dash-strip">
-      <span>Round Payout Earned: <b class="green" id="lohEarnedBadge">+$13.00 USDT</b></span>
+      <span>Payout Received: <b class="green" id="lohEarnedBadge">+$13.00 USDT</b></span>
       <span class="tag-green" id="lohDateBadge">Today</span>
     </div>
 
@@ -367,7 +408,8 @@
 
     <div class="row-sb">
       <button class="action-btn sm" id="freeLohBtn" style="flex:1" onclick="freeLohTx(this)">Post Free LOH ($0)</button>
-      <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Instant Skip</button>
+      <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Skip LOH</button>
+      <button class="sm-btn gold" id="skipAllBtn" onclick="skipAllTx(this)" title="Skips BOTH LOH + 15m Cooldown instantly">&#9889; $1.50 Skip All</button>
     </div>
   </div>
 </div>
@@ -396,6 +438,27 @@
       <span class="muted-xs">Connected: <b class="green" id="walModalAddr">&mdash;</b></span>
       <button class="sm-btn cyan" onclick="disconnectWal()">Disconnect</button>
     </div>
+  </div>
+</div>
+
+<!-- POPUP 11: MINIMAL 1-LINE SPOTLIGHT AD PUBLISHER (100% TO ELASTIC VAULT) -->
+<div class="modal-backdrop" id="adModal" onclick="if(event.target===this)closeMod('adModal')">
+  <div class="modal-card" style="max-width:420px">
+    <div class="modal-hdr">
+      <b>&#9889; Spotlight Text Ad (100% Feeds Vault)</b>
+      <button class="x-btn" onclick="closeMod('adModal')">&#10005;</button>
+    </div>
+    <div class="muted-xs">Clean 1-line text link shown above the PH Dock to active USDT members (active GHM21 members only).</div>
+    <select id="adPlanSel" class="in-box">
+      <option value="0">2 Hours &mdash; $0.50 USDT</option>
+      <option value="1">6 Hours &mdash; $1.00 USDT</option>
+      <option value="2" selected>24 Hours &mdash; $2.00 USDT</option>
+      <option value="3">3 Days (72h) &mdash; $4.00 USDT</option>
+      <option value="4">7 Days &mdash; $8.00 USDT</option>
+    </select>
+    <input type="text" id="adTextIn" class="in-box" maxlength="70" placeholder="Short headline (max 70 chars, no images)">
+    <input type="url" id="adUrlIn" class="in-box" maxlength="180" placeholder="https://t.me/... or https://...">
+    <button class="action-btn sm" id="buyAdBtn" onclick="buyAdTx(this)">Publish Spotlight Ad</button>
   </div>
 </div>
 
