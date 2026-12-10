@@ -167,10 +167,10 @@ let totalAdClicks = 0;
 let lastMilestoneSig = "";
 
 let liveLinksCfg = {
-  mainChannel: "@GHM21_cnl",
+  mainChannel: "@GHM21_CHNL",
   lohChannel: "@GHM21_loh",
   tasksChannel: "@GHM21_tasks",
-  telegramUrl: "https://t.me/GHM21_cnl",
+  telegramUrl: "https://t.me/GHM21_CHNL",
   facebookUrl: "https://facebook.com",
   whatsappUrl: "https://whatsapp.com",
   tiktokUrl: "https://tiktok.com",
@@ -280,14 +280,58 @@ function getEffectiveSponsor() {
   return sponsorAddr;
 }
 
-function toast(m) {
+function toast(m, isWarn = false) {
   const w = $('toastWrap');
   if (!w) return;
   const d = document.createElement('div');
-  d.className = 'toast-msg';
+  d.className = 'toast-msg' + (isWarn ? ' warn' : '');
   d.innerText = m;
   w.appendChild(d);
-  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2600);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, isWarn ? 4200 : 2800);
+}
+
+function setModalStatus(elId, msg = "", mode = "") {
+  const el = $(elId);
+  if (!el) return;
+  if (!msg) {
+    el.style.display = "none";
+    el.innerText = "";
+    return;
+  }
+  el.className = "inline-status-bar" + (mode ? ` ${mode}` : "");
+  el.innerText = msg;
+  el.style.display = "block";
+}
+
+async function testTelegramChannelsDiag(btn) {
+  setBtnStep(btn, "Checking...");
+  setModalStatus("monTgDiagBox", "Testing Telegram Bot & Channel Post permissions...", "");
+  try {
+    const mainC = normalizeChannelTag($('cfgMainChan')?.value || liveLinksCfg.mainChannel, "@GHM21_CHNL");
+    const lohC = normalizeChannelTag($('cfgLohChan')?.value || liveLinksCfg.lohChannel, "@GHM21_loh");
+    const tskC = normalizeChannelTag($('cfgTasksChan')?.value || liveLinksCfg.tasksChannel, "@GHM21_tasks");
+    const res = await fetchJsonWithTimeout("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "test_channels",
+        mainChannelOverride: mainC,
+        lohChannelOverride: lohC,
+        tasksChannelOverride: tskC
+      })
+    }, 8500);
+    if (!res) {
+      setModalStatus("monTgDiagBox", "Could not reach /api/telegram endpoint. Confirm Vercel deployment finished.", "warn");
+      resetBtnStep(btn, "Retry");
+      return;
+    }
+    setModalStatus("monTgDiagBox", res.summary || "Check complete.", res.ok ? "ok" : "warn");
+    toast(res.ok ? "All 3 Telegram channels ready ✓" : "Telegram config needs attention", !res.ok);
+    resetBtnStep(btn, res.ok ? "✓ Ready" : "Check");
+  } catch (e) {
+    setModalStatus("monTgDiagBox", String(e?.message || "Diagnostic failed"), "warn");
+    resetBtnStep(btn);
+  }
 }
 
 function setMainBusy(btnText, subHtml = "") {
@@ -393,7 +437,11 @@ function normalizeChannelTag(raw, fallback) {
   if (!s) return fallback;
   if (/^-?\d{6,20}$/.test(s)) return s;
   const m = s.match(/(?:https?:\/\/t\.me\/|@)?([A-Za-z0-9_]{4,64})$/);
-  return (m && m[1]) ? `@${m[1]}` : fallback;
+  if (m && m[1]) {
+    if (m[1].toLowerCase() === "ghm21_cnl") return "@GHM21_CHNL";
+    return `@${m[1]}`;
+  }
+  return fallback;
 }
 
 function applyLiveLinksToDOM() {
@@ -425,10 +473,10 @@ function adoptSignedLiveLinksRecord(rec, expectedOps = "") {
     const p = JSON.parse(rec.payloadStr);
     if (!p || typeof p !== "object") return false;
     liveLinksCfg = {
-      mainChannel: normalizeChannelTag(p.mainChannel, "@GHM21_cnl"),
+      mainChannel: normalizeChannelTag(p.mainChannel, "@GHM21_CHNL"),
       lohChannel: normalizeChannelTag(p.lohChannel, "@GHM21_loh"),
       tasksChannel: normalizeChannelTag(p.tasksChannel, "@GHM21_tasks"),
-      telegramUrl: /^https?:\/\//i.test(p.telegramUrl || "") ? p.telegramUrl : "https://t.me/GHM21_cnl",
+      telegramUrl: /^https?:\/\//i.test(p.telegramUrl || "") ? String(p.telegramUrl).replace(/GHM21_cnl/ig, "GHM21_CHNL") : "https://t.me/GHM21_CHNL",
       facebookUrl: /^https?:\/\//i.test(p.facebookUrl || "") ? p.facebookUrl : "https://facebook.com",
       whatsappUrl: /^https?:\/\//i.test(p.whatsappUrl || "") ? p.whatsappUrl : "https://whatsapp.com",
       tiktokUrl: /^https?:\/\//i.test(p.tiktokUrl || "") ? p.tiktokUrl : "https://tiktok.com",
@@ -464,10 +512,10 @@ async function saveLiveSocialLinks(btn) {
   if (!userAddr || !st.ops || userAddr.toLowerCase() !== st.ops.toLowerCase()) {
     return alert("Connect Operations Wallet to update global social & Telegram channel links.");
   }
-  const mainChannel = normalizeChannelTag($('cfgMainChan')?.value, "@GHM21_cnl");
+  const mainChannel = normalizeChannelTag($('cfgMainChan')?.value, "@GHM21_CHNL");
   const lohChannel = normalizeChannelTag($('cfgLohChan')?.value, "@GHM21_loh");
   const tasksChannel = normalizeChannelTag($('cfgTasksChan')?.value, "@GHM21_tasks");
-  const telegramUrl = ($('cfgTgUrl')?.value || "https://t.me/GHM21_cnl").trim();
+  const telegramUrl = ($('cfgTgUrl')?.value || "https://t.me/GHM21_CHNL").trim();
   const facebookUrl = ($('cfgFbUrl')?.value || "https://facebook.com").trim();
   const whatsappUrl = ($('cfgWaUrl')?.value || "https://whatsapp.com").trim();
   const tiktokUrl = ($('cfgTtUrl')?.value || "https://tiktok.com").trim();
@@ -979,6 +1027,40 @@ function fileToDataUrl(file) {
   });
 }
 
+async function compressImageForTelegram(file, maxDim = 1280, quality = 0.82) {
+  if (!file || !String(file.type || "").startsWith("image/")) {
+    return { dataUrl: await fileToDataUrl(file), mime: file?.type || "application/octet-stream" };
+  }
+  const rawUrl = await fileToDataUrl(file);
+  return await new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth || img.width || 800;
+        let h = img.naturalHeight || img.height || 800;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#080C11";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const jpgUrl = cv.toDataURL("image/jpeg", quality);
+        resolve({ dataUrl: jpgUrl, mime: "image/jpeg" });
+      } catch {
+        resolve({ dataUrl: rawUrl, mime: file.type || "image/jpeg" });
+      }
+    };
+    img.onerror = () => resolve({ dataUrl: rawUrl, mime: file.type || "image/jpeg" });
+    img.src = rawUrl;
+  });
+}
+
 function mapCardRecord(cr) {
   return {
     cardId: Number(cr.cardId),
@@ -1095,6 +1177,15 @@ function onLohProfileInput() {
   const country = $('lohCountrySel') ? $('lohCountrySel').value : detectDefaultCountry();
   saveLohProfile(name, country);
   refreshLohAutoText();
+  const hold1 = willRecommitWaitAfterSkip(0.80);
+  const hold15 = willRecommitWaitAfterSkip(1.20);
+  if ($('skipLohBtn')) $('skipLohBtn').classList.toggle('skip-hold-dim', hold1);
+  if ($('skipAllBtn')) $('skipAllBtn').classList.toggle('skip-hold-dim', hold15);
+  if (hold15) {
+    setModalStatus("lohModalStatus", `Heads-up: Card #${st.liveCardId} currently needs $${st.minNextRelay.toFixed(2)} fresh PH — post Free LOH ($0) so you don't waste a paid skip!`, "warn");
+  } else {
+    setModalStatus("lohModalStatus", "");
+  }
 }
 
 function getLatestTurnEarnedUsd() {
@@ -1147,7 +1238,8 @@ function openMod(id) {
     loadPersonalHistory();
   }
   if (id === 'lohModal') prepareLohModal();
-  if (id === 'adModal') prepareAdModal();
+  if (id === 'adModal') { setModalStatus('adModalStatus', ''); prepareAdModal(); }
+  if (id === 'tasksModal') setModalStatus('taskModalStatus', '');
   if (id === 'monitorModal') populateMonitorLinksInputs();
   if (id === 'walletModal') {
     $('walSessionBox').style.display = userAddr ? 'flex' : 'none';
@@ -1919,7 +2011,22 @@ Wallet <code>${sAddr(userAddr)}</code> recommitted <b>$${totalPayUsd.toFixed(2)}
   }
 }
 
+function willRecommitWaitAfterSkip(vaultAddUsd = 0.8) {
+  const m = st.mem;
+  if (!m) return false;
+  const cRnd = Number(m.circleRound || 0);
+  if (cRnd !== 1 && cRnd !== 2) return false;
+  const cPh = numU(m.circlePh) >= 20 ? Math.round(numU(m.circlePh)) : 20;
+  const b50 = cPh / 2;
+  const effRelayNeed = Math.max(0, st.minNextRelay - vaultAddUsd);
+  return (b50 * 1.05 + 0.0001) < effRelayNeed;
+}
+
 async function skipCooldownTx() {
+  if (willRecommitWaitAfterSkip(0.80)) {
+    toast(`Save your $1! Card #${st.liveCardId} needs a larger fresh PH turn first — let cooldown run free.`, true);
+    return;
+  }
   const s = await getSignerVerified();
   if (!s) return;
   try {
@@ -2003,7 +2110,8 @@ async function freeLohTx(btn) {
 
     if (!alreadyUploadedForThisTurn) {
       setBtnStep(btn, `1/2 Uploading ${liveLinksCfg.lohChannel}...`);
-      const mediaB64 = await fileToDataUrl(selectedLohFile);
+      setModalStatus("lohModalStatus", `Optimizing & sending screenshot to ${liveLinksCfg.lohChannel}...`, "");
+      const packed = await compressImageForTelegram(selectedLohFile, 1280, 0.82);
       const upRes = await fetchJsonWithTimeout("/api/telegram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2013,23 +2121,27 @@ async function freeLohTx(btn) {
           handle: h,
           lohMsg: m,
           earned,
-          mediaBase64: mediaB64,
-          mimeType: selectedLohFile.type || "image/jpeg",
+          mediaBase64: packed.dataUrl,
+          mimeType: packed.mime,
           mediaHash: selectedLohHash,
           lohChannelOverride: liveLinksCfg.lohChannel
         })
-      }, 6000);
+      }, 9500);
 
       if (upRes && upRes.ok === false && upRes.duplicate) {
         resetBtnStep(btn);
-        return alert(upRes.error || "Duplicate Letter of Happiness screenshot detected.");
+        setModalStatus("lohModalStatus", upRes.error || "Duplicate screenshot detected.", "warn");
+        return toast(upRes.error || "Duplicate screenshot detected.", true);
       }
 
       if (upRes && upRes.postedToTelegram) {
         channelDelivered = true;
         savePendingLohUpload(userAddr, selectedLohHash);
+        setModalStatus("lohModalStatus", `Posted to ${liveLinksCfg.lohChannel} ✓ Confirming in wallet...`, "ok");
       } else {
-        toast("Fail-Open Guardrail: Proceeding to wallet verification...");
+        const why = upRes?.reason ? ` (${upRes.reason})` : "";
+        setModalStatus("lohModalStatus", `Telegram channel skipped${why} — verifying LOH on-chain...`, "warn");
+        toast(`Proceeding to wallet verification${why}`, true);
       }
     }
 
@@ -2062,6 +2174,7 @@ async function freeLohTx(btn) {
     selectedLohHash = "";
     if ($('lohPhotoLbl')) $('lohPhotoLbl').innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
 
+    setModalStatus("lohModalStatus", "");
     resetBtnStep(btn);
     closeMod('lohModal');
     toast(channelDelivered ? `Uploaded to ${liveLinksCfg.lohChannel} & Verified!` : "LOH Verified On-Chain!");
@@ -2070,6 +2183,12 @@ async function freeLohTx(btn) {
 }
 
 async function skipLohTx(btn) {
+  if (willRecommitWaitAfterSkip(0.80)) {
+    const msg = `Save your $1! Even after skipping, Recommit waits for Card #${st.liveCardId} ($${st.minNextRelay.toFixed(2)} relay needed) — use Free LOH ($0).`;
+    setModalStatus("lohModalStatus", msg, "warn");
+    toast("Save $1 — Post Free LOH ($0) while Card #" + st.liveCardId + " awaits fresh PH", true);
+    return;
+  }
   const s = await getSignerVerified(); if (!s) return;
   try {
     const w = ethers.parseUnits("1", 18);
@@ -2086,6 +2205,12 @@ async function skipLohTx(btn) {
 }
 
 async function skipAllTx(btn) {
+  if (willRecommitWaitAfterSkip(1.20)) {
+    const msg = `Save your $1.50! Even after skipping, your Recommit will wait for Card #${st.liveCardId} ($${st.minNextRelay.toFixed(2)} relay needed) — post Free LOH ($0) instead.`;
+    setModalStatus("lohModalStatus", msg, "warn");
+    toast("Save $1.50 — Card #" + st.liveCardId + " needs a larger fresh PH first", true);
+    return;
+  }
   const s = await getSignerVerified(); if (!s) return;
   try {
     const w = ethers.parseUnits("1.5", 18);
@@ -2189,7 +2314,8 @@ async function submitPromoTx(btn) {
 
   try {
     setBtnStep(btn, "Uploading...");
-    const b64 = await fileToDataUrl(selectedTaskFile);
+    setModalStatus("taskModalStatus", `Uploading proof to ${liveLinksCfg.tasksChannel}...`, "");
+    const packedTask = await compressImageForTelegram(selectedTaskFile, 1280, 0.82);
 
     let mediaRef = selectedTaskFile.type.startsWith("video/") ? "vid-proof" : "img-proof";
     const pre = await fetchJsonWithTimeout("/api/telegram", {
@@ -2198,16 +2324,16 @@ async function submitPromoTx(btn) {
       body: JSON.stringify({
         action: "upload_task_media",
         postUrl: u,
-        mediaBase64: b64,
+        mediaBase64: packedTask.dataUrl,
         mediaHash: selectedTaskHash,
-        mimeType: selectedTaskFile.type,
+        mimeType: packedTask.mime,
         wallet: userAddr,
         tgHandle: tgProf.handle,
         tgChatId: tgProf.chatId,
         tasksChannelOverride: liveLinksCfg.tasksChannel,
         isCommunityBoost
       })
-    }, 6500);
+    }, 9500);
 
     if (pre && pre.ok === false && (pre.duplicate || pre.validationError) && pre.error) {
       resetBtnStep(btn);
@@ -2246,6 +2372,7 @@ Post: ${u}`),
       tx.hash
     );
 
+    setModalStatus("taskModalStatus", "");
     resetBtnStep(btn, isCommunityBoost ? "✓ Shared" : (instant ? "✓ +24h" : "✓ Sent"));
     await refreshAll();
   } catch (e) {
@@ -2622,15 +2749,19 @@ function renderHeaderAndDock() {
     mainBtn.classList.add('loh-state', 'blink');
     mainBtn.disabled = false;
     $('phDynamicLine').innerHTML = `Paid <b class="green">+$${earned.toFixed(2)}</b> &bull; Post LOH ($0)`;
-    $('phOpenTxt').innerText = `Skip All $1.50`;
+    $('phOpenTxt').innerText = willRecommitWaitAfterSkip(1.20) ? `Free LOH $0` : `Skip All $1.50`;
   } else if (inCd) {
     const s = Number(m.cooldownUntil) - now;
     const mm = Math.floor(s / 60), ss = s % 60;
-    mainBtn.innerText = `Skip ($1)`;
-    mainBtn.classList.add('cd-skip-state');
-    mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `Cooldown <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b>`;
-    $('phOpenTxt').innerText = `Skip $1.00`;
+    const tStr = `${mm}m ${ss < 10 ? '0' : ''}${ss}s`;
+    const skipWouldWait = willRecommitWaitAfterSkip(0.80);
+    mainBtn.innerText = skipWouldWait ? `Wait #${st.liveCardId}` : `Skip ($1)`;
+    mainBtn.classList.add(skipWouldWait ? 'recommit-state' : 'cd-skip-state');
+    mainBtn.disabled = skipWouldWait;
+    $('phDynamicLine').innerHTML = skipWouldWait
+      ? `Cooldown <b class="cyan">${tStr}</b> &bull; Card #${st.liveCardId} awaits fresh PH`
+      : `Cooldown <b class="cyan">${tStr}</b>`;
+    $('phOpenTxt').innerText = skipWouldWait ? `Save $1 Skip` : `Skip $1.00`;
   } else if (dormant72) {
     mainBtn.innerText = `Unlock ($1)`;
     mainBtn.classList.add('cd-skip-state');
@@ -2867,7 +2998,7 @@ function renderModals() {
     $('vltRes').innerText = `$${fmtU(v.burnerReady)}`;
     $('vltCleared').innerText = `$${fmtU(v.totalElasticPaid)}`;
     $('vltWait').innerText = getGovernorInfo(st.recommitBps).label;
-    $('vltSafe').innerText = `$${fmtU(v.safetyReserve)}`;
+    $('vltSafe').innerText = `$${(numU(v.compPool) + numU(v.compEscrow) + numU(v.mgrPool)).toFixed(2)}`;
     $('vltS1').innerText = `$${fmtU(v.stream1RelayAndFees)}`;
     $('vltS2').innerText = `$${fmtU(v.stream2Matrix)}`;
     $('vltS3').innerText = `$${fmtU(v.stream3Loh)}`;

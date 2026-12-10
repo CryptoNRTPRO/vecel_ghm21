@@ -114,7 +114,7 @@
     <a href="https://facebook.com" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
     </a>
-    <a href="https://t.me/GHM21_cnl" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
+    <a href="https://t.me/GHM21_CHNL" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
     </a>
     <a href="https://whatsapp.com" id="footWaLnk" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp">
@@ -235,6 +235,7 @@
         <input type="file" id="promoMediaFile" accept="image/*,video/*" style="display:none" onchange="onTaskMediaSelected(this)">
         <button class="action-btn sm" id="subPromoBtn" onclick="submitPromoTx(this)">Submit</button>
       </div>
+      <div id="taskModalStatus" class="inline-status-bar" style="display:none"></div>
     </div>
 
     <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.30 VAULT)</b>
@@ -268,12 +269,12 @@
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
       <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
       <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">+40%</b></div>
-      <div class="m-stat"><span>90d Safety</span><b id="vltSafe">$0.00</b></div>
+      <div class="m-stat" title="Walled-off Competition &amp; Manager Pools (never touched by Seeker payouts)"><span>Comp + Mgr</span><b class="gold" id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
       <b>4 Non-Debt Elastic Vault Inflow Streams</b>
       <div class="mini-grid4" style="margin-top:5px">
-        <div class="m-stat"><span>Relay+2.5%</span><b id="vltS1">$0.00</b></div>
+        <div class="m-stat"><span>Relay+5%</span><b id="vltS1">$0.00</b></div>
         <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
         <div class="m-stat"><span>LOH/Combo</span><b id="vltS3">$0.00</b></div>
         <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
@@ -281,8 +282,8 @@
       <div class="row-sb" style="margin-top:6px">
         <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xEBa2c9be8b8596A9b6c34f0eEa7e291FB4f7A08C" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xEBa2...A08C (Locked &#10003;)</a></span>
         <div class="copy-bar">
+          <span class="tag-green">$25 Floor Shield</span>
           <button class="sm-btn gold" id="safetyClaimBtn" style="display:none" onclick="claimSafetyTx(this)">Claim 90d Safety</button>
-          <button class="sm-btn" onclick="clearExcessTx(this)">Sweep Vault</button>
         </div>
       </div>
     </div>
@@ -375,11 +376,15 @@
       </div>
       <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <button class="txt-btn" type="button" onclick="toggleLinksDrawer()">&#9881; Replace Social / Telegram Channels</button>
-        <span class="tag-green" id="monLinksBadge">Live</span>
+        <div class="copy-bar">
+          <button class="sm-btn cyan" type="button" onclick="testTelegramChannelsDiag(this)">Test Bot &amp; Channels</button>
+          <span class="tag-green" id="monLinksBadge">Live</span>
+        </div>
       </div>
+      <div id="monTgDiagBox" class="inline-status-bar" style="display:none"></div>
       <div id="monLinksDrawer" style="display:none;margin-top:5px;flex-direction:column;gap:5px">
         <div class="copy-bar">
-          <input type="text" id="cfgMainChan" class="in-box" placeholder="Main Channel (@GHM21_cnl)">
+          <input type="text" id="cfgMainChan" class="in-box" placeholder="Main Channel (@GHM21_CHNL)">
           <input type="text" id="cfgLohChan" class="in-box" placeholder="LOH Channel (@GHM21_loh)">
           <input type="text" id="cfgTasksChan" class="in-box" placeholder="Tasks Channel (@GHM21_tasks)">
         </div>
@@ -467,6 +472,8 @@
       <button class="sm-btn" type="button" onclick="copyMyRefQuick(this)">&#128279; Copy My ?ref= Link</button>
     </div>
 
+    <div id="lohModalStatus" class="inline-status-bar" style="display:none"></div>
+
     <div class="row-sb">
       <button class="action-btn sm" id="freeLohBtn" style="flex:1" onclick="freeLohTx(this)">Post Free LOH ($0)</button>
       <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Skip</button>
@@ -507,7 +514,7 @@
       <button class="x-btn" onclick="closeMod('adModal')">&#10005;</button>
     </div>
     <div class="dash-strip">
-      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">1+</b> USDT Members &amp; <b class="cyan">@GHM21_cnl</b></span>
+      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">1+</b> USDT Members &amp; <b class="cyan">@GHM21_CHNL</b></span>
       <span class="tag-green" id="adTotalClicksBadge">0 Clicks</span>
     </div>
     <div class="muted-xs">Higher plans hold the Spotlight stage longer per rotation (up to 12s) and auto-pin inside our main Telegram channel.</div>
@@ -520,6 +527,7 @@
     </select>
     <input type="text" id="adTextIn" class="in-box" maxlength="70" placeholder="Short headline (max 70 chars, no images)">
     <input type="url" id="adUrlIn" class="in-box" maxlength="180" placeholder="https://t.me/... or https://...">
+    <div id="adModalStatus" class="inline-status-bar" style="display:none"></div>
     <div class="row-sb">
       <button class="txt-btn" type="button" id="adRefillBtn" onclick="fillLastSavedAd()" style="display:none">&#8635; Load My Last Ad</button>
       <button class="action-btn sm" id="buyAdBtn" style="flex:1" onclick="buyAdTx(this)">Publish Spotlight Ad</button>

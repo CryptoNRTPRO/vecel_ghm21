@@ -95,7 +95,10 @@ function sanitizeChannelId(raw, fallback) {
   if (!s) return fallback;
   if (/^-?\d{6,20}$/.test(s)) return s;
   const m = s.match(/(?:https?:\/\/t\.me\/|@)?([A-Za-z0-9_]{4,64})$/);
-  if (m && m[1]) return `@${m[1]}`;
+  if (m && m[1]) {
+    if (m[1].toLowerCase() === "ghm21_cnl") return "@GHM21_CHNL";
+    return `@${m[1]}`;
+  }
   return fallback;
 }
 
@@ -168,7 +171,7 @@ function isDeepSocialPostUrl(rawUrl) {
 
 async function tgCall(token, method, payload) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 4800);
+  const t = setTimeout(() => ctrl.abort(), 6500);
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
@@ -184,7 +187,7 @@ async function tgCall(token, method, payload) {
 
 async function tgFormCall(token, endpoint, form) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 5200);
+  const t = setTimeout(() => ctrl.abort(), 8200);
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
       method: "POST",
@@ -210,7 +213,7 @@ export default async function handler(req, res) {
     if (storedLinksRec?.payloadStr) dynLinks = JSON.parse(storedLinksRec.payloadStr);
   } catch {}
 
-  const defaultMain = process.env.TELEGRAM_MAIN_CHAT || process.env.TELEGRAM_ACTIVITY_CHAT || "@GHM21_cnl";
+  const defaultMain = process.env.TELEGRAM_MAIN_CHAT || process.env.TELEGRAM_ACTIVITY_CHAT || "@GHM21_CHNL";
   const defaultLoh = process.env.TELEGRAM_LOH_CHAT || "@GHM21_loh";
   const defaultTask = process.env.TELEGRAM_TASKS_CHAT || "@GHM21_tasks";
 
@@ -240,6 +243,60 @@ export default async function handler(req, res) {
         liveLinks: storedLinksRec || null,
         adClicks: clk.byId || {},
         totalAdClicks: Number(clk.total || 0)
+      });
+    }
+
+    if (action === "test_channels") {
+      if (!token) {
+        return res.status(200).json({
+          ok: false,
+          configured: false,
+          summary: "Missing TELEGRAM_BOT_TOKEN in Vercel Settings -> Environment Variables."
+        });
+      }
+      const me = await tgCall(token, "getMe", {}).catch(() => null);
+      if (!me?.ok || !me.result?.id) {
+        return res.status(200).json({
+          ok: false,
+          configured: true,
+          summary: `Invalid TELEGRAM_BOT_TOKEN (${me?.description || "getMe failed"}).`
+        });
+      }
+      const botId = me.result.id;
+      const botUser = `@${me.result.username || "bot"}`;
+      const targets = [
+        ["Main", mainChat],
+        ["LOH", lohChat],
+        ["Tasks", taskChat]
+      ];
+      const checks = [];
+      let allGood = true;
+
+      for (const [label, ch] of targets) {
+        const mem = await tgCall(token, "getChatMember", { chat_id: ch, user_id: botId }).catch(() => null);
+        if (!mem?.ok || !mem.result) {
+          allGood = false;
+          checks.push(`${label} (${ch}): ✕ ${mem?.description || "Channel not found or bot not added"}`);
+        } else {
+          const stRole = String(mem.result.status || "");
+          const canPost = stRole === "creator" || (stRole === "administrator" && mem.result.can_post_messages !== false);
+          const canPin = stRole === "creator" || Boolean(mem.result.can_pin_messages);
+          if (!canPost) {
+            allGood = false;
+            checks.push(`${label} (${ch}): ✕ Role '${stRole}' (enable Bot Post Messages)`);
+          } else {
+            const pinNote = label === "Main" ? (canPin ? " + Pin ✓" : " (enable Pin for VIP ads)") : "";
+            checks.push(`${label} (${ch}): ✓ Ready${pinNote}`);
+          }
+        }
+      }
+
+      return res.status(200).json({
+        ok: allGood,
+        configured: true,
+        botUser,
+        checks,
+        summary: `${botUser} — ${checks.join(" | ")}`
       });
     }
 
@@ -527,13 +584,13 @@ export default async function handler(req, res) {
       }
 
       if (!token) {
-        if (mediaHash) usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: false, postedAt: Date.now(), mediaRef: "fail-open" });
-        return res.status(200).json({ ok: true, postedToTelegram: false, failOpen: true, channel: lohChat });
+        return res.status(200).json({ ok: true, postedToTelegram: false, failOpen: true, reason: "Missing TELEGRAM_BOT_TOKEN in Vercel Settings", channel: lohChat });
       }
 
       const caption = `🌟 GHM21 Letter of Happiness\n👤 ${handle}\n💰 Payout: +$${earned} USDT (1:1 Instant)\n💬 "${lohMsg}"\n🔐 Wallet: ${wallet.slice(0, 6)}...${wallet.slice(-4)}`;
       let tgOk = false;
       let msgRef = "";
+      let tgErrDesc = "";
 
       try {
         if (mediaBase64 && mediaBase64.length > 64) {
@@ -543,24 +600,28 @@ export default async function handler(req, res) {
           form.append("chat_id", lohChat);
           form.append("caption", caption.slice(0, 1020));
           form.append("photo", new Blob([buf], { type: mimeType }), "loh.jpg");
-          const up = await tgFormCall(token, "sendPhoto", form).catch(() => null);
+          const up = await tgFormCall(token, "sendPhoto", form).catch(e => ({ ok: false, description: String(e?.message || "timeout") }));
           if (up?.ok) {
             tgOk = true;
             msgRef = String(up.result?.message_id || "ok");
+          } else {
+            tgErrDesc = String(up?.description || "Bot cannot post to channel");
           }
         } else {
           const up = await tgCall(token, "sendMessage", {
             chat_id: lohChat,
             text: caption,
             disable_web_page_preview: true
-          }).catch(() => null);
+          }).catch(e => ({ ok: false, description: String(e?.message || "timeout") }));
           if (up?.ok) tgOk = true;
+          else tgErrDesc = String(up?.description || "Bot cannot post to channel");
         }
-      } catch {
+      } catch (e) {
         tgOk = false;
+        tgErrDesc = String(e?.message || "Upload error");
       }
 
-      if (mediaHash) {
+      if (tgOk && mediaHash) {
         usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: false, postedAt: Date.now(), mediaRef: msgRef });
       }
 
@@ -568,6 +629,7 @@ export default async function handler(req, res) {
         ok: true,
         postedToTelegram: tgOk,
         failOpen: !tgOk,
+        reason: tgErrDesc,
         channel: lohChat
       });
     }
@@ -665,7 +727,7 @@ export default async function handler(req, res) {
         } catch {}
       }
 
-      if (mediaHash) {
+      if (hosted && mediaHash) {
         usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: true, postedAt: Date.now(), mediaRef });
       }
 
