@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id);
 
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0x82DabE87613469C351d6150bD2158599a0CB3a01";
-const ADDR_PROTOCOL = "0xB6D227DA37951388fCb89509Cf6562cA11ded975";
+const ADDR_VAULT    = "0xEBa2c9be8b8596A9b6c34f0eEa7e291FB4f7A08C";
+const ADDR_PROTOCOL = "0xc1589ddF086CFcF69daB2Bb6AA113133286A6A1D";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -37,6 +37,8 @@ const MEDIA_HASH_KEY  = "ghm21_used_media_sha256";
 const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
 const LIVE_LINKS_KEY  = "ghm21_live_links_cfg";
 const PENDING_LOH_KEY = "ghm21_pending_loh_up";
+const LAST_AD_KEY     = "ghm21_saved_last_ad";
+const AD_DWELL_MS     = [4000, 5500, 7000, 9500, 12000];
 
 const COMP_PRESETS = [
   { id: 1, title: "Starter Sprint (24h)", directs: 1, vol: 40, promos: 1, p1: 15, p2: 10, p3: 5, hrs: 24 },
@@ -83,7 +85,8 @@ const ABI_VAULT = [
   "function getActiveAds(uint256 _limit) external view returns (tuple(uint32 id, address author, string text, string url, uint40 expiresAt, bool active)[])",
   "function getCompetitionSnapshot(address _u) external view returns (tuple(uint32 roundId, bool active, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 prize1, uint128 prize2, uint128 prize3, address winner1, address winner2, address winner3, uint8 claimedMask, uint8 winnersCount, uint32 entrants, uint40 endsAt) _r, tuple(uint32 roundId, bool entered, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint8 podiumSpot) _p)",
   "function fundVaultPool(uint8 _poolId, uint256 _amount) external",
-  "function isLocked() external view returns (bool)"
+  "function isLocked() external view returns (bool)",
+  "function getVaultBundle(address _u, uint256 _promoLimit, uint256 _adLimit) external view returns (tuple(uint256 burnerReady, uint256 stream1RelayAndFees, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalElasticPaid, uint256 bridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 safetyReserve, uint32 totalPromos, uint32 totalAds) overview, bool locked, tuple(uint32 roundId, bool active, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 prize1, uint128 prize2, uint128 prize3, address winner1, address winner2, address winner3, uint8 claimedMask, uint8 winnersCount, uint32 entrants, uint40 endsAt) compRound, tuple(uint32 roundId, bool entered, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint8 podiumSpot) compProg, tuple(uint32 id, address author, address verifier, string url, uint32 tipsCount, uint8 status, uint40 submittedAt)[] promos, tuple(uint32 id, address author, string text, string url, uint40 expiresAt, bool active)[] ads)"
 ];
 
 const ABI_PROTO = [
@@ -106,6 +109,7 @@ const ABI_PROTO = [
   "function reactivate() external",
   "function buyPass() external",
   "function buyWeekPass() external",
+  "function supportProtocol(uint256 _amount) external",
   "function submitTask(string _taskPayload) external",
   "function tipTask(uint32 _taskId) external",
   "function buyAd(uint8 _plan, string _text, string _url) external",
@@ -123,7 +127,7 @@ const ABI_PROTO = [
   "function endComp() external",
   "function setBridgeOffsets(bytes4 _sel, uint8 _sp, uint8 _dep, uint8 _rec) external",
   "function getSingleLineMarketplace(uint256 _limit, address _wallet, uint32 _cardId) external view returns (tuple(uint32 cardId, uint8 round, address wallet, uint96 phAmount, uint96 paidIn, uint96 targetGh, uint96 receivedGh, uint128 memberTotalPh, uint128 memberTotalGh)[])",
-  "function getDashboardSnapshot(address _u) external view returns (tuple(uint256 totalVolume, uint32 liveCardId, uint32 tailCardId, uint32 cardsCleared, uint32 totalMembers, uint32 totalCircles, uint32 totalManagers, uint256 minAllowedPh, uint256 unlockedMaxPh, uint256 minNextRelayNeeded, uint256 currentRecommitBps, uint256 lastActivityTime, bool safetyNetActivated, tuple(address sponsor, bool registered, bool pendingLoh, uint8 rank, uint8 circleRound, uint8 taskStrikes, uint32 activeCardRef, uint32 completedCircles, uint32 directs, uint32 verifiedPromos, uint40 cooldownUntil, uint40 greenLightUntil, uint40 readySince, uint40 lastTaskAt, uint96 circlePh, uint96 parityPh) member, tuple(uint128 teamVolume, uint128 totalPhPaid, uint128 totalGhReceived, uint128 totalReferralEarned, uint128 bridgeClaimed, uint40 lastManagerClaimDay, bool safetyClaimed) accounting, bool isCoordinator))",
+  "function getDashboardSnapshot(address _u) external view returns (tuple(uint256 totalVolume, uint32 liveCardId, uint32 tailCardId, uint32 cardsCleared, uint32 totalMembers, uint32 totalCircles, uint32 totalManagers, uint256 minAllowedPh, uint256 unlockedMaxPh, uint256 minNextRelayNeeded, uint256 currentRecommitBps, uint256 lastActivityTime, bool safetyNetActivated, address opsWallet, tuple(address sponsor, bool registered, bool pendingLoh, uint8 rank, uint8 circleRound, uint8 taskStrikes, uint32 activeCardRef, uint32 completedCircles, uint32 directs, uint32 verifiedPromos, uint40 cooldownUntil, uint40 greenLightUntil, uint40 readySince, uint40 lastTaskAt, uint96 circlePh, uint96 parityPh) member, tuple(uint128 teamVolume, uint128 totalPhPaid, uint128 totalGhReceived, uint128 totalReferralEarned, uint128 bridgeClaimed, uint40 lastManagerClaimDay, bool safetyClaimed) accounting, bool isCoordinator))",
   "event ProvideHelp(address indexed member, uint256 phAmount, uint256 welcomeRebate, uint256 targetGh, uint32 indexed cardId)",
   "event Recommit(address indexed member, uint8 indexed round, uint256 paidTotal, uint256 targetGh, uint32 indexed cardId)",
   "event SingleLinePayout(address indexed recipient, uint256 relayPaid, uint256 vaultTopUp, uint32 indexed cardId)",
@@ -156,10 +160,17 @@ let eip6963Providers = [];
 let alertsBotUsername = "";
 let awaitingBotStartSync = false;
 
+let adRotTimer = null;
+let vipPriorityApplied = false;
+let adClicksMap = {};
+let totalAdClicks = 0;
+let lastMilestoneSig = "";
+
 let liveLinksCfg = {
+  mainChannel: "@GHM21_cnl",
   lohChannel: "@GHM21_loh",
   tasksChannel: "@GHM21_tasks",
-  telegramUrl: "https://t.me/GHM21_loh",
+  telegramUrl: "https://t.me/GHM21_cnl",
   facebookUrl: "https://facebook.com",
   whatsappUrl: "https://whatsapp.com",
   tiktokUrl: "https://tiktok.com",
@@ -195,6 +206,7 @@ let st = {
   vaultLocked: true,
   liveCard: null,
   completedCards: [],
+  myOnChainCards: [],
   personalHistory: [],
   promos: [],
   ads: [],
@@ -391,9 +403,11 @@ function applyLiveLinksToDOM() {
   if ($('footFbLnk') && liveLinksCfg.facebookUrl) $('footFbLnk').href = liveLinksCfg.facebookUrl;
   if ($('footWaLnk') && liveLinksCfg.whatsappUrl) $('footWaLnk').href = liveLinksCfg.whatsappUrl;
   if ($('footTtLnk') && liveLinksCfg.tiktokUrl) $('footTtLnk').href = liveLinksCfg.tiktokUrl;
+  updateAdAudienceBanner();
 }
 
 function populateMonitorLinksInputs() {
+  if ($('cfgMainChan') && document.activeElement !== $('cfgMainChan')) $('cfgMainChan').value = liveLinksCfg.mainChannel;
   if ($('cfgLohChan') && document.activeElement !== $('cfgLohChan')) $('cfgLohChan').value = liveLinksCfg.lohChannel;
   if ($('cfgTasksChan') && document.activeElement !== $('cfgTasksChan')) $('cfgTasksChan').value = liveLinksCfg.tasksChannel;
   if ($('cfgTgUrl') && document.activeElement !== $('cfgTgUrl')) $('cfgTgUrl').value = liveLinksCfg.telegramUrl;
@@ -411,9 +425,10 @@ function adoptSignedLiveLinksRecord(rec, expectedOps = "") {
     const p = JSON.parse(rec.payloadStr);
     if (!p || typeof p !== "object") return false;
     liveLinksCfg = {
+      mainChannel: normalizeChannelTag(p.mainChannel, "@GHM21_cnl"),
       lohChannel: normalizeChannelTag(p.lohChannel, "@GHM21_loh"),
       tasksChannel: normalizeChannelTag(p.tasksChannel, "@GHM21_tasks"),
-      telegramUrl: /^https?:\/\//i.test(p.telegramUrl || "") ? p.telegramUrl : "https://t.me/GHM21_loh",
+      telegramUrl: /^https?:\/\//i.test(p.telegramUrl || "") ? p.telegramUrl : "https://t.me/GHM21_cnl",
       facebookUrl: /^https?:\/\//i.test(p.facebookUrl || "") ? p.facebookUrl : "https://facebook.com",
       whatsappUrl: /^https?:\/\//i.test(p.whatsappUrl || "") ? p.whatsappUrl : "https://whatsapp.com",
       tiktokUrl: /^https?:\/\//i.test(p.tiktokUrl || "") ? p.tiktokUrl : "https://tiktok.com",
@@ -449,9 +464,10 @@ async function saveLiveSocialLinks(btn) {
   if (!userAddr || !st.ops || userAddr.toLowerCase() !== st.ops.toLowerCase()) {
     return alert("Connect Operations Wallet to update global social & Telegram channel links.");
   }
+  const mainChannel = normalizeChannelTag($('cfgMainChan')?.value, "@GHM21_cnl");
   const lohChannel = normalizeChannelTag($('cfgLohChan')?.value, "@GHM21_loh");
   const tasksChannel = normalizeChannelTag($('cfgTasksChan')?.value, "@GHM21_tasks");
-  const telegramUrl = ($('cfgTgUrl')?.value || "https://t.me/GHM21_loh").trim();
+  const telegramUrl = ($('cfgTgUrl')?.value || "https://t.me/GHM21_cnl").trim();
   const facebookUrl = ($('cfgFbUrl')?.value || "https://facebook.com").trim();
   const whatsappUrl = ($('cfgWaUrl')?.value || "https://whatsapp.com").trim();
   const tiktokUrl = ($('cfgTtUrl')?.value || "https://tiktok.com").trim();
@@ -465,7 +481,7 @@ async function saveLiveSocialLinks(btn) {
 
   try {
     setBtnStep(btn, "Sign (0 Gas)...");
-    const payloadObj = { lohChannel, tasksChannel, telegramUrl, facebookUrl, whatsappUrl, tiktokUrl, ts: Date.now() };
+    const payloadObj = { mainChannel, lohChannel, tasksChannel, telegramUrl, facebookUrl, whatsappUrl, tiktokUrl, ts: Date.now() };
     const payloadStr = JSON.stringify(payloadObj);
     const signature = await s.signMessage(payloadStr);
 
@@ -481,7 +497,7 @@ async function saveLiveSocialLinks(btn) {
 
     if ($('monLinksBadge')) $('monLinksBadge').innerText = "Updated ✓";
     resetBtnStep(btn, "✓ Live Updated");
-    toast(`Channels updated (${lohChannel} / ${tasksChannel})`);
+    toast(`Channels updated (${mainChannel} / ${lohChannel} / ${tasksChannel})`);
   } catch (e) {
     resetBtnStep(btn);
     alert(cleanErr(e));
@@ -511,6 +527,57 @@ function clearPendingLohUpload() {
   try { localStorage.removeItem(PENDING_LOH_KEY); } catch {}
 }
 
+function updateAdAudienceBanner() {
+  if ($('adAudienceBanner')) {
+    $('adAudienceBanner').innerHTML = `Broadcasting live to <b class="green">${st.totalMembers.toLocaleString()}</b> USDT Members &amp; <b class="cyan">${escapeHtml(liveLinksCfg.mainChannel)}</b>`;
+  }
+  if ($('adTotalClicksBadge')) {
+    $('adTotalClicksBadge').innerText = `${totalAdClicks} Click${totalAdClicks === 1 ? '' : 's'}`;
+  }
+}
+
+function loadSavedLastAd() {
+  try {
+    const raw = localStorage.getItem(LAST_AD_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastAd(plan, text, url) {
+  try {
+    localStorage.setItem(LAST_AD_KEY, JSON.stringify({ plan, text, url, at: Date.now() }));
+  } catch {}
+}
+
+function prepareAdModal() {
+  updateAdAudienceBanner();
+  const saved = loadSavedLastAd();
+  if ($('adRefillBtn')) {
+    $('adRefillBtn').style.display = saved ? 'inline-block' : 'none';
+  }
+  if (saved && $('adTextIn') && !$('adTextIn').value && $('adUrlIn') && !$('adUrlIn').value) {
+    fillLastSavedAd();
+  }
+}
+
+function fillLastSavedAd() {
+  const saved = loadSavedLastAd();
+  if (!saved) return;
+  if ($('adPlanSel') && saved.plan !== undefined) $('adPlanSel').value = String(saved.plan);
+  if ($('adTextIn')) $('adTextIn').value = saved.text || "";
+  if ($('adUrlIn')) $('adUrlIn').value = saved.url || "";
+  toast("Loaded your last Spotlight Ad");
+}
+
+function copyMyRefQuick(btn) {
+  const orig = window.location.origin && window.location.origin !== "null" ? window.location.origin + window.location.pathname : "https://ghm21.io/";
+  const lnk = userAddr ? `${orig}?ref=${userAddr}` : `${orig}`;
+  copyTxt(lnk, btn);
+  toast("Referral link copied!");
+}
+
 async function initAlertsBotInfo() {
   loadCachedLiveLinks();
   try {
@@ -518,6 +585,9 @@ async function initAlertsBotInfo() {
     if (res?.ok) {
       if (res.username) alertsBotUsername = res.username.replace(/^@/, "");
       if (res.liveLinks) adoptSignedLiveLinksRecord(res.liveLinks);
+      if (res.adClicks) adClicksMap = res.adClicks;
+      if (res.totalAdClicks !== undefined) totalAdClicks = Number(res.totalAdClicks || 0);
+      updateAdAudienceBanner();
     }
   } catch {}
 }
@@ -721,7 +791,9 @@ function renderSpotlightStrip(animateTransition = false) {
       tagEl.innerHTML = `${lbl}${posBadge}`;
     }
     el.className = `spot-link word-tier-${info.tier}`;
-    el.innerHTML = `<span class="spot-words">${escapeHtml(info.text)}</span> <span class="cyan">&#8599;</span>`;
+    const clkCnt = Number(adClicksMap[String(info.id)] || 0);
+    const clkTag = clkCnt > 0 ? ` <small class="muted-sm">(${clkCnt})</small>` : "";
+    el.innerHTML = `<span class="spot-words">${escapeHtml(info.text)}</span>${clkTag} <span class="cyan">&#8599;</span>`;
     el.href = info.cleanUrl;
 
     if (animateTransition) {
@@ -730,6 +802,40 @@ function renderSpotlightStrip(animateTransition = false) {
       el.classList.add("spot-enter");
     }
   }
+}
+
+function applyVipFirstShowPriority() {
+  if (vipPriorityApplied || !st.ads || !st.ads.length) return;
+  vipPriorityApplied = true;
+  let bestIdx = 0;
+  let bestTier = -1;
+  st.ads.forEach((a, idx) => {
+    const inf = parseSpotlightAd(a);
+    if (inf && inf.tier > bestTier) {
+      bestTier = inf.tier;
+      bestIdx = idx;
+    }
+  });
+  adRotIdx = bestIdx;
+}
+
+function getCurrentAdDwellMs() {
+  const rawAd = getCurrentSpotlightAd();
+  if (!rawAd) return 6000;
+  const inf = parseSpotlightAd(rawAd);
+  return AD_DWELL_MS[inf.tier] || 7000;
+}
+
+function scheduleNextSpotlightRotation() {
+  if (adRotTimer) clearTimeout(adRotTimer);
+  const waitMs = getCurrentAdDwellMs();
+  adRotTimer = setTimeout(() => {
+    if (!document.hidden && st.ads && st.ads.length > 1) {
+      adRotIdx = (adRotIdx + 1) % st.ads.length;
+      renderSpotlightStrip(true);
+    }
+    scheduleNextSpotlightRotation();
+  }, waitMs);
 }
 
 function onSpotlightClick(ev) {
@@ -746,7 +852,21 @@ function onSpotlightClick(ev) {
 ${info.cleanUrl}
 
 Safety Tip: Never enter your seed phrase or sign unknown approvals on external sites.`);
-  if (ok) window.open(info.cleanUrl, "_blank", "noopener");
+  if (ok) {
+    adClicksMap[String(info.id)] = Number(adClicksMap[String(info.id)] || 0) + 1;
+    totalAdClicks += 1;
+    updateAdAudienceBanner();
+    fetchJsonWithTimeout("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "ad_click", adId: info.id })
+    }, 3500).then(r => {
+      if (r?.adClicks) adClicksMap = r.adClicks;
+      if (r?.totalAdClicks !== undefined) totalAdClicks = Number(r.totalAdClicks);
+      renderSpotlightStrip(false);
+    });
+    window.open(info.cleanUrl, "_blank", "noopener");
+  }
   return false;
 }
 
@@ -1027,6 +1147,7 @@ function openMod(id) {
     loadPersonalHistory();
   }
   if (id === 'lohModal') prepareLohModal();
+  if (id === 'adModal') prepareAdModal();
   if (id === 'monitorModal') populateMonitorLinksInputs();
   if (id === 'walletModal') {
     $('walSessionBox').style.display = userAddr ? 'flex' : 'none';
@@ -1455,37 +1576,34 @@ async function refreshAll() {
     const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
     const who = userAddr || "0x0000000000000000000000000000000000000001";
 
-    const results = await Promise.allSettled([
+    const calls = [
       proto.getDashboardSnapshot(who),
       proto.getSingleLineMarketplace(50, ethers.ZeroAddress, 0),
-      vault.getVaultOverview(),
-      vault.isLocked(),
-      proto.operationsWallet(),
-      vault.getCompetitionSnapshot(who),
-      vault.getRecentPromos(40),
-      vault.getActiveAds(15)
-    ]);
+      vault.getVaultBundle(who, 45, 20)
+    ];
+    if (userAddr) {
+      calls.push(usdt.balanceOf(userAddr));
+      calls.push(proto.getSingleLineMarketplace(45, userAddr, 0));
+    }
 
+    const results = await Promise.allSettled(calls);
     const val = idx => (results[idx] && results[idx].status === "fulfilled") ? results[idx].value : null;
 
-    const snap      = val(0);
-    const cardsArr  = val(1);
-    const vOv       = val(2);
-    const vLocked   = val(3);
-    const opsA      = val(4);
-    const cSnap     = val(5);
-    const promosArr = val(6);
-    const adsArr    = val(7);
+    const snap     = val(0);
+    const cardsArr = val(1);
+    const vBun     = val(2);
+    const uBalWei  = userAddr ? val(3) : null;
+    const myCards  = userAddr ? val(4) : null;
 
     if (!snap && !cardsArr) {
       readProv = null;
     }
 
-    if (opsA) {
-      st.ops = opsA;
-      loadCachedLiveLinks();
-    }
     if (snap) {
+      if (snap.opsWallet && snap.opsWallet !== ethers.ZeroAddress) {
+        st.ops = snap.opsWallet;
+        loadCachedLiveLinks();
+      }
       st.vol = numU(snap.totalVolume);
       st.liveCardId = Number(snap.liveCardId);
       st.tailCardId = Number(snap.tailCardId);
@@ -1503,14 +1621,36 @@ async function refreshAll() {
       st.acc = snap.accounting;
       st.isCoord = Boolean(snap.isCoordinator);
     }
-    if (vOv) st.vault = vOv;
-    if (vLocked !== null) st.vaultLocked = Boolean(vLocked);
-    if (cSnap) {
-      st.compRound = cSnap._r;
-      st.compProg = cSnap._p;
+
+    if (vBun) {
+      st.vault = vBun.overview;
+      st.vaultLocked = Boolean(vBun.locked);
+      st.compRound = vBun.compRound;
+      st.compProg = vBun.compProg;
+      st.promos = vBun.promos || [];
+      st.ads = vBun.ads || [];
+      applyVipFirstShowPriority();
     }
-    if (promosArr) st.promos = promosArr;
-    if (adsArr) st.ads = adsArr;
+
+    if (uBalWei !== null) st.usdtBal = numU(uBalWei);
+    if (myCards) st.myOnChainCards = Array.from(myCards).map(cr => mapCardRecord(cr));
+
+    const mSig = `${st.totalMembers}_${Math.floor(st.vol / 500)}_${st.totalCircles}`;
+    if (snap && vBun && mSig !== lastMilestoneSig && (st.totalMembers >= 10 || st.vol >= 500 || st.totalCircles >= 5)) {
+      lastMilestoneSig = mSig;
+      fetchJsonWithTimeout("/api/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "milestone_sync",
+          members: st.totalMembers,
+          volume: st.vol,
+          circles: st.totalCircles,
+          vaultUsd: st.vault ? numU(st.vault.burnerReady) : 0,
+          mainChannelOverride: liveLinksCfg.mainChannel
+        })
+      }, 4000);
+    }
 
     if (cardsArr && cardsArr.length >= 1) {
       st.liveCard = mapCardRecord(cardsArr[0]);
@@ -1518,7 +1658,6 @@ async function refreshAll() {
     }
 
     if (userAddr) {
-      try { st.usdtBal = numU(await usdt.balanceOf(userAddr)); } catch {}
       if (rawWal) walChain = await getWalChain(rawWal);
 
       const myCleared = st.completedCards.find(c => c.wallet.toLowerCase() === userAddr.toLowerCase());
@@ -1608,7 +1747,8 @@ async function syncPersonalHistoryLogs() {
             6: "+7d Green Light Shield",
             7: "Creator Tip (Vault Share)",
             8: "Competition Ticket",
-            9: "Spotlight Ad Published"
+            9: "Spotlight Ad Published",
+            10: "Protocol Support Contribution"
           };
           uStore.items[k] = { kind: kd === 1 || kd === 3 ? "SKIP" : "UTIL", blk: lg.blockNumber, idx, hash: lg.transactionHash, amt: 0, lbl: names[kd] || "Vault Booster", val: `-$${uAmt.toFixed(2)}`, cls: kd >= 8 ? "gold" : "cyan" };
         } else if (p.name === "PoolClaimed" && p.args.member.toLowerCase() === uLow) {
@@ -1642,6 +1782,37 @@ async function loadPersonalHistory() {
   await syncPersonalHistoryLogs();
 }
 
+function buildPermanentCircleCardHistory() {
+  if (!st.myOnChainCards || !st.myOnChainCards.length) return [];
+  const asc = [...st.myOnChainCards].sort((a, b) => a.cardId - b.cardId);
+  let cNum = 1;
+  const tagged = asc.map((c, idx) => {
+    if (idx > 0 && c.round === 1) cNum += 1;
+    const stageName = c.round === 1 ? "PH" : `Recommit ${c.round - 1}`;
+    const cTag = `C${cNum}`;
+    const rows = [];
+    if (c.recUsd > 0) {
+      rows.push({
+        sortKey: c.cardId * 10 + 2,
+        htmlLbl: `<span class="tx-c-tag">${cTag} &bull; R${c.round}/3</span>Card #${c.cardId} Payout (${stageName})`,
+        val: `+$${c.recUsd.toFixed(2)}`,
+        cls: "green",
+        lnk: `https://bscscan.com/address/${ADDR_PROTOCOL}`
+      });
+    }
+    const rebNote = c.round === 1 ? ` (+$${(c.phUsd * 0.15).toFixed(2)} Reb)` : "";
+    rows.push({
+      sortKey: c.cardId * 10 + 1,
+      htmlLbl: `<span class="tx-c-tag">${cTag} &bull; ${stageName}</span>Card #${c.cardId}${rebNote}`,
+      val: `-$${c.paidUsd.toFixed(2)}`,
+      cls: "cyan",
+      lnk: `https://bscscan.com/address/${ADDR_PROTOCOL}`
+    });
+    return rows;
+  }).flat();
+  return tagged.sort((a, b) => b.sortKey - a.sortKey);
+}
+
 function renderPersonalHistoryDOM() {
   const box = $('myTxHistoryList');
   if (!box) return;
@@ -1649,14 +1820,23 @@ function renderPersonalHistoryDOM() {
     box.innerHTML = `<div class="empty-row">Connect your wallet to view your personal transaction history.</div>`;
     return;
   }
-  if (!st.personalHistory.length) {
-    box.innerHTML = `<div class="empty-row">No personal transactions recorded in recent blocks for ${sAddr(userAddr)}.</div>`;
+  const onChainRows = buildPermanentCircleCardHistory();
+  const utilLogs = (st.personalHistory || []).filter(x => !["PH1", "REC", "GH"].includes(x.kind)).map(it => ({
+    htmlLbl: escapeHtml(it.lbl),
+    val: it.val,
+    cls: it.cls,
+    lnk: `https://bscscan.com/tx/${it.hash}`
+  }));
+
+  const combined = [...onChainRows, ...utilLogs];
+  if (!combined.length) {
+    box.innerHTML = `<div class="empty-row">No personal transactions recorded yet for ${sAddr(userAddr)}.</div>`;
     return;
   }
-  box.innerHTML = st.personalHistory.slice(0, 40).map(it => `
+  box.innerHTML = combined.slice(0, 45).map(it => `
     <div class="tx-item">
-      <span>${it.lbl}</span>
-      <span><b class="${it.cls}">${it.val}</b> <a href="https://bscscan.com/tx/${it.hash}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:5px">&#8599;</a></span>
+      <span>${it.htmlLbl}</span>
+      <span><b class="${it.cls}">${it.val}</b> <a href="${it.lnk}" target="_blank" rel="noopener" style="color:var(--cyan);margin-left:5px">&#8599;</a></span>
     </div>
   `).join("");
 }
@@ -1666,7 +1846,7 @@ async function doProvideHelpRound1(phUsd) {
   if (!s) return;
 
   if (!st.vaultLocked) {
-    return alert(`Vault is not locked yet! In Remix, call lockProtocolPermanently(${ADDR_PROTOCOL}) on GHM21V3Vault (${ADDR_VAULT}).`);
+    return alert(`Vault is not locked yet! In Remix, call lockProtocolPermanently(${ADDR_PROTOCOL}) on GHM21Vault (${ADDR_VAULT}).`);
   }
   if (st.usdtBal < phUsd - 0.01) {
     openMod('dashModal');
@@ -1706,14 +1886,14 @@ async function doRecommitRound() {
   const phUsd = st.mem ? numU(st.mem.circlePh) : 20;
   const nextRnd = (st.mem ? Number(st.mem.circleRound) : 1) + 1;
   const base50 = phUsd / 2;
-  const totalPayUsd = Number((base50 * 1.05).toFixed(2));
+  const totalPayUsd = Number((base50 * 1.08).toFixed(2));
   const payWei = ethers.parseUnits(totalPayUsd.toFixed(2), 18);
 
   if (st.usdtBal < totalPayUsd - 0.01) {
     openMod('dashModal');
     return alert(`Insufficient Mock USDT ($${st.usdtBal.toFixed(2)}). Tap '+1,000 Mock USDT' in Dashboard first.`);
   }
-  if (base50 * 1.025 + 0.0001 < st.minNextRelay) {
+  if (base50 * 1.05 + 0.0001 < st.minNextRelay) {
     return alert(`Live Card #${st.liveCardId} needs $${st.minNextRelay.toFixed(2)} relay to clear 100% in 1 hit. Wait for a fresh PH to clear #${st.liveCardId} first!`);
   }
 
@@ -1952,6 +2132,25 @@ async function buyWeekPassTx(btn) {
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
+async function supportProtocolTx(btn) {
+  const s = await getSignerVerified(); if (!s) return;
+  const amtNum = Math.max(1, Math.round(Number($('supportUsdIn')?.value || 5)));
+  try {
+    const w = ethers.parseUnits(String(amtNum), 18);
+    await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
+    setBtnStep(btn, `$${amtNum}...`);
+    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const tx = await p.supportProtocol(w);
+    setBtnStep(btn, "Syncing...");
+    await tx.wait();
+    sendAlertsNotification("SUPPORT", `💚 <b>Community Vault Support!</b>
+<code>${sAddr(userAddr)}</code> contributed <b>+$${amtNum} USDT</b> to strengthen the GHM21 Reserve!`, tx.hash);
+    resetBtnStep(btn, "✓ Thank You!");
+    toast(`+$${amtNum} Support contributed!`);
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
+}
+
 async function submitPromoTx(btn) {
   if (!userAddr) return openMod('walletModal');
   if (!st.mem?.registered) {
@@ -1967,9 +2166,12 @@ async function submitPromoTx(btn) {
 
   const now = Math.floor(Date.now() / 1000);
   const lastT = Number(st.mem.lastTaskAt || 0);
-  if (lastT > 0 && now < lastT + 20 * 3600) {
+  const isCommunityBoost = (lastT > 0 && now < lastT + 20 * 3600);
+  if (isCommunityBoost) {
     const remH = Math.ceil((lastT + 20 * 3600 - now) / 3600);
-    return alert(`Task cooldown active: 1 instant +24h task every 20 hours (${remH}h remaining).`);
+    if (!confirm(`You already earned your +24h task point within the last 20h (${remH}h left). Post this as a Community Boost / Charity share (eligible for $1 peer tips, 0 extra rank points)?`)) {
+      return;
+    }
   }
 
   const u = ($('promoUrlField').value || "").trim();
@@ -2002,7 +2204,8 @@ async function submitPromoTx(btn) {
         wallet: userAddr,
         tgHandle: tgProf.handle,
         tgChatId: tgProf.chatId,
-        tasksChannelOverride: liveLinksCfg.tasksChannel
+        tasksChannelOverride: liveLinksCfg.tasksChannel,
+        isCommunityBoost
       })
     }, 6500);
 
@@ -2028,18 +2231,22 @@ async function submitPromoTx(btn) {
     selectedTaskHash = "";
     if ($('promoMediaLbl')) $('promoMediaLbl').innerText = "📷 Attach Photo / Video";
 
-    const instant = Number(st.mem.taskStrikes || 0) < 3;
+    const instant = !isCommunityBoost && Number(st.mem.taskStrikes || 0) === 0;
     sendAlertsNotification(
       "TASK",
-      instant
-        ? `✅ <b>Task Posted to ${liveLinksCfg.tasksChannel} (+24h Green Light Instant!)</b>
+      isCommunityBoost
+        ? `💚 <b>Community Boost Shared to ${liveLinksCfg.tasksChannel}</b>
+Eligible for $1 peer tips!
 Post: ${u}`
-        : `⏳ <b>Task Sent to ${liveLinksCfg.tasksChannel} for Review</b>
-Post: ${u}`,
+        : (instant
+          ? `✅ <b>Task Posted to ${liveLinksCfg.tasksChannel} (+24h Green Light Instant!)</b>
+Post: ${u}`
+          : `⏳ <b>Task Sent to ${liveLinksCfg.tasksChannel} for Verifier Review</b>
+Post: ${u}`),
       tx.hash
     );
 
-    resetBtnStep(btn, instant ? "✓ +24h" : "✓ Sent");
+    resetBtnStep(btn, isCommunityBoost ? "✓ Shared" : (instant ? "✓ +24h" : "✓ Sent"));
     await refreshAll();
   } catch (e) {
     resetBtnStep(btn);
@@ -2082,9 +2289,25 @@ async function buyAdTx(btn) {
     setBtnStep(btn, "Syncing...");
     await tx.wait();
 
+    saveLastAd(plan, text, rawUrl);
     $('adTextIn').value = "";
     $('adUrlIn').value = "";
-    sendAlertsNotification("AD", `⚡ <b>Spotlight Ad Live (+$${costStr} to Vault)</b>\n"${text}" — ${rawUrl}`, tx.hash);
+    fetchJsonWithTimeout("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "broadcast_ad",
+        txHash: tx.hash,
+        plan,
+        costStr,
+        text,
+        adUrl: rawUrl,
+        membersCount: st.totalMembers,
+        mainChannelOverride: liveLinksCfg.mainChannel
+      })
+    }, 5500);
+    sendAlertsNotification("AD", `⚡ <b>Dual Spotlight Ad Live ($${costStr})</b>\nLive on Web &amp; ${liveLinksCfg.mainChannel}: "${text}" — ${rawUrl}`, tx.hash);
+    vipPriorityApplied = false;
     resetBtnStep(btn, "✓ Live!");
     closeMod('adModal');
     await refreshAll();
@@ -2113,8 +2336,7 @@ async function compActionTx(btn) {
       setBtnStep(btn, "Claiming...");
       const tx = await p.claimPrize();
       await tx.wait();
-      sendAlertsNotification("COMP", `🏆 <b>Competition Prize Claimed!</b>
-Podium #${cp.podiumSpot}!`, tx.hash);
+      sendAlertsNotification("COMP_WIN", `🏆 <b>Sprint Competition Winner!</b>\n<code>${sAddr(userAddr)}</code> claimed <b>Podium #${cp.podiumSpot}</b> prize in Round #${r.roundId}!`, tx.hash);
     } else {
       const w = ethers.parseUnits("2", 18);
       await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2186,6 +2408,7 @@ async function activatePresetComp(presetIdx, btn) {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await proto.startComp(cfg);
     await tx.wait();
+    fetchJsonWithTimeout("/api/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "milestone_sync", members: st.totalMembers, volume: st.vol, circles: st.totalCircles, vaultUsd: st.vault ? numU(st.vault.burnerReady) : 0, eventKey: `comp_start_${tx.hash}`, eventHtml: `🏆 <b>NEW SPRINT COMPETITION LIVE!</b>\n\n<b>${escapeHtml(pr.title)}</b> — <b>$${totalPrizeUsd}+ Prize Pool</b> ($${pr.p1} / $${pr.p2} / $${pr.p3})!\n🎯 Goal: ${pr.directs} Directs • $${pr.vol} Vol • ${pr.promos} Tasks`, mainChannelOverride: liveLinksCfg.mainChannel }) }, 4500);
     resetBtnStep(btn, "● LIVE");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
@@ -2311,9 +2534,10 @@ function renderHeaderAndDock() {
   $('walAddrTxt').innerText = userAddr ? sAddr(userAddr) : "Connect";
   $('monitorNavBtn').style.display = st.isCoord ? 'inline-block' : 'none';
 
-  $('hdrVolTxt').innerText = `${st.vol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+  $('hdrVolTxt').innerText = `$${st.vol.toLocaleString('en-US', { minimumFractionDigits: st.vol >= 1000 ? 0 : 2, maximumFractionDigits: st.vol >= 1000 ? 0 : 2 })}`;
   $('hdrVaultTxt').innerText = `$${st.vault ? fmtU(st.vault.burnerReady) : '0.00'}`;
-  if (st.lastAct > 0) $('hdrActTxt').innerText = `${Math.max(0, Math.floor((now - st.lastAct)/60))}m ago • BNB`;
+  if ($('hdrMembersTxt')) $('hdrMembersTxt').innerText = st.totalMembers.toLocaleString('en-US');
+  if (st.lastAct > 0) $('hdrActTxt').innerText = `${Math.max(0, Math.floor((now - st.lastAct)/60))}m • BNB`;
 
   const m = st.mem;
   const activeRef = m ? Number(m.activeCardRef) : 0;
@@ -2417,9 +2641,9 @@ function renderHeaderAndDock() {
     const nextR = cRnd + 1;
     const recNum = cRnd;
     const base50 = cPh / 2;
-    const payTotal = base50 * 1.05;
+    const payTotal = base50 * 1.08;
     const listTarget = (cPh * st.recommitBps) / 10000;
-    const canClearHead = (base50 * 1.025 + 0.0001 >= st.minNextRelay);
+    const canClearHead = (base50 * 1.05 + 0.0001 >= st.minNextRelay);
     const gov = getGovernorInfo(st.recommitBps);
 
     mainBtn.innerText = canClearHead
@@ -2442,7 +2666,7 @@ function renderHeaderAndDock() {
       const useAmt = Number(customPhRaw || selUsd);
       const reb15 = useAmt * 0.15;
       const list65 = useAmt * 0.65;
-      const stdNet = useAmt * 0.15;
+      const stdNet = useAmt * 0.12;
       mainBtn.innerText = "Provide Help";
       mainBtn.disabled = false;
       $('phDynamicLine').innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
@@ -2498,7 +2722,7 @@ function renderMarketplace() {
     $('phPctLbl').innerText = "• 1:1";
     $('phInnerRow').innerHTML = `
       ${buildSingleCardRowHtml(lc, false)}
-      <span class="c-right-tag">GH: $${lc.targetUsd.toFixed(2)}</span>
+      <span class="c-right-tag">Seeking: $${lc.targetUsd.toFixed(2)}</span>
     `;
   }
 
@@ -2619,7 +2843,7 @@ function renderModals() {
   $('tskVerCnt').innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
   $('communityFeedBox').innerHTML = st.promos.length ? st.promos.map(p => {
     const s = Number(p.status);
-    const b = (s === 1 || s === 3) ? '✅' : (s === 2 ? '❌' : '⏳');
+    const b = (s === 1 || s === 3) ? '✅' : (s === 4 ? '💚' : (s === 2 ? '❌' : '⏳'));
     const parsed = parseTaskPayload(p.url);
     const mediaHtml = parsed.mediaUrl && parsed.mediaUrl.startsWith("http")
       ? `<a href="${escapeHtml(parsed.mediaUrl)}" target="_blank" rel="noopener" class="media-pill">&#128247; @GHM21_tasks Proof &#8599;</a>`
@@ -2660,7 +2884,7 @@ function renderModals() {
     const totPromosCount = v ? Number(v.totalPromos || st.promos.length) : st.promos.length;
     const totAdsCount = v ? Number(v.totalAds || st.ads.length) : st.ads.length;
 
-    if ($('monMembersTxt')) $('monMembersTxt').innerText = `${st.totalMembers} (${st.totalManagers} Mgr)`;
+    if ($('monMembersTxt')) $('monMembersTxt').innerText = `${st.totalCircles}🎓 / ${st.totalManagers} Mgr`;
     if ($('monVolStatTxt')) $('monVolStatTxt').innerText = `$${st.vol.toFixed(0)}`;
     $('monCardTxt').innerText = `#${st.liveCardId} / ${st.cleared} (${st.totalCircles}🎓)`;
     $('monResTxt').innerText = `$${v ? fmtU(v.burnerReady) : '0.00'}`;
@@ -2734,13 +2958,13 @@ function renderModals() {
       `;
     }).join("") : `<div class="empty-row">${monTaskTab === 'audited' ? 'No audited tasks yet' : 'All tasks reviewed'}</div>`;
 
-    if ($('monAdMetaTxt')) $('monAdMetaTxt').innerText = `${st.ads.length} Live (${totAdsCount} Total)`;
+    if ($('monAdMetaTxt')) $('monAdMetaTxt').innerText = `${st.ads.length} Live • ${totalAdClicks} Clicks`;
     $('monActiveAdsBox').innerHTML = st.ads.length ? st.ads.map(a => {
       const info = parseSpotlightAd(a);
       return `
         <div class="feed-card">
           <div style="min-width:0">
-            <b>#${info.id} [$${info.costTxt} &bull; ${info.remTxt} left] ${escapeHtml(info.text)}</b>
+            <b>#${info.id} [$${info.costTxt} &bull; ${info.remTxt} left &bull; ${Number(adClicksMap[String(info.id)] || 0)} clk] ${escapeHtml(info.text)}</b>
             <small class="muted-sm" style="display:block">By ${sAddr(info.author)} &bull; <a href="${escapeHtml(info.cleanUrl)}" target="_blank" rel="noopener" style="color:var(--cyan)">${escapeHtml(info.cleanUrl)}</a></small>
           </div>
           <button class="sm-btn cyan" onclick="removeAdTx(${info.id}, this)" title="Remove Ad">&#10005;</button>
@@ -2830,12 +3054,7 @@ window.onload = async () => {
     if (!document.hidden) refreshAll();
   }, 8000);
 
-  setInterval(() => {
-    if (!document.hidden && st.ads && st.ads.length >= 1) {
-      adRotIdx = (adRotIdx + 1) % st.ads.length;
-      renderSpotlightStrip(st.ads.length > 1);
-    }
-  }, 6000);
+  scheduleNextSpotlightRotation();
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {

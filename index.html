@@ -42,10 +42,12 @@
 <main class="main-wrap">
 
   <section class="pulse-bar">
-    <div class="pulse-metric"><span>VOL:</span><b class="green" id="hdrVolTxt">0.00 USDT</b></div>
+    <div class="pulse-metric"><span>VOL:</span><b class="green" id="hdrVolTxt">$0.00</b></div>
     <div class="pulse-divider"></div>
     <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">$0.00</b></div>
-    <div class="pulse-live" id="hdrActTxt">Live &bull; BNB</div>
+    <div class="pulse-divider"></div>
+    <div class="pulse-metric"><span>MEMBERS:</span><b class="cyan" id="hdrMembersTxt">1</b></div>
+    <div class="pulse-live" id="hdrActTxt">BNB</div>
   </section>
 
   <section class="spotlight-strip" id="spotlightStrip">
@@ -69,7 +71,7 @@
 
     <div class="ph-dock-subrow">
       <span id="phDynamicLine">R1/3 &bull; <b class="cyan">+$3</b> Rebate &bull; GH <b class="green">$13</b></span>
-      <span class="cyan-mono" id="phOpenTxt">Net +$3.00</span>
+      <span class="cyan-mono" id="phOpenTxt">Net +$2.40</span>
     </div>
   </section>
 
@@ -112,7 +114,7 @@
     <a href="https://facebook.com" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
     </a>
-    <a href="https://t.me/GHM21_loh" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
+    <a href="https://t.me/GHM21_cnl" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram LOH" aria-label="Telegram">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
     </a>
     <a href="https://whatsapp.com" id="footWaLnk" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp">
@@ -125,7 +127,7 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0xB6D227DA37951388fCb89509Cf6562cA11ded975" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xB6D2...d975 &#8599;</a>
+    <a href="https://bscscan.com/address/0xc1589ddF086CFcF69daB2Bb6AA113133286A6A1D" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xc158...6A1D &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
   </div>
 </footer>
@@ -166,7 +168,10 @@
     </div>
     <div class="row-sb">
       <b class="muted-sm">MY PERSONAL TRANSACTIONS</b>
-      <button class="sm-btn cyan" onclick="loadPersonalHistory()">&#8635; Refresh</button>
+      <div class="copy-bar">
+        <button class="txt-btn" type="button" onclick="closeMod('dashModal');openMod('vaultModal')">&#9829; Support</button>
+        <button class="sm-btn cyan" onclick="loadPersonalHistory()">&#8635; Refresh</button>
+      </div>
     </div>
     <div class="tx-list" id="myTxHistoryList"></div>
   </div>
@@ -274,11 +279,18 @@
         <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0x82DabE87613469C351d6150bD2158599a0CB3a01" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x82Da...3a01 (Locked &#10003;)</a></span>
+        <span class="muted-xs">Vault: <a href="https://bscscan.com/address/0xEBa2c9be8b8596A9b6c34f0eEa7e291FB4f7A08C" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xEBa2...A08C (Locked &#10003;)</a></span>
         <div class="copy-bar">
           <button class="sm-btn gold" id="safetyClaimBtn" style="display:none" onclick="claimSafetyTx(this)">Claim 90d Safety</button>
           <button class="sm-btn" onclick="clearExcessTx(this)">Sweep Vault</button>
         </div>
+      </div>
+    </div>
+    <div class="inner-box row-sb">
+      <span class="muted-xs">&#9829; Free-Will Support (70% Vault / 30% Ops):</span>
+      <div class="copy-bar">
+        <input type="number" id="supportUsdIn" class="in-box" style="width:68px;padding:5px 6px" value="5" min="1" step="1">
+        <button class="sm-btn cyan" onclick="supportProtocolTx(this)">Contribute</button>
       </div>
     </div>
   </div>
@@ -289,7 +301,7 @@
     <div class="modal-hdr"><b>Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
 
     <div class="mini-grid4">
-      <div class="m-stat"><span>Participants</span><b class="green" id="monMembersTxt">1</b></div>
+      <div class="m-stat"><span>Graduated / Mgrs</span><b class="green" id="monMembersTxt">0&#127891; / 1 Mgr</b></div>
       <div class="m-stat"><span>Total Volume</span><b class="cyan" id="monVolStatTxt">$0</b></div>
       <div class="m-stat"><span>Cards (#Live / Paid)</span><b class="green" id="monCardTxt">#1 / 0</b></div>
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
@@ -367,6 +379,7 @@
       </div>
       <div id="monLinksDrawer" style="display:none;margin-top:5px;flex-direction:column;gap:5px">
         <div class="copy-bar">
+          <input type="text" id="cfgMainChan" class="in-box" placeholder="Main Channel (@GHM21_cnl)">
           <input type="text" id="cfgLohChan" class="in-box" placeholder="LOH Channel (@GHM21_loh)">
           <input type="text" id="cfgTasksChan" class="in-box" placeholder="Tasks Channel (@GHM21_tasks)">
         </div>
@@ -388,10 +401,22 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>GHM21 Single-Line 3-Round Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
     <div class="rules-stack">
-      <div><b>1. Strict 1 PH = 1 GH Single Line:</b> Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Every card clears <b class="green">100% in 1 hit</b> &mdash; excess from larger PHs parks in the Locked Elastic Vault, and the Vault bridges smaller turns automatically.</div>
-      <div><b>2. 3-Round Circle Profit:</b> After your card clears, post a free LOH screenshot (or tap <b class="cyan">$1.50 Skip All</b> to clear both LOH &amp; 15m cooldown at once). Rounds 2 &amp; 3 (`recommit1`, `recommit2`) pay <b class="cyan">50% + 5% fee</b> ($10.50 on $20 PH) and list at <b class="green">+40% ($14.00)</b> ($20 Circle: $41 in &rarr; $44 out = <b class="green">+$3.00 Net</b> | $100 Circle: $205 in &rarr; $220 out = <b class="green">+$15.00 Net</b>).</div>
-      <div><b>3. Dynamic Vault Traffic Controller:</b> Every Recommit permanently lists at <b class="green">+40%</b> ($14 on $20 PH, $35 on $50 PH, $70 on $100 PH). To protect the <b class="cyan">$25.00 Vault Floor</b>, small PH slots automatically fade out whenever Live Card #1 requires a larger 1-hit relay, while top capacity scales in $10 steps from $100 up to $1,000 at 2.5x Vault cover ($300 max on 1st circle, $500 after 1&#127891;, $1,000 after 2&#127891;).</div>
-      <div><b>4. Fair Matrix &amp; Anti-Exploit Guards:</b> 10-hop dynamic compression across 5 levels, PH-parity bonus cap (excess burns into Vault), and a 2.5x passive earnings ceiling. Zero stopping cap; 90-day complete inactivity unlocks pro-rata safety claims &amp; dormancy sweep.</div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 01</span><b>Strict 1 PH = 1 GH Single Line</b></div>
+        <div class="rule-body">Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Every seeker at #1 clears <b class="green">100% in 1 hit</b> &mdash; excess relay feeds the Locked Elastic Vault, and the Vault bridges smaller turns automatically.</div>
+      </div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 02</span><b>3-Round Circle &amp; +40% Recommits</b></div>
+        <div class="rule-body">After payout, post a free LOH screenshot (or tap <b class="cyan">$1.50 Skip All</b> to clear LOH &amp; 15m cooldown at once). Rounds 2 &amp; 3 pay <b class="cyan">50% + 8% health fee</b> ($10.80 on $20 PH) and permanently list at <b class="green">+40% ($14.00)</b> ($20 Circle: $41.60 in &rarr; $44.00 out = <b class="green">+$2.40 Net</b> | $100 Circle: $208 in &rarr; $220 out = <b class="green">+$12.00 Net</b>).</div>
+      </div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 03</span><b>Dynamic Vault Traffic Controller</b></div>
+        <div class="rule-body">To protect the <b class="cyan">$25.00 Vault Floor</b>, small PH slots automatically fade out whenever Live Card #1 needs a larger 1-hit relay, while top capacity scales in $10 steps from $100 up to $1,000 at 2.5x Vault cover ($300 max on 1st circle, $500 after 1&#127891;, $1,000 after 2&#127891;).</div>
+      </div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 04</span><b>Tasks, 24h Matrix Grace &amp; Guards</b></div>
+        <div class="rule-body">Stay active via 1 verified social task every 20h (extra posts share as Community Boosts for $1 tips) or a $2/$5 Green Light Pass. Paid members enjoy a <b class="cyan">24h LOH Grace Window</b> on matrix bonuses, 10-hop compression, 72h active parity, and a 2.5x passive cap.</div>
+      </div>
     </div>
   </div>
 </div>
@@ -437,6 +462,11 @@
       <input type="file" id="lohPhotoFile" accept="image/*" style="display:none" onchange="onLohPhotoSelected(this)">
     </div>
 
+    <div class="dash-strip">
+      <span class="muted-xs">Invite &amp; earn 6% instant R1 bonus:</span>
+      <button class="sm-btn" type="button" onclick="copyMyRefQuick(this)">&#128279; Copy My ?ref= Link</button>
+    </div>
+
     <div class="row-sb">
       <button class="action-btn sm" id="freeLohBtn" style="flex:1" onclick="freeLohTx(this)">Post Free LOH ($0)</button>
       <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Skip</button>
@@ -471,22 +501,29 @@
 </div>
 
 <div class="modal-backdrop" id="adModal" onclick="if(event.target===this)closeMod('adModal')">
-  <div class="modal-card" style="max-width:420px">
+  <div class="modal-card" style="max-width:430px">
     <div class="modal-hdr">
-      <b>&#9889; Spotlight Text Ad (100% Feeds Vault)</b>
+      <b>&#9889; Dual Spotlight Ad (Web + Telegram)</b>
       <button class="x-btn" onclick="closeMod('adModal')">&#10005;</button>
     </div>
-    <div class="muted-xs">Instant live 1-line text ad above the PH Dock (protected by automated security &amp; content guardrails; higher plans illuminate your headline words faster).</div>
+    <div class="dash-strip">
+      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">1+</b> USDT Members &amp; <b class="cyan">@GHM21_cnl</b></span>
+      <span class="tag-green" id="adTotalClicksBadge">0 Clicks</span>
+    </div>
+    <div class="muted-xs">Higher plans hold the Spotlight stage longer per rotation (up to 12s) and auto-pin inside our main Telegram channel.</div>
     <select id="adPlanSel" class="in-box">
-      <option value="0">2 Hours &mdash; $0.50 USDT (Soft Word Glow)</option>
-      <option value="1">6 Hours &mdash; $1.00 USDT (Cyan Word Glow)</option>
-      <option value="2" selected>24 Hours &mdash; $2.00 USDT (Emerald Word Shimmer)</option>
-      <option value="3">3 Days (72h) &mdash; $4.00 USDT (Fast Dual Word Sweep)</option>
-      <option value="4">7 Days &mdash; $8.00 USDT (VIP Gold-Emerald Word Sweep)</option>
+      <option value="0">2 Hours &mdash; $0.50 USDT (4s Turn &bull; Soft Glow)</option>
+      <option value="1">6 Hours &mdash; $1.00 USDT (5.5s Turn &bull; Cyan Glow)</option>
+      <option value="2" selected>24 Hours &mdash; $2.00 USDT (7s Turn &bull; Emerald Shimmer)</option>
+      <option value="3">3 Days &mdash; $4.00 USDT (9.5s Turn &bull; Dual Sweep + Pin)</option>
+      <option value="4">7 Days VIP &mdash; $8.00 USDT (12s Turn &bull; Gold Sweep + Pin)</option>
     </select>
     <input type="text" id="adTextIn" class="in-box" maxlength="70" placeholder="Short headline (max 70 chars, no images)">
     <input type="url" id="adUrlIn" class="in-box" maxlength="180" placeholder="https://t.me/... or https://...">
-    <button class="action-btn sm" id="buyAdBtn" onclick="buyAdTx(this)">Publish Spotlight Ad</button>
+    <div class="row-sb">
+      <button class="txt-btn" type="button" id="adRefillBtn" onclick="fillLastSavedAd()" style="display:none">&#8635; Load My Last Ad</button>
+      <button class="action-btn sm" id="buyAdBtn" style="flex:1" onclick="buyAdTx(this)">Publish Spotlight Ad</button>
+    </div>
   </div>
 </div>
 

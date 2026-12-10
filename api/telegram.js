@@ -8,7 +8,7 @@ export const config = {
   }
 };
 
-const PROTOCOL_ADDR = "0xB6D227DA37951388fCb89509Cf6562cA11ded975";
+const PROTOCOL_ADDR = "0xc1589ddF086CFcF69daB2Bb6AA113133286A6A1D";
 const BSC_RPCS = [
   "https://bsc-rpc.publicnode.com",
   "https://bsc.drpc.org",
@@ -17,14 +17,22 @@ const BSC_RPCS = [
   "https://bsc-dataseed1.bnbchain.org"
 ];
 const LINKS_TMP_PATH = "/tmp/ghm21_live_links.json";
+const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks.json";
+const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones.json";
 
 const boundHandleToWallet = new Map();
 const boundChatToWallet = new Map();
-
 const usedMediaRegistry = new Map();
+const broadcastedAdTx = new Set();
 
 let cachedOpsWallet = "";
 let liveLinksMemory = null;
+let adClicksMemory = null;
+let milestonesMemory = null;
+
+const MEMBER_MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+const VOLUME_MILESTONES = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
+const CIRCLE_MILESTONES = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
 
 const BARE_HOSTS = new Set([
   "facebook.com", "www.facebook.com", "web.facebook.com", "m.facebook.com",
@@ -33,26 +41,53 @@ const BARE_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "t.me", "telegram.me"
 ]);
 
-function loadLiveLinksConfig() {
-  if (liveLinksMemory) return liveLinksMemory;
+function loadJsonTmp(filePath, fallback) {
   try {
-    if (fs.existsSync(LINKS_TMP_PATH)) {
-      const raw = fs.readFileSync(LINKS_TMP_PATH, "utf8");
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.payloadStr && parsed.signature) {
-        liveLinksMemory = parsed;
-        return parsed;
-      }
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+      if (parsed && typeof parsed === "object") return parsed;
     }
   } catch {}
+  return fallback;
+}
+
+function saveJsonTmp(filePath, obj) {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(obj), "utf8");
+  } catch {}
+}
+
+function loadLiveLinksConfig() {
+  if (liveLinksMemory) return liveLinksMemory;
+  const parsed = loadJsonTmp(LINKS_TMP_PATH, null);
+  if (parsed && parsed.payloadStr && parsed.signature) {
+    liveLinksMemory = parsed;
+    return parsed;
+  }
   return null;
 }
 
 function saveLiveLinksConfig(record) {
   liveLinksMemory = record;
-  try {
-    fs.writeFileSync(LINKS_TMP_PATH, JSON.stringify(record), "utf8");
-  } catch {}
+  saveJsonTmp(LINKS_TMP_PATH, record);
+}
+
+function getAdClicksStore() {
+  if (!adClicksMemory) adClicksMemory = loadJsonTmp(CLICKS_TMP_PATH, { byId: {}, total: 0 });
+  return adClicksMemory;
+}
+
+function saveAdClicksStore() {
+  if (adClicksMemory) saveJsonTmp(CLICKS_TMP_PATH, adClicksMemory);
+}
+
+function getMilestonesStore() {
+  if (!milestonesMemory) milestonesMemory = loadJsonTmp(MILESTONES_TMP_PATH, { members: 0, volume: 0, circles: 0, events: {} });
+  return milestonesMemory;
+}
+
+function saveMilestonesStore() {
+  if (milestonesMemory) saveJsonTmp(MILESTONES_TMP_PATH, milestonesMemory);
 }
 
 function sanitizeChannelId(raw, fallback) {
@@ -62,6 +97,13 @@ function sanitizeChannelId(raw, fallback) {
   const m = s.match(/(?:https?:\/\/t\.me\/|@)?([A-Za-z0-9_]{4,64})$/);
   if (m && m[1]) return `@${m[1]}`;
   return fallback;
+}
+
+function escHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 async function fetchOnChainOperationsWallet() {
@@ -85,6 +127,29 @@ async function fetchOnChainOperationsWallet() {
     } catch {}
   }
   return "";
+}
+
+async function verifyTxOnChain(txHash) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return false;
+  for (const rpc of BSC_RPCS) {
+    try {
+      const r = await fetch(rpc, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "eth_getTransactionReceipt",
+          params: [txHash]
+        })
+      }).then(x => x.json());
+      if (r?.result) {
+        const toAddr = String(r.result.to || "").toLowerCase();
+        return r.result.status === "0x1" && toAddr === PROTOCOL_ADDR.toLowerCase();
+      }
+    } catch {}
+  }
+  return true;
 }
 
 function isDeepSocialPostUrl(rawUrl) {
@@ -145,14 +210,15 @@ export default async function handler(req, res) {
     if (storedLinksRec?.payloadStr) dynLinks = JSON.parse(storedLinksRec.payloadStr);
   } catch {}
 
+  const defaultMain = process.env.TELEGRAM_MAIN_CHAT || process.env.TELEGRAM_ACTIVITY_CHAT || "@GHM21_cnl";
   const defaultLoh = process.env.TELEGRAM_LOH_CHAT || "@GHM21_loh";
   const defaultTask = process.env.TELEGRAM_TASKS_CHAT || "@GHM21_tasks";
-  const actChat = process.env.TELEGRAM_ACTIVITY_CHAT || "";
 
   try {
     const body = req.method === "GET" ? (req.query || {}) : (req.body || {});
     const action = body.action || "bot_info";
 
+    const mainChat = sanitizeChannelId(body.mainChannelOverride || dynLinks?.mainChannel, defaultMain);
     const lohChat = sanitizeChannelId(body.lohChannelOverride || dynLinks?.lohChannel, defaultLoh);
     const taskChat = sanitizeChannelId(body.tasksChannelOverride || dynLinks?.tasksChannel, defaultTask);
 
@@ -162,15 +228,149 @@ export default async function handler(req, res) {
         const me = await tgCall(token, "getMe", {}).catch(() => null);
         if (me?.ok && me.result?.username) username = me.result.username;
       }
+      const clk = getAdClicksStore();
       return res.status(200).json({
         ok: true,
         configured: Boolean(token),
         botName: "GHM21 Alerts",
         username,
+        mainChannel: mainChat,
         lohChannel: lohChat,
         tasksChannel: taskChat,
-        liveLinks: storedLinksRec || null
+        liveLinks: storedLinksRec || null,
+        adClicks: clk.byId || {},
+        totalAdClicks: Number(clk.total || 0)
       });
+    }
+
+    if (action === "ad_click") {
+      const adId = String(Number(body.adId || 0));
+      const clk = getAdClicksStore();
+      if (!clk.byId) clk.byId = {};
+      clk.byId[adId] = Number(clk.byId[adId] || 0) + 1;
+      clk.total = Number(clk.total || 0) + 1;
+      saveAdClicksStore();
+      return res.status(200).json({ ok: true, clicks: clk.byId[adId], totalAdClicks: clk.total, adClicks: clk.byId });
+    }
+
+    if (action === "get_ad_clicks") {
+      const clk = getAdClicksStore();
+      return res.status(200).json({ ok: true, adClicks: clk.byId || {}, totalAdClicks: Number(clk.total || 0) });
+    }
+
+    if (action === "broadcast_ad") {
+      if (!token) return res.status(200).json({ ok: true, configured: false });
+      const txHash = String(body.txHash || "").trim();
+      const text = String(body.text || "").trim();
+      const adUrl = String(body.adUrl || "").trim();
+      const plan = Number(body.plan || 0);
+      const costStr = String(body.costStr || "0.50");
+      const membersCount = Math.max(1, Number(body.membersCount || 1));
+
+      if (!txHash || broadcastedAdTx.has(txHash.toLowerCase())) {
+        return res.status(200).json({ ok: true, duplicate: true });
+      }
+      const paidOk = await verifyTxOnChain(txHash);
+      if (!paidOk) {
+        return res.status(400).json({ ok: false, error: "On-chain payment receipt not verified." });
+      }
+      broadcastedAdTx.add(txHash.toLowerCase());
+
+      const tierBadge = plan >= 4 ? "🔥 VIP 7-DAY SPOTLIGHT" : (plan === 3 ? "⚡ FEATURED 3-DAY SPOTLIGHT" : "📣 SPONSORED COMMUNITY SPOTLIGHT");
+      const msgHtml = `${tierBadge}\n\n<b>${escHtml(text)}</b>\n🔗 <a href="${escHtml(adUrl)}">${escHtml(adUrl)}</a>\n\n👥 Live before <b>${membersCount.toLocaleString()}</b> Verified USDT Members on GHM21 (+$${escHtml(costStr)} added to Reserve)`;
+
+      const sent = await tgCall(token, "sendMessage", {
+        chat_id: mainChat,
+        text: msgHtml,
+        parse_mode: "HTML",
+        disable_web_page_preview: false
+      }).catch(() => null);
+
+      let pinned = false;
+      if (plan >= 3 && sent?.ok && sent.result?.message_id) {
+        const pinRes = await tgCall(token, "pinChatMessage", {
+          chat_id: mainChat,
+          message_id: sent.result.message_id,
+          disable_notification: true
+        }).catch(() => null);
+        pinned = Boolean(pinRes?.ok);
+      }
+      return res.status(200).json({ ok: true, posted: Boolean(sent?.ok), pinned, channel: mainChat });
+    }
+
+    if (action === "milestone_sync") {
+      if (!token) return res.status(200).json({ ok: true, configured: false });
+      const members = Number(body.members || 0);
+      const volume = Number(body.volume || 0);
+      const circles = Number(body.circles || 0);
+      const vaultUsd = Number(body.vaultUsd || 0);
+      const eventKey = String(body.eventKey || "").trim();
+      const eventHtml = String(body.eventHtml || "").trim();
+
+      const ms = getMilestonesStore();
+      let fired = false;
+
+      let hitMem = 0;
+      for (const mTarget of MEMBER_MILESTONES) {
+        if (members >= mTarget && mTarget > Number(ms.members || 0)) hitMem = mTarget;
+      }
+      if (hitMem > 0) {
+        ms.members = hitMem;
+        fired = true;
+        await tgCall(token, "sendMessage", {
+          chat_id: mainChat,
+          text: `🎉 <b>GHM21 COMMUNITY MILESTONE!</b>\n\n👥 <b>${members.toLocaleString()}+ Verified USDT Participants</b> on BNB Smart Chain!\n📊 Total Volume: <b>$${volume.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</b>\n🛡️ Locked Elastic Reserve: <b>$${vaultUsd.toFixed(2)} USDT</b>\n\n<i>Code is Law • 100% 1-Hit Single Line</i>`,
+          parse_mode: "HTML",
+          disable_web_page_preview: true
+        }).catch(() => null);
+      }
+
+      let hitVol = 0;
+      for (const vTarget of VOLUME_MILESTONES) {
+        if (volume >= vTarget && vTarget > Number(ms.volume || 0)) hitVol = vTarget;
+      }
+      if (hitVol > 0) {
+        ms.volume = hitVol;
+        fired = true;
+        await tgCall(token, "sendMessage", {
+          chat_id: mainChat,
+          text: `🚀 <b>GHM21 VOLUME MILESTONE!</b>\n\n💰 Protocol volume crossed <b>$${hitVol.toLocaleString()} USDT</b>!\n👥 Active Members: <b>${members.toLocaleString()}</b> • 🎓 Completed Circles: <b>${circles.toLocaleString()}</b>\n🛡️ Elastic Vault Reserve: <b>$${vaultUsd.toFixed(2)} USDT</b>`,
+          parse_mode: "HTML",
+          disable_web_page_preview: true
+        }).catch(() => null);
+      }
+
+      let hitCir = 0;
+      for (const cTarget of CIRCLE_MILESTONES) {
+        if (circles >= cTarget && cTarget > Number(ms.circles || 0)) hitCir = cTarget;
+      }
+      if (hitCir > 0) {
+        ms.circles = hitCir;
+        fired = true;
+        await tgCall(token, "sendMessage", {
+          chat_id: mainChat,
+          text: `🎓 <b>3-ROUND GRADUATION MILESTONE!</b>\n\n<b>${circles.toLocaleString()} Full 3-Round Circles</b> completed at +40% recommit profit on GHM21!`,
+          parse_mode: "HTML",
+          disable_web_page_preview: true
+        }).catch(() => null);
+      }
+
+      if (eventKey && eventHtml) {
+        if (!ms.events) ms.events = {};
+        if (!ms.events[eventKey]) {
+          ms.events[eventKey] = Date.now();
+          fired = true;
+          await tgCall(token, "sendMessage", {
+            chat_id: mainChat,
+            text: eventHtml,
+            parse_mode: "HTML",
+            disable_web_page_preview: true
+          }).catch(() => null);
+        }
+      }
+
+      if (fired) saveMilestonesStore();
+      return res.status(200).json({ ok: true, fired, channel: mainChat });
     }
 
     if (action === "update_links") {
@@ -178,7 +378,7 @@ export default async function handler(req, res) {
       const payloadStr = String(body.payloadStr || "");
       const signature = String(body.signature || "");
 
-      if (!/^0x[0-9a-f]{40}$/.test(wallet) || !/^0x[0-9a-fA-F]{130}$/.test(signature) || payloadStr.length < 10 || payloadStr.length > 1500) {
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) || !/^0x[0-9a-fA-F]{130}$/.test(signature) || payloadStr.length < 10 || payloadStr.length > 1600) {
         return res.status(400).json({ ok: false, error: "Invalid signature or link configuration." });
       }
 
@@ -323,7 +523,6 @@ export default async function handler(req, res) {
             error: "This Letter of Happiness screenshot was already submitted. Attach your fresh payout screenshot."
           });
         }
-
         return res.status(200).json({ ok: true, postedToTelegram: true, alreadyUploaded: true, channel: lohChat });
       }
 
@@ -405,6 +604,7 @@ export default async function handler(req, res) {
       const wallet = String(body.wallet || "");
       const wLow = wallet.toLowerCase();
       const tgUser = String(body.tgHandle || body.tgChatId || "");
+      const isBoost = Boolean(body.isCommunityBoost);
 
       if (!isDeepSocialPostUrl(postUrl)) {
         return res.status(400).json({
@@ -446,7 +646,7 @@ export default async function handler(req, res) {
           form.append("chat_id", taskChat);
           form.append(
             "caption",
-            `📣 GHM21 Task Proof\n👤 Telegram: ${tgUser}\n🔐 Wallet: ${wallet}\n🔗 Post: ${postUrl}`
+            `📣 GHM21 ${isBoost ? "Community Boost" : "Task Proof"}\n👤 Telegram: ${tgUser}\n🔐 Wallet: ${wallet}\n🔗 Post: ${postUrl}`
           );
           form.append(isVid ? "video" : "photo", new Blob([buf], { type: mimeType }), `proof.${ext}`);
 
@@ -490,10 +690,10 @@ export default async function handler(req, res) {
         }).catch(() => null);
       }
 
-      if (actChat && ["PH", "RECOMMIT", "PAYOUT", "TASK", "AD", "COMP"].includes(kind)) {
+      if (mainChat && ["COMP_START", "COMP_WIN", "SUPPORT"].includes(kind)) {
         await tgCall(token, "sendMessage", {
-          chat_id: actChat,
-          text: `⚡ <b>GHM21 Activity</b>\n${text}${txLink}`,
+          chat_id: mainChat,
+          text: `${text}${txLink}`,
           parse_mode: "HTML",
           disable_web_page_preview: true
         }).catch(() => null);
