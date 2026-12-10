@@ -1,9 +1,9 @@
 const $ = id => document.getElementById(id);
 
-// LIVE DEPLOYED GHM21 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
+// LIVE DEPLOYED GHM21 v15 SINGLE-LINE 3-ROUND ELASTIC VAULT CONTRACTS (CHAIN 56)
 const ADDR_USDT     = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT    = "0x435E00eF52b4A3C8ecB1719360e9875Ea31f2D3e";
-const ADDR_PROTOCOL = "0x00368Dd972d48A5FF59be2eB1620029FDeD5E9d9";
+const ADDR_VAULT    = "0xB6e73D4B155016B8f638d606c2236478549E2d82";
+const ADDR_PROTOCOL = "0x9f45dB5EC82BD685C5AC133B2458FEA6eCFb226e";
 
 const CHAIN_ID = 56;
 const CHAIN_HEX = "0x38";
@@ -25,12 +25,15 @@ const LOG_RPCS = [
 // Bounded Cycle Approval (220 USDT covers full $100 3-round circle [$100+$52.50+$52.50] + skips; scales cleanly for $500)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("220", 18);
 
-const CACHE_KEY      = "ghm21_v20_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
-const WAL_KIND_KEY   = "ghm21_wal_kind";
-const WAL_ADDR_KEY   = "ghm21_wal_addr";
-const WAL_MANUAL_OFF = "ghm21_wal_off";
-const TG_MAP_KEY     = "ghm21_alerts_tg_map";
-const PAY_ALERT_KEY  = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
+const CACHE_KEY       = "ghm21_v21_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const WAL_KIND_KEY    = "ghm21_wal_kind";
+const WAL_ADDR_KEY    = "ghm21_wal_addr";
+const WAL_MANUAL_OFF  = "ghm21_wal_off";
+const SAVED_REF_KEY   = "ghm21_saved_sponsor_ref";
+const TG_MAP_KEY      = "ghm21_alerts_tg_unique_v21";
+const LOH_PROF_KEY    = "ghm21_loh_saved_profile";
+const MEDIA_HASH_KEY  = "ghm21_used_media_sha256";
+const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
 
 // Simple, Everyday Member-Friendly Competitions
 const COMP_PRESETS = [
@@ -129,7 +132,12 @@ let deepSearchResults = null;
 let deepSearchQuery = "";
 let adRotIdx = 0;
 let alertsBotUsername = "";
+let awaitingBotStartSync = false;
+
 let selectedTaskFile = null;
+let selectedTaskHash = "";
+let selectedLohFile = null;
+let selectedLohHash = "";
 
 let st = {
   ops: "",
@@ -137,7 +145,7 @@ let st = {
   liveCardId: 1,
   tailCardId: 1,
   cleared: 0,
-  maxPh: 20,
+  maxPh: 100,
   minNextRelay: 0,
   recommitBps: 7000,
   lastAct: 0,
@@ -171,6 +179,58 @@ function syncStaticAddressLinks() {
     $('vltAddrStatus').href = `https://bscscan.com/address/${ADDR_VAULT}`;
     $('vltAddrStatus').innerHTML = `${sAddr(ADDR_VAULT)} (${st.vaultLocked ? 'Locked &#10003;' : 'UNLOCKED &mdash; Lock in Remix!'}) &#8599;`;
   }
+}
+
+// MOBILE COMPACT MENU DRAWER
+function toggleMobMenu() {
+  const nav = $('topNavMenu');
+  if (nav) nav.classList.toggle('mob-open');
+}
+
+function closeMobMenu() {
+  const nav = $('topNavMenu');
+  if (nav) nav.classList.remove('mob-open');
+}
+
+function navOpenMod(id) {
+  closeMobMenu();
+  openMod(id);
+}
+
+document.addEventListener("click", ev => {
+  const nav = $('topNavMenu');
+  const btn = $('mobMenuBtn');
+  if (nav && nav.classList.contains('mob-open')) {
+    if (!nav.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+      nav.classList.remove('mob-open');
+    }
+  }
+});
+
+// PERSISTENT REFERRAL (?ref=0x...) CAPTURE & SELF-REFERRAL GUARD
+function captureAndResolveSponsor() {
+  try {
+    const qRef = new URLSearchParams(window.location.search).get("ref");
+    if (qRef && ethers.isAddress(qRef)) {
+      const clean = ethers.getAddress(qRef);
+      localStorage.setItem(SAVED_REF_KEY, clean);
+      sponsorAddr = clean;
+    } else {
+      const saved = localStorage.getItem(SAVED_REF_KEY);
+      if (saved && ethers.isAddress(saved)) sponsorAddr = ethers.getAddress(saved);
+    }
+    if (userAddr && sponsorAddr.toLowerCase() === userAddr.toLowerCase()) {
+      sponsorAddr = "0x0000000000000000000000000000000000000000";
+    }
+  } catch {}
+}
+
+function getEffectiveSponsor() {
+  captureAndResolveSponsor();
+  if (userAddr && sponsorAddr.toLowerCase() === userAddr.toLowerCase()) {
+    return "0x0000000000000000000000000000000000000000";
+  }
+  return sponsorAddr;
 }
 
 function toast(m) {
@@ -219,25 +279,57 @@ function resetBtnStep(btn, doneTxt = "") {
   }
 }
 
-// ================= GHM21 ALERTS TELEGRAM PROFILE & LIVE RELAY =================
+// ================= SHA-256 ANTI-DUPLICATE MEDIA FINGERPRINTING =================
 
-function loadTgMap() {
+async function computeFileSha256(file) {
+  const buf = await file.arrayBuffer();
+  const hashBuf = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function loadUsedMediaHashes() {
   try {
-    const raw = localStorage.getItem(TG_MAP_KEY);
+    const raw = localStorage.getItem(MEDIA_HASH_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 }
 
-function saveTgMap(map) {
-  try { localStorage.setItem(TG_MAP_KEY, JSON.stringify(map)); } catch {}
+function isMediaHashUsedLocal(hashHex) {
+  if (!hashHex) return false;
+  const map = loadUsedMediaHashes();
+  return Boolean(map[hashHex.toLowerCase()]);
+}
+
+function recordMediaHashUsedLocal(hashHex, kind) {
+  if (!hashHex) return;
+  try {
+    const map = loadUsedMediaHashes();
+    map[hashHex.toLowerCase()] = { kind, at: Date.now() };
+    localStorage.setItem(MEDIA_HASH_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+// ================= UNIQUE 1-WALLET GHM21 ALERTS TELEGRAM LINKING =================
+
+function loadTgRegistry() {
+  try {
+    const raw = localStorage.getItem(TG_MAP_KEY);
+    return raw ? JSON.parse(raw) : { byWallet: {}, byHandle: {}, byChatId: {} };
+  } catch {
+    return { byWallet: {}, byHandle: {}, byChatId: {} };
+  }
+}
+
+function saveTgRegistry(reg) {
+  try { localStorage.setItem(TG_MAP_KEY, JSON.stringify(reg)); } catch {}
 }
 
 function getUserTgProfile(addr = userAddr) {
   if (!addr) return null;
-  const map = loadTgMap();
-  return map[addr.toLowerCase()] || null;
+  const reg = loadTgRegistry();
+  return reg.byWallet?.[addr.toLowerCase()] || null;
 }
 
 async function initAlertsBotInfo() {
@@ -247,51 +339,118 @@ async function initAlertsBotInfo() {
   } catch {}
 }
 
-function openAlertsBotStart() {
-  const startParam = userAddr ? userAddr.slice(2, 12) : "ghm21";
+function launchAlertsBotDeepLink() {
+  const startTag = userAddr ? userAddr.slice(2, 12).toLowerCase() : "ghm21";
+  awaitingBotStartSync = true;
   if (alertsBotUsername) {
-    window.open(`https://t.me/${alertsBotUsername}?start=${startParam}`, "_blank", "noopener");
+    window.open(`https://t.me/${alertsBotUsername}?start=${startTag}`, "_blank", "noopener");
   } else {
-    toast("Search 'GHM21 Alerts' on Telegram, tap /start, then save your @username or Chat ID.");
+    toast("Open 'GHM21 Alerts' on Telegram and tap /start, then return here.");
   }
 }
 
-async function saveTelegramProfile(btn) {
+async function saveTelegramProfile(btn, openBotAfter = false) {
   if (!userAddr) return openMod('walletModal');
   const val = ($('tgHandleIn')?.value || "").trim();
-  if (val.length < 3) return alert("Enter your Telegram @username or numeric Chat ID.");
+  if (val.length < 3) return alert("Enter your Telegram @username (or numeric Chat ID).");
 
+  const wLow = userAddr.toLowerCase();
   const isNumeric = /^-?\d+$/.test(val);
   let chatId = isNumeric ? val : "";
-  let handle = isNumeric ? `ID:${val}` : (val.startsWith("@") ? val : `@${val}`);
+  let normHandle = isNumeric ? "" : val.replace(/^@/, "").toLowerCase();
+  let dispHandle = isNumeric ? `ID:${val}` : `@${normHandle}`;
+
+  // 1-Wallet-Per-Telegram Unique Check (Client Registry)
+  const reg = loadTgRegistry();
+  if (!reg.byWallet) reg.byWallet = {};
+  if (!reg.byHandle) reg.byHandle = {};
+  if (!reg.byChatId) reg.byChatId = {};
+
+  if (normHandle && reg.byHandle[normHandle] && reg.byHandle[normHandle] !== wLow) {
+    return alert("This Telegram @username is already linked to another wallet. Each participant must use their own Telegram.");
+  }
+  if (chatId && reg.byChatId[chatId] && reg.byChatId[chatId] !== wLow) {
+    return alert("This Telegram Chat ID is already linked to another wallet.");
+  }
 
   setBtnStep(btn, "Linking...");
   try {
-    if (!chatId) {
-      const look = await fetch("/api/telegram", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "lookup_chat", handle, wallet: userAddr })
-      }).then(r => r.json()).catch(() => null);
-      if (look?.chatId) {
-        chatId = String(look.chatId);
-        if (look.username) handle = look.username;
+    // Server-side uniqueness + /start Chat ID lookup
+    const look = await fetch("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "lookup_chat", handle: dispHandle, wallet: userAddr })
+    }).then(r => r.json()).catch(() => null);
+
+    if (look && look.ok === false && look.error) {
+      resetBtnStep(btn);
+      return alert(look.error);
+    }
+
+    if (look?.chatId) {
+      if (reg.byChatId[String(look.chatId)] && reg.byChatId[String(look.chatId)] !== wLow) {
+        resetBtnStep(btn);
+        return alert("This Telegram account is already bound to another wallet.");
       }
-    } else {
+      chatId = String(look.chatId);
+      if (look.username) {
+        dispHandle = look.username;
+        normHandle = look.username.replace(/^@/, "").toLowerCase();
+      }
+    } else if (chatId) {
       await sendAlertsNotification("LOGIN", `✅ <b>GHM21 Alerts Linked!</b>
 Wallet: <code>${userAddr}</code>`, "", chatId);
     }
 
-    const map = loadTgMap();
-    map[userAddr.toLowerCase()] = { handle, chatId, savedAt: Date.now() };
-    saveTgMap(map);
+    // Release previous handle/chatId owned by this same wallet if updated
+    const prev = reg.byWallet[wLow];
+    if (prev) {
+      const oldH = (prev.handle || "").replace(/^@/, "").toLowerCase();
+      if (oldH && reg.byHandle[oldH] === wLow) delete reg.byHandle[oldH];
+      if (prev.chatId && reg.byChatId[prev.chatId] === wLow) delete reg.byChatId[prev.chatId];
+    }
 
-    resetBtnStep(btn, "✓ Linked");
-    toast(chatId ? `GHM21 Alerts linked (${handle})` : `Telegram saved (${handle}) — tap Start Bot for live DMs`);
+    reg.byWallet[wLow] = { handle: dispHandle, chatId, savedAt: Date.now() };
+    if (normHandle) reg.byHandle[normHandle] = wLow;
+    if (chatId) reg.byChatId[chatId] = wLow;
+    saveTgRegistry(reg);
+
+    resetBtnStep(btn, chatId ? "✓ Active" : "✓ Saved");
     renderModals();
+
+    if (openBotAfter || !chatId) {
+      launchAlertsBotDeepLink();
+    } else {
+      toast(`GHM21 Alerts active (${dispHandle})`);
+    }
   } catch {
     resetBtnStep(btn);
   }
+}
+
+async function tryAutoSyncBotChatIdOnReturn() {
+  if (!awaitingBotStartSync || !userAddr) return;
+  const prof = getUserTgProfile();
+  if (!prof || prof.chatId) { awaitingBotStartSync = false; return; }
+  try {
+    const look = await fetch("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "lookup_chat", handle: prof.handle, wallet: userAddr })
+    }).then(r => r.json()).catch(() => null);
+    if (look?.ok && look.chatId) {
+      const wLow = userAddr.toLowerCase();
+      const reg = loadTgRegistry();
+      if (!reg.byChatId[look.chatId] || reg.byChatId[look.chatId] === wLow) {
+        reg.byWallet[wLow].chatId = String(look.chatId);
+        reg.byChatId[String(look.chatId)] = wLow;
+        saveTgRegistry(reg);
+        awaitingBotStartSync = false;
+        toast(`GHM21 Alerts DMs activated (${prof.handle})!`);
+        renderModals();
+      }
+    }
+  } catch {}
 }
 
 async function sendAlertsNotification(kind, text, txHash = "", overrideChatId = "", extra = {}) {
@@ -326,7 +485,7 @@ function renderSpotlightStrip() {
   if (!el) return;
   const ad = getCurrentSpotlightAd();
   if (!ad) {
-    el.innerText = "Promote your channel, P2P desk or link to active USDT members";
+    el.innerText = "Promote your channel, P2P desk or link to USDT members";
     el.href = "#";
   } else {
     el.innerHTML = `${escapeHtml(ad.text)} <span class="cyan">&#8599;</span>`;
@@ -382,9 +541,10 @@ function isDeepPostLink(rawUrl) {
   }
 }
 
-function onTaskMediaSelected(inp) {
+async function onTaskMediaSelected(inp) {
   const f = inp?.files?.[0] || null;
-  selectedTaskFile = f;
+  selectedTaskFile = null;
+  selectedTaskHash = "";
   const lbl = $('promoMediaLbl');
   if (!lbl) return;
   if (!f) {
@@ -395,12 +555,59 @@ function onTaskMediaSelected(inp) {
   if (f.size > 7 * 1024 * 1024) {
     alert("Please choose an image or short video clip under 7 MB.");
     inp.value = "";
-    selectedTaskFile = null;
     lbl.innerText = "📷 Attach Photo / Video";
     return;
   }
+  const sha = await computeFileSha256(f);
+  if (isMediaHashUsedLocal(sha)) {
+    alert("Duplicate picture/video detected! You cannot upload an already submitted screenshot.");
+    inp.value = "";
+    lbl.innerText = "📷 Attach Photo / Video";
+    return;
+  }
+  selectedTaskFile = f;
+  selectedTaskHash = sha;
   const icon = f.type.startsWith("video/") ? "🎬" : "🖼️";
-  lbl.innerText = `${icon} ${f.name.slice(0, 22)} (${mb}MB)`;
+  lbl.innerText = `${icon} ${f.name.slice(0, 20)} (${mb}MB)`;
+}
+
+async function onLohPhotoSelected(inp) {
+  const f = inp?.files?.[0] || null;
+  selectedLohFile = null;
+  selectedLohHash = "";
+  const lbl = $('lohPhotoLbl');
+  if (!lbl) return;
+  if (!f) {
+    lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
+    return;
+  }
+  if (f.size > 6 * 1024 * 1024) {
+    alert("Please choose a screenshot image under 6 MB.");
+    inp.value = "";
+    lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
+    return;
+  }
+  const sha = await computeFileSha256(f);
+  if (isMediaHashUsedLocal(sha)) {
+    alert("This Letter of Happiness screenshot was already submitted! Please attach your fresh payout screenshot.");
+    inp.value = "";
+    lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
+    return;
+  }
+  const srv = await fetch("/api/telegram", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "check_media_hash", mediaHash: sha })
+  }).then(r => r.json()).catch(() => null);
+  if (srv && srv.ok === false && srv.error) {
+    alert(srv.error);
+    inp.value = "";
+    lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
+    return;
+  }
+  selectedLohFile = f;
+  selectedLohHash = sha;
+  lbl.innerText = `🖼️ ${f.name.slice(0, 24)} (Verified Fresh ✓)`;
 }
 
 function fileToDataUrl(file) {
@@ -478,7 +685,8 @@ async function runOnChainSearch(rawVal) {
   } catch {}
 }
 
-// LOH AUTO-FILL (EARNED AMOUNT + COUNTRY & FLAG + DATE)
+// ================= LOH PERSISTENT SAVED NAME & AUTO-FILL =================
+
 function detectDefaultCountry() {
   try {
     const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
@@ -499,6 +707,39 @@ function detectDefaultCountry() {
   return "🌍 Global";
 }
 
+function loadSavedLohProfile() {
+  try {
+    const raw = localStorage.getItem(LOH_PROF_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const key = userAddr ? userAddr.toLowerCase() : "_default";
+    return map[key] || map._default || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLohProfile(name, country) {
+  try {
+    const raw = localStorage.getItem(LOH_PROF_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const key = userAddr ? userAddr.toLowerCase() : "_default";
+    const prev = map[key] || {};
+    map[key] = {
+      name: name !== undefined ? name : (prev.name || ""),
+      country: country || prev.country || detectDefaultCountry()
+    };
+    map._default = map[key];
+    localStorage.setItem(LOH_PROF_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function onLohProfileInput() {
+  const name = ($('lohHandleIn')?.value || "").trim();
+  const country = $('lohCountrySel') ? $('lohCountrySel').value : detectDefaultCountry();
+  saveLohProfile(name, country);
+  refreshLohAutoText();
+}
+
 function getLatestTurnEarnedUsd() {
   if (st.lastCycleEarnedUsd && st.lastCycleEarnedUsd >= 1) return st.lastCycleEarnedUsd;
   const ph = st.mem ? numU(st.mem.circlePh) : 0;
@@ -517,19 +758,23 @@ function refreshLohAutoText() {
   if ($('lohDateBadge')) $('lohDateBadge').innerText = dateStr;
   const whoPart = handle ? `${handle} (${country})` : country;
   if ($('lohMsgIn')) {
-    $('lohMsgIn').value = `${whoPart} — Received +$${earned.toFixed(2)} USDT Single-Line 1:1 payout directly to my wallet on GHM21! (${dateStr}) Code is Law!`;
+    $('lohMsgIn').value = `${whoPart} — Received +$${earned.toFixed(2)} USDT 1:1 payout directly to my wallet on GHM21! (${dateStr}) Code is Law!`;
   }
 }
 
 function prepareLohModal() {
+  const saved = loadSavedLohProfile();
   const sel = $('lohCountrySel');
-  if (sel && !sel.dataset.inited) {
-    sel.value = detectDefaultCountry();
-    sel.dataset.inited = "1";
+  if (sel) {
+    sel.value = saved?.country || detectDefaultCountry();
   }
-  const prof = getUserTgProfile();
-  if (prof?.handle && $('lohHandleIn') && !$('lohHandleIn').value) {
-    $('lohHandleIn').value = prof.handle;
+  if ($('lohHandleIn')) {
+    if (saved?.name) {
+      $('lohHandleIn').value = saved.name;
+    } else {
+      const tg = getUserTgProfile();
+      if (tg?.handle && !tg.handle.startsWith("ID:")) $('lohHandleIn').value = tg.handle;
+    }
   }
   refreshLohAutoText();
 }
@@ -539,8 +784,8 @@ function openMod(id) {
   if (id === 'certModal') drawCert();
   if (id === 'dashModal') {
     const prof = getUserTgProfile();
-    if (prof && $('tgHandleIn') && !$('tgHandleIn').value) {
-      $('tgHandleIn').value = prof.chatId || prof.handle;
+    if (prof && $('tgHandleIn')) {
+      $('tgHandleIn').value = prof.handle || prof.chatId || "";
     }
     loadPersonalHistory();
   }
@@ -654,6 +899,7 @@ function bindProviderEvents(p) {
       userAddr = null;
       try { localStorage.removeItem(WAL_ADDR_KEY); } catch {}
     }
+    captureAndResolveSponsor();
     refreshAll();
   });
   p.on("chainChanged", h => {
@@ -684,6 +930,7 @@ async function trySilentWalletRestore() {
       walChain = await getWalChain(p);
       localStorage.setItem(WAL_ADDR_KEY, userAddr);
       bindProviderEvents(p);
+      captureAndResolveSponsor();
       renderHeaderAndDock();
       return true;
     } else if (savedAddr && p.selectedAddress && ethers.isAddress(p.selectedAddress)) {
@@ -691,6 +938,7 @@ async function trySilentWalletRestore() {
       userAddr = ethers.getAddress(p.selectedAddress);
       walChain = await getWalChain(p);
       bindProviderEvents(p);
+      captureAndResolveSponsor();
       renderHeaderAndDock();
       return true;
     }
@@ -739,6 +987,7 @@ async function connectWal(kind) {
       localStorage.removeItem(WAL_MANUAL_OFF);
     } catch {}
     bindProviderEvents(p);
+    captureAndResolveSponsor();
     closeMod('walletModal');
     if (walChain !== CHAIN_ID) await switchChain();
     renderHeaderAndDock();
@@ -787,10 +1036,10 @@ async function ensureCycleApprove(signer, spender, reqWei, onStatusCb) {
   const cur = await uRead.allowance(userAddr, spender);
   if (cur < reqWei) {
     const approveAmt = reqWei > CYCLE_APPROVE_WEI ? reqWei : CYCLE_APPROVE_WEI;
-    if (onStatusCb) onStatusCb("Approving USDT...", "Confirm bounded cycle USDT approval in your wallet...");
+    if (onStatusCb) onStatusCb("Approving...", "Confirm bounded USDT cycle approval in wallet...");
     const uWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
     const tx = await uWrite.approve(spender, approveAmt);
-    if (onStatusCb) onStatusCb("Approving • Syncing...", "Waiting for USDT cycle approval block...");
+    if (onStatusCb) onStatusCb("Syncing...", "Waiting for USDT approval confirmation...");
     await tx.wait();
   }
 }
@@ -854,7 +1103,7 @@ async function onMainActionClick() {
   await doProvideHelpRound1(usePh);
 }
 
-// ================= 100% ON-CHAIN SINGLE-LINE SYNC ENGINE =================
+// ================= RESILIENT 100% ON-CHAIN SYNC ENGINE =================
 
 async function refreshAll() {
   if (isRefreshing) return;
@@ -866,7 +1115,7 @@ async function refreshAll() {
     const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
     const who = userAddr || "0x0000000000000000000000000000000000000001";
 
-    const [snap, cardsArr, vOv, vLocked, opsA, cSnap, promosArr, adsArr] = await Promise.all([
+    const results = await Promise.allSettled([
       proto.getDashboardSnapshot(who),
       proto.getSingleLineMarketplace(50, ethers.ZeroAddress, 0),
       vault.getVaultOverview(),
@@ -877,25 +1126,44 @@ async function refreshAll() {
       vault.getActiveAds(15)
     ]);
 
-    st.ops = opsA;
-    st.vol = numU(snap.totalVolume);
-    st.liveCardId = Number(snap.liveCardId);
-    st.tailCardId = Number(snap.tailCardId);
-    st.cleared = Number(snap.cardsCleared);
-    st.maxPh = Math.max(20, Math.round(numU(snap.unlockedMaxPh)));
-    st.minNextRelay = numU(snap.minNextRelayNeeded);
-    st.recommitBps = Number(snap.currentRecommitBps) || 7000;
-    st.lastAct = Number(snap.lastActivityTime);
-    st.safetyActive = Boolean(snap.safetyNetActivated);
-    st.mem = snap.member;
-    st.acc = snap.accounting;
-    st.isCoord = Boolean(snap.isCoordinator);
-    st.vault = vOv;
-    st.vaultLocked = Boolean(vLocked);
-    st.compRound = cSnap._r;
-    st.compProg = cSnap._p;
-    st.promos = promosArr || [];
-    st.ads = adsArr || [];
+    const val = idx => (results[idx] && results[idx].status === "fulfilled") ? results[idx].value : null;
+
+    const snap      = val(0);
+    const cardsArr  = val(1);
+    const vOv       = val(2);
+    const vLocked   = val(3);
+    const opsA      = val(4);
+    const cSnap     = val(5);
+    const promosArr = val(6);
+    const adsArr    = val(7);
+
+    if (!snap && !cardsArr) {
+      readProv = null;
+    }
+
+    if (opsA) st.ops = opsA;
+    if (snap) {
+      st.vol = numU(snap.totalVolume);
+      st.liveCardId = Number(snap.liveCardId);
+      st.tailCardId = Number(snap.tailCardId);
+      st.cleared = Number(snap.cardsCleared);
+      st.maxPh = Math.max(20, Math.round(numU(snap.unlockedMaxPh)));
+      st.minNextRelay = numU(snap.minNextRelayNeeded);
+      st.recommitBps = Number(snap.currentRecommitBps) || 7000;
+      st.lastAct = Number(snap.lastActivityTime);
+      st.safetyActive = Boolean(snap.safetyNetActivated);
+      st.mem = snap.member;
+      st.acc = snap.accounting;
+      st.isCoord = Boolean(snap.isCoordinator);
+    }
+    if (vOv) st.vault = vOv;
+    if (vLocked !== null) st.vaultLocked = Boolean(vLocked);
+    if (cSnap) {
+      st.compRound = cSnap._r;
+      st.compProg = cSnap._p;
+    }
+    if (promosArr) st.promos = promosArr;
+    if (adsArr) st.ads = adsArr;
 
     if (cardsArr && cardsArr.length >= 1) {
       st.liveCard = mapCardRecord(cardsArr[0]);
@@ -903,23 +1171,24 @@ async function refreshAll() {
     }
 
     if (userAddr) {
-      st.usdtBal = numU(await usdt.balanceOf(userAddr));
+      try { st.usdtBal = numU(await usdt.balanceOf(userAddr)); } catch {}
       if (rawWal) walChain = await getWalChain(rawWal);
 
-      // Detect newly cleared personal card and dispatch instant 1:1 Payout DM via GHM21 Alerts!
+      // Instant 1:1 Payout DM Alert via GHM21 Alerts
       const myCleared = st.completedCards.find(c => c.wallet.toLowerCase() === userAddr.toLowerCase());
       if (myCleared) {
-        const lastAlerted = Number(localStorage.getItem(PAY_ALERT_KEY + "_" + userAddr.toLowerCase()) || "0");
+        const alertStorageKey = PAY_ALERT_KEY + "_" + userAddr.toLowerCase();
+        const lastAlerted = Number(localStorage.getItem(alertStorageKey) || "0");
         if (myCleared.cardId > lastAlerted) {
-          try { localStorage.setItem(PAY_ALERT_KEY + "_" + userAddr.toLowerCase(), String(myCleared.cardId)); } catch {}
+          try { localStorage.setItem(alertStorageKey, String(myCleared.cardId)); } catch {}
+          const gotAmt = (myCleared.recUsd > 0 ? myCleared.recUsd : myCleared.targetUsd).toFixed(2);
+          st.lastCycleEarnedUsd = Number(gotAmt);
           if (lastAlerted > 0 || st.mem?.pendingLoh) {
-            const gotAmt = (myCleared.recUsd > 0 ? myCleared.recUsd : myCleared.targetUsd).toFixed(2);
-            st.lastCycleEarnedUsd = Number(gotAmt);
             sendAlertsNotification(
               "PAYOUT",
               `💰 <b>1:1 Instant Payout Received!</b>
 Card <b>#${myCleared.cardId} (R${myCleared.round}/3)</b> cleared for <b>+$${gotAmt} USDT</b> directly to your wallet!
-Post your Letter of Happiness (@GHM21_loh) or tap $1.50 Skip All to continue.`
+Post your Letter of Happiness (@GHM21_loh) or tap $1.50 All to continue.`
             );
           }
         }
@@ -987,7 +1256,7 @@ async function syncPersonalHistoryLogs() {
           const names = {
             1: "Skip LOH",
             2: "Skip Cooldown",
-            3: "Instant Combo Skip (LOH + Cooldown)",
+            3: "Combo Skip (LOH + Cooldown)",
             4: "Circle Reactivation",
             5: "+24h Green Light Pass",
             6: "+7d Green Light Shield",
@@ -1051,25 +1320,35 @@ function renderPersonalHistoryDOM() {
 async function doProvideHelpRound1(phUsd) {
   const s = await getSignerVerified();
   if (!s) return;
+
+  if (!st.vaultLocked) {
+    return alert(`Vault is not locked yet! In Remix, call lockProtocolPermanently(${ADDR_PROTOCOL}) on GHM21V3Vault (${ADDR_VAULT}).`);
+  }
+  if (st.usdtBal < phUsd - 0.01) {
+    openMod('dashModal');
+    return alert(`Insufficient Mock USDT ($${st.usdtBal.toFixed(2)}). Tap '+1,000 Mock USDT' in Dashboard first.`);
+  }
+
   const phWei = ethers.parseUnits(String(phUsd), 18);
   const reb = (phUsd * 0.15).toFixed(2);
   const gh65 = (phUsd * 0.65).toFixed(2);
+  const chosenSponsor = getEffectiveSponsor();
 
   try {
     await ensureCycleApprove(s, ADDR_PROTOCOL, phWei, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
 
-    setMainBusy(`Confirming PH ($${phUsd})...`, `Confirm <b>$${phUsd.toFixed(2)} USDT</b> Round 1 PH (+$${reb} instant rebate) in wallet...`);
+    setMainBusy(`PH ($${phUsd})...`, `Confirm <b>$${phUsd}</b> PH (+$${reb} rebate) in wallet...`);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await proto.provideHelp(phWei, sponsorAddr);
+    const tx = await proto.provideHelp(phWei, chosenSponsor);
 
-    setMainBusy("Broadcasted • Syncing...", "Transaction sent &mdash; waiting for BNB Chain confirmation...");
+    setMainBusy("Syncing...", "Waiting for BNB Chain confirmation...");
     await tx.wait();
 
-    setMainBusy("✓ R1/3 Confirmed!", `<b class="green">+$${reb} Welcome Rebate sent &amp; listed for GH $${gh65}!</b>`);
+    setMainBusy("✓ Confirmed!", `<b class="green">+$${reb} Rebate sent &bull; Listed GH $${gh65}</b>`);
     sendAlertsNotification("PH", `🟢 <b>Provide Help (R1/3)</b>
 Wallet <code>${sAddr(userAddr)}</code> contributed <b>$${phUsd.toFixed(2)} USDT</b> (+$${reb} instant rebate • GH: $${gh65}).`, tx.hash);
     await refreshAll();
-    setTimeout(() => clearMainBusy(), 1800);
+    setTimeout(() => clearMainBusy(), 1600);
   } catch (e) {
     clearMainBusy();
     alert(cleanErr(e));
@@ -1085,6 +1364,10 @@ async function doRecommitRound() {
   const totalPayUsd = Number((base50 * 1.05).toFixed(2));
   const payWei = ethers.parseUnits(totalPayUsd.toFixed(2), 18);
 
+  if (st.usdtBal < totalPayUsd - 0.01) {
+    openMod('dashModal');
+    return alert(`Insufficient Mock USDT ($${st.usdtBal.toFixed(2)}). Tap '+1,000 Mock USDT' in Dashboard first.`);
+  }
   if (base50 * 1.025 + 0.0001 < st.minNextRelay) {
     return alert(`Live Card #${st.liveCardId} needs $${st.minNextRelay.toFixed(2)} relay to clear 100% in 1 hit. Wait for a fresh PH to clear #${st.liveCardId} first!`);
   }
@@ -1092,19 +1375,19 @@ async function doRecommitRound() {
   try {
     await ensureCycleApprove(s, ADDR_PROTOCOL, payWei, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
 
-    setMainBusy(`Recommit ${nextRnd - 1} ($${totalPayUsd})...`, `Confirm <b>$${totalPayUsd.toFixed(2)} USDT</b> Recommit ${nextRnd - 1} (R${nextRnd}/3) in wallet...`);
+    setMainBusy(`Rec ${nextRnd - 1}...`, `Confirm <b>$${totalPayUsd.toFixed(2)}</b> Recommit ${nextRnd - 1} in wallet...`);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = nextRnd === 2 ? await proto.recommit1() : await proto.recommit2();
 
-    setMainBusy("Broadcasted • Syncing...", "Recommit sent &mdash; waiting for BNB Chain confirmation...");
+    setMainBusy("Syncing...", "Waiting for BNB Chain confirmation...");
     await tx.wait();
 
     const listGh = ((phUsd * st.recommitBps) / 10000).toFixed(2);
-    setMainBusy(`✓ Recommit ${nextRnd - 1} Listed!`, `<b class="green">Round ${nextRnd}/3 confirmed on Single Line (GH: $${listGh})!</b>`);
+    setMainBusy(`✓ R${nextRnd}/3 Live!`, `<b class="green">Recommit ${nextRnd - 1} listed (GH $${listGh})</b>`);
     sendAlertsNotification("RECOMMIT", `🔄 <b>Recommit ${nextRnd - 1} (R${nextRnd}/3)</b>
 Wallet <code>${sAddr(userAddr)}</code> recommitted <b>$${totalPayUsd.toFixed(2)} USDT</b> (Listed GH: $${listGh}).`, tx.hash);
     await refreshAll();
-    setTimeout(() => clearMainBusy(), 1800);
+    setTimeout(() => clearMainBusy(), 1600);
   } catch (e) {
     clearMainBusy();
     alert(cleanErr(e));
@@ -1117,14 +1400,14 @@ async function skipCooldownTx() {
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
-    setMainBusy("Skipping ($1)...", "Confirm <b>$1.00 Cooldown Skip</b> in your wallet...");
+    setMainBusy("Skip ($1)...", "Confirm <b>$1.00 Cooldown Skip</b> in wallet...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.skipCooldown();
-    setMainBusy("Unlocking • Syncing...", "Waiting for BNB Chain confirmation...");
+    setMainBusy("Syncing...", "Waiting for confirmation...");
     await tx.wait();
-    setMainBusy("✓ Cooldown Unlocked!", `<b class="green">15m cooldown cleared! Ready for next round.</b>`);
+    setMainBusy("✓ Ready!", `<b class="green">Cooldown cleared!</b>`);
     await refreshAll();
-    setTimeout(() => clearMainBusy(), 1400);
+    setTimeout(() => clearMainBusy(), 1300);
   } catch (e) {
     clearMainBusy();
     alert(cleanErr(e));
@@ -1137,14 +1420,14 @@ async function reactivateTx() {
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
-    setMainBusy("Reactivating ($1)...", "Confirm <b>$1.00 Circle Reactivation</b> (>72h idle) in wallet...");
+    setMainBusy("Unlock ($1)...", "Confirm <b>$1.00 Circle Reactivation</b> in wallet...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.reactivate();
-    setMainBusy("Syncing...", "Waiting for BNB Chain confirmation...");
+    setMainBusy("Syncing...", "Waiting for confirmation...");
     await tx.wait();
-    setMainBusy("✓ Reactivated!", `<b class="green">Circle reactivated! Tap Recommit now.</b>`);
+    setMainBusy("✓ Unlocked!", `<b class="green">Circle reactivated!</b>`);
     await refreshAll();
-    setTimeout(() => clearMainBusy(), 1400);
+    setTimeout(() => clearMainBusy(), 1300);
   } catch (e) {
     clearMainBusy();
     alert(cleanErr(e));
@@ -1154,7 +1437,7 @@ async function reactivateTx() {
 async function mintMockUsdt(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
-    setBtnStep(btn, "Minting USDT...");
+    setBtnStep(btn, "Minting...");
     const u = new ethers.Contract(ADDR_USDT, ABI_USDT, s);
     const tx = await u.claimTestUsdt();
     setBtnStep(btn, "Syncing...");
@@ -1164,30 +1447,71 @@ async function mintMockUsdt(btn) {
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
+// FREE LOH WITH SAVED NAME + ANTI-DUPLICATE PAYOUT SCREENSHOT -> @GHM21_loh
 async function freeLohTx(btn) {
+  if (!selectedLohFile || !selectedLohHash) {
+    return alert("Please attach your fresh payout screenshot image (or tap $1 Skip / $1.50 All).");
+  }
+  if (isMediaHashUsedLocal(selectedLohHash)) {
+    return alert("This payout screenshot was already submitted. Attach a fresh screenshot.");
+  }
+
   const s = await getSignerVerified(); if (!s) return;
   try {
-    setBtnStep(btn, "Confirming LOH...");
+    setBtnStep(btn, "Checking Photo...");
+    const srvCheck = await fetch("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check_media_hash", mediaHash: selectedLohHash })
+    }).then(r => r.json()).catch(() => null);
+    if (srvCheck && srvCheck.ok === false && srvCheck.error) {
+      resetBtnStep(btn);
+      return alert(srvCheck.error);
+    }
+
+    const mediaB64 = await fileToDataUrl(selectedLohFile);
     const country = $('lohCountrySel') ? $('lohCountrySel').value : "🌍 Global";
-    const rawH = ($('lohHandleIn').value || sAddr(userAddr)).trim();
-    const h = `${rawH} • ${country}`;
+    const rawH = ($('lohHandleIn').value || "").trim();
+    if (rawH) saveLohProfile(rawH, country);
+    const dispName = rawH || sAddr(userAddr);
+    const h = `${dispName} • ${country}`;
     if (!$('lohMsgIn').value.trim()) refreshLohAutoText();
-    const m = ($('lohMsgIn').value || "Received Single-Line payout on GHM21!").trim();
+    const m = ($('lohMsgIn').value || "Received 1:1 payout on GHM21!").trim();
     const earned = getLatestTurnEarnedUsd().toFixed(2);
 
+    setBtnStep(btn, "Confirming LOH...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.loh(h, m);
-    setBtnStep(btn, "Syncing...");
+    setBtnStep(btn, "Posting @GHM21_loh...");
     await tx.wait();
 
-    sendAlertsNotification("LOH", `✅ Your Letter of Happiness (+$${earned} USDT) was posted to @GHM21_loh!`, tx.hash, "", {
-      handle: h,
-      lohMsg: m,
-      earned
-    });
+    recordMediaHashUsedLocal(selectedLohHash, "LOH");
+    const tgProf = getUserTgProfile();
+    await fetch("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "post_loh",
+        wallet: userAddr,
+        handle: h,
+        lohMsg: m,
+        earned,
+        txHash: tx.hash,
+        chatId: tgProf?.chatId || "",
+        mediaBase64: mediaB64,
+        mimeType: selectedLohFile.type || "image/jpeg",
+        mediaHash: selectedLohHash
+      })
+    }).catch(() => null);
+
+    if ($('lohPhotoFile')) $('lohPhotoFile').value = "";
+    selectedLohFile = null;
+    selectedLohHash = "";
+    if ($('lohPhotoLbl')) $('lohPhotoLbl').innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
 
     resetBtnStep(btn);
     closeMod('lohModal');
+    toast("Posted to @GHM21_loh!");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
@@ -1197,7 +1521,7 @@ async function skipLohTx(btn) {
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
-    setBtnStep(btn, "Confirming $1...");
+    setBtnStep(btn, "$1...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.skipLoh();
     setBtnStep(btn, "Syncing...");
@@ -1213,14 +1537,14 @@ async function skipAllTx(btn) {
   try {
     const w = ethers.parseUnits("1.5", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
-    setBtnStep(btn, "Confirming $1.50...");
+    setBtnStep(btn, "$1.50...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.skipAll();
-    setBtnStep(btn, "Unlocking All...");
+    setBtnStep(btn, "Unlocking...");
     await tx.wait();
     resetBtnStep(btn, "✓ Ready!");
     closeMod('lohModal');
-    toast("LOH + 15m Cooldown skipped! Ready immediately.");
+    toast("LOH + 15m Cooldown skipped!");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
@@ -1230,12 +1554,12 @@ async function buyPassTx(btn) {
   try {
     const w = ethers.parseUnits("2", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
-    setBtnStep(btn, "Confirming $2...");
+    setBtnStep(btn, "$2...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.buyPass();
     setBtnStep(btn, "Syncing...");
     await tx.wait();
-    resetBtnStep(btn, "✓ +24h Active");
+    resetBtnStep(btn, "✓ +24h");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
@@ -1245,49 +1569,52 @@ async function buyWeekPassTx(btn) {
   try {
     const w = ethers.parseUnits("5", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
-    setBtnStep(btn, "Confirming $5...");
+    setBtnStep(btn, "$5...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.buyWeekPass();
     setBtnStep(btn, "Syncing...");
     await tx.wait();
-    resetBtnStep(btn, "✓ +7d Active");
+    resetBtnStep(btn, "✓ +7d");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-// LAYER 1 + LAYER 2 AUTOMATED TASK SUBMISSION (DEEP LINK + PHOTO/VIDEO -> INSTANT +24H)
+// LAYER 1 + LAYER 2 AUTOMATED TASK SUBMISSION -> @GHM21_tasks
 async function submitPromoTx(btn) {
   if (!userAddr) return openMod('walletModal');
   if (!st.mem?.registered) {
-    return alert("Complete your first Round 1 Provide Help ($20+) before submitting promotional tasks.");
+    return alert("Complete your first Round 1 Provide Help ($20+) before submitting tasks.");
   }
 
   const tgProf = getUserTgProfile();
-  if (!tgProf) {
+  if (!tgProf || !tgProf.handle) {
     closeMod('tasksModal');
     openMod('dashModal');
-    return alert("Save your GHM21 Alerts Telegram in Dashboard first before submitting tasks.");
+    return alert("Save your unique GHM21 Alerts Telegram in Dashboard before submitting tasks.");
   }
 
   const now = Math.floor(Date.now() / 1000);
   const lastT = Number(st.mem.lastTaskAt || 0);
   if (lastT > 0 && now < lastT + 20 * 3600) {
     const remH = Math.ceil((lastT + 20 * 3600 - now) / 3600);
-    return alert(`Task cooldown active: you can submit 1 instant +24h task every 20 hours (${remH}h remaining).`);
+    return alert(`Task cooldown active: 1 instant +24h task every 20 hours (${remH}h remaining).`);
   }
 
   const u = ($('promoUrlField').value || "").trim();
   if (!isDeepPostLink(u)) {
     return alert("Paste the direct link to your post or video (not a bare homepage like https://web.facebook.com/).");
   }
-  if (!selectedTaskFile) {
-    return alert("Attach a screenshot picture or short video proof of your post.");
+  if (!selectedTaskFile || !selectedTaskHash) {
+    return alert("Attach a fresh screenshot picture or short video proof of your post.");
+  }
+  if (isMediaHashUsedLocal(selectedTaskHash)) {
+    return alert("Duplicate picture/video detected! Upload a fresh screenshot.");
   }
 
   const s = await getSignerVerified(); if (!s) return;
 
   try {
-    setBtnStep(btn, "Checking Media...");
+    setBtnStep(btn, "Uploading...");
     const b64 = await fileToDataUrl(selectedTaskFile);
 
     let mediaRef = selectedTaskFile.type.startsWith("video/") ? "vid-proof" : "img-proof";
@@ -1298,6 +1625,7 @@ async function submitPromoTx(btn) {
         action: "upload_task_media",
         postUrl: u,
         mediaBase64: b64,
+        mediaHash: selectedTaskHash,
         mimeType: selectedTaskFile.type,
         wallet: userAddr,
         tgHandle: tgProf.handle,
@@ -1314,31 +1642,31 @@ async function submitPromoTx(btn) {
     let payload = `${u}|${mediaRef}`;
     if (payload.length > 338) payload = u.slice(0, 338);
 
-    setBtnStep(btn, "Confirming +24h...");
+    setBtnStep(btn, "Confirming...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.submitTask(payload);
     setBtnStep(btn, "Syncing...");
     await tx.wait();
 
+    recordMediaHashUsedLocal(selectedTaskHash, "TASK");
     $('promoUrlField').value = "";
     if ($('promoMediaFile')) $('promoMediaFile').value = "";
     selectedTaskFile = null;
+    selectedTaskHash = "";
     if ($('promoMediaLbl')) $('promoMediaLbl').innerText = "📷 Attach Photo / Video";
 
     const instant = Number(st.mem.taskStrikes || 0) < 3;
     sendAlertsNotification(
       "TASK",
       instant
-        ? `✅ <b>Task Approved (+24h Green Light Instant!)</b>
-Wallet: <code>${sAddr(userAddr)}</code>
+        ? `✅ <b>Task Posted to @GHM21_tasks (+24h Green Light Instant!)</b>
 Post: ${u}`
-        : `⏳ <b>Task Submitted for Verifier Review</b>
-Wallet: <code>${sAddr(userAddr)}</code>
+        : `⏳ <b>Task Sent to @GHM21_tasks for Review</b>
 Post: ${u}`,
       tx.hash
     );
 
-    resetBtnStep(btn, instant ? "✓ +24h Added" : "✓ Sent");
+    resetBtnStep(btn, instant ? "✓ +24h" : "✓ Sent");
     await refreshAll();
   } catch (e) {
     resetBtnStep(btn);
@@ -1350,7 +1678,7 @@ async function tipTx(id, btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
     await ensureCycleApprove(s, ADDR_PROTOCOL, ethers.parseUnits("1", 18), t => setBtnStep(btn, t));
-    setBtnStep(btn, "Tipping $1...");
+    setBtnStep(btn, "$1...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.tipTask(id);
     await tx.wait();
@@ -1381,7 +1709,7 @@ async function buyAdTx(btn) {
 
     $('adTextIn').value = "";
     $('adUrlIn').value = "";
-    sendAlertsNotification("AD", `⚡ <b>New Spotlight Ad (+$${costStr} to Vault)</b>
+    sendAlertsNotification("AD", `⚡ <b>Spotlight Ad Live (+$${costStr} to Vault)</b>
 "${text}" — ${url}`, tx.hash);
     resetBtnStep(btn, "✓ Live!");
     closeMod('adModal');
@@ -1412,16 +1740,16 @@ async function compActionTx(btn) {
       const tx = await p.claimPrize();
       await tx.wait();
       sendAlertsNotification("COMP", `🏆 <b>Competition Prize Claimed!</b>
-Wallet <code>${sAddr(userAddr)}</code> claimed Podium #${cp.podiumSpot}!`, tx.hash);
+Podium #${cp.podiumSpot}!`, tx.hash);
     } else {
       const w = ethers.parseUnits("2", 18);
       await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
       setBtnStep(btn, "Joining ($2)...");
       const tx = await p.joinComp();
       await tx.wait();
-      sendAlertsNotification("COMP", `🎟️ Wallet <code>${sAddr(userAddr)}</code> joined Competition Round #${r.roundId} (+$1 Pot / +$1 Vault)!`, tx.hash);
+      sendAlertsNotification("COMP", `🎟️ Joined Competition Round #${r.roundId} (+$1 Pot / +$1 Vault)!`, tx.hash);
     }
-    resetBtnStep(btn, "✓ Confirmed");
+    resetBtnStep(btn, "✓ Done");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
@@ -1485,12 +1813,11 @@ async function activatePresetComp(presetIdx, btn) {
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await proto.startComp(cfg);
     await tx.wait();
-    resetBtnStep(btn, "● ONGOING");
+    resetBtnStep(btn, "● LIVE");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-// SIMPLE 3-INPUT CUSTOM COMPETITION (AUTO 50% / 30% / 20% PRIZE SPLIT)
 async function startCustomCompTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   try {
@@ -1533,7 +1860,7 @@ async function startCustomCompTx(btn) {
 
 async function verifyPromoTx(id, ok, authorAddr, btn) {
   const s = await getSignerVerified(); if (!s) return;
-  const note = ok ? "Confirmed" : (prompt("Short rejection reason (sent to member via GHM21 Alerts):", "Post link or screenshot invalid") || "Invalid proof");
+  const note = ok ? "Confirmed" : (prompt("Short rejection reason (sent via GHM21 Alerts):", "Post link or screenshot invalid") || "Invalid proof");
   try {
     setBtnStep(btn, "...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
@@ -1587,24 +1914,23 @@ async function setAuditorTx(active, btn) {
 function cleanErr(err) {
   const r = String(err?.shortMessage || err?.reason || err?.message || err);
   if (r.includes("user rejected") || r.includes("User denied")) return "Transaction cancelled in wallet.";
-  if (r.includes("PendingLetterOfHappiness")) return "Submit your Letter of Happiness first ($0 Free, $1 Skip LOH, or $1.50 Skip All).";
-  if (r.includes("CooldownActive")) return "15-minute cooldown is active (or tap Skip Cooldown $1).";
-  if (r.includes("CircleDormantReactivate")) return "Circle was idle >72 hours — tap Reactivate ($1 to Vault) first.";
-  if (r.includes("InsufficientRelayForLiveCard")) return `Live Card #${st.liveCardId} requires at least $${st.minNextRelay.toFixed(2)} incoming relay to clear 100% in 1 hit. Select a higher PH or let a fresh PH clear #${st.liveCardId}.`;
+  if (r.includes("PendingLetterOfHappiness")) return "Submit your Letter of Happiness first ($0 Free, $1 Skip, or $1.50 All).";
+  if (r.includes("CooldownActive")) return "15-minute cooldown is active (or tap Skip $1).";
+  if (r.includes("CircleDormantReactivate")) return "Circle was idle >72 hours — tap Unlock ($1 to Vault) first.";
+  if (r.includes("InsufficientRelayForLiveCard")) return `Live Card #${st.liveCardId} needs $${st.minNextRelay.toFixed(2)} incoming relay to clear 100% in 1 hit.`;
   if (r.includes("AlreadyProcessed") || r.includes("Duplicate task")) return "Already processed or duplicate link.";
   if (r.includes("UnauthorizedRole")) return "Coordinator / Verifier wallet required.";
-  if (r.includes("Insufficient balance")) return "Insufficient Mock USDT! Open Dashboard -> tap '+1,000 Mock USDT'.";
-  if (r.includes("Only locked protocol")) return `Vault is not locked yet! In Remix, call lockProtocolPermanently(${ADDR_PROTOCOL}) on GHM21V3Vault (${ADDR_VAULT}).`;
+  if (r.includes("Only locked protocol") || r.includes("no data present")) return `Check Remix: 1) Confirm lockProtocolPermanently(${ADDR_PROTOCOL}) was called on Vault (${ADDR_VAULT}), and 2) Confirm your wallet has Mock USDT.`;
   if (r.includes("InvalidState")) return "Action unavailable right now (check active card, PH gate, 20h task cooldown, or pending LOH).";
   return r.slice(0, 180);
 }
 
-// ================= UI RENDERING =================
+// ================= COMPACT 1-SCREEN UI RENDERING =================
 
 function getGovernorInfo(bps) {
-  if (bps >= 7000) return { label: "+40%", pill: `Recommit +40% • Max PH $${st.maxPh}`, hot: true, netFactor: 0.15 };
-  if (bps >= 6500) return { label: "+30% Floor", pill: `Safety Floor: +30% • Max PH $${st.maxPh}`, hot: false, netFactor: 0.05 };
-  return { label: "Vault Shield", pill: `Vault Shield Active (<$25 Vault)`, hot: false, netFactor: 0.0 };
+  if (bps >= 7000) return { label: "+40%", pill: `+40% • Max $${st.maxPh}`, hot: true };
+  if (bps >= 6500) return { label: "+30% Floor", pill: `Floor +30% • Max $${st.maxPh}`, hot: false };
+  return { label: "Shield", pill: `Shield • Max $${st.maxPh}`, hot: false };
 }
 
 function renderHeaderAndDock() {
@@ -1612,7 +1938,7 @@ function renderHeaderAndDock() {
   const badNet = Boolean(userAddr && walChain && walChain !== CHAIN_ID);
 
   $('walDot').className = 'status-dot' + (userAddr ? (badNet ? ' warn' : ' live') : '');
-  $('walAddrTxt').innerText = userAddr ? sAddr(userAddr) : "Connect Wallet";
+  $('walAddrTxt').innerText = userAddr ? sAddr(userAddr) : "Connect";
   $('monitorNavBtn').style.display = st.isCoord ? 'inline-block' : 'none';
 
   $('hdrVolTxt').innerText = `${st.vol.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
@@ -1630,7 +1956,6 @@ function renderHeaderAndDock() {
   const isRecommitStage = (activeRef === 0 && (cRnd === 1 || cRnd === 2));
   const minParityPh = getMinAllowedPhFromParity(m);
 
-  // Auto-adjust selUsd within allowed PH bounds & strict 1-hit relay requirement
   const validAmounts = [20, 50, 100, 500].filter(a => a <= st.maxPh && a >= minParityPh && (a * 0.72 + 0.0001 >= st.minNextRelay));
   if (!isRecommitStage && validAmounts.length && !validAmounts.includes(selUsd)) {
     selUsd = validAmounts[0];
@@ -1648,14 +1973,6 @@ function renderHeaderAndDock() {
     b.classList.toggle('selected', dispPh === a);
   });
 
-  if (activeRef > 0) {
-    $('phOpenTxt').innerText = `Active: #${activeRef} (R${cRnd}/3)`;
-  } else if (isRecommitStage) {
-    $('phOpenTxt').innerText = `Next: R${cRnd + 1}/3 (PH $${cPh})`;
-  } else {
-    $('phOpenTxt').innerText = grads > 0 ? `Max PH: $${st.maxPh} • ${grads}🎓` : `Max PH: $${st.maxPh}`;
-  }
-
   const mainBtn = $('mainActionBtn');
   mainBtn.className = 'v2-main-btn';
 
@@ -1668,72 +1985,78 @@ function renderHeaderAndDock() {
   }
 
   if (badNet) {
-    mainBtn.innerText = "Switch to BNB Chain";
+    mainBtn.innerText = "Switch BNB";
     mainBtn.classList.add('net-state');
     mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `Wallet on Chain ${walChain} &mdash; switch to <b>BNB Smart Chain (56)</b>`;
+    $('phDynamicLine').innerHTML = `Switch wallet to <b>BNB Chain (56)</b>`;
+    $('phOpenTxt').innerText = `Chain ${walChain}`;
   } else if (activeRef > 0) {
-    mainBtn.innerText = `Card #${activeRef} Live (R${cRnd}/3)`;
+    mainBtn.innerText = `Card #${activeRef} Live`;
     mainBtn.disabled = true;
-    $('phDynamicLine').innerHTML = `Your Card <b class="green">#${activeRef} (R${cRnd}/3)</b> is live at <b>#1</b> &mdash; clears 100% in 1 hit on next turn!`;
+    $('phDynamicLine').innerHTML = `Card <b class="green">#${activeRef}</b> at #1 &bull; Clears 100% in 1 hit`;
+    $('phOpenTxt').innerText = `R${cRnd}/3 Live`;
   } else if (oweLoh) {
     const earned = getLatestTurnEarnedUsd();
-    mainBtn.innerText = "📢 LOH / $1.50 Skip All";
+    mainBtn.innerText = "LOH / Skip";
     mainBtn.classList.add('loh-state', 'blink');
     mainBtn.disabled = false;
-    const nextStepTxt = cRnd === 0 ? "start new Circle" : `unlock Recommit ${cRnd} (R${cRnd + 1}/3)`;
-    $('phDynamicLine').innerHTML = `GH <b class="green">+$${earned.toFixed(2)}</b> received &mdash; post LOH ($0) or tap <b>$1.50 Skip All</b> to ${nextStepTxt}!`;
+    $('phDynamicLine').innerHTML = `Paid <b class="green">+$${earned.toFixed(2)}</b> &bull; Post LOH ($0)`;
+    $('phOpenTxt').innerText = `Skip All $1.50`;
   } else if (inCd) {
     const s = Number(m.cooldownUntil) - now;
     const mm = Math.floor(s / 60), ss = s % 60;
-    mainBtn.innerText = `⚡ Skip Cooldown ($1)`;
+    mainBtn.innerText = `Skip ($1)`;
     mainBtn.classList.add('cd-skip-state');
     mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `Cooldown: <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b> &mdash; wait free or tap <b>Skip ($1 to Vault)</b>`;
+    $('phDynamicLine').innerHTML = `Cooldown <b class="cyan">${mm}m ${ss < 10 ? '0' : ''}${ss}s</b>`;
+    $('phOpenTxt').innerText = `Skip $1.00`;
   } else if (dormant72) {
-    mainBtn.innerText = `⚡ Reactivate Circle ($1)`;
+    mainBtn.innerText = `Unlock ($1)`;
     mainBtn.classList.add('cd-skip-state');
     mainBtn.disabled = false;
-    $('phDynamicLine').innerHTML = `Circle idle &gt;72h &mdash; tap <b>Reactivate ($1 to Vault)</b> to unlock Recommit ${cRnd}.`;
+    $('phDynamicLine').innerHTML = `Idle &gt;72h &bull; Reactivate R${cRnd + 1}/3`;
+    $('phOpenTxt').innerText = `$1 to Vault`;
   } else if (isRecommitStage) {
     const nextR = cRnd + 1;
-    const recNum = cRnd; // 1 for R2/3, 2 for R3/3
+    const recNum = cRnd;
     const base50 = cPh / 2;
     const payTotal = base50 * 1.05;
     const listTarget = (cPh * st.recommitBps) / 10000;
     const canClearHead = (base50 * 1.025 + 0.0001 >= st.minNextRelay);
+    const gov = getGovernorInfo(st.recommitBps);
 
     mainBtn.innerText = canClearHead
-      ? `Recommit ${recNum} ($${payTotal.toFixed(2)})`
-      : `Wait for Fresh PH (#${st.liveCardId})`;
+      ? `Recommit ${recNum} ($${payTotal % 1 === 0 ? payTotal.toFixed(0) : payTotal.toFixed(2)})`
+      : `Wait (#${st.liveCardId})`;
     mainBtn.classList.add('recommit-state');
     mainBtn.disabled = !canClearHead;
 
-    const gov = getGovernorInfo(st.recommitBps);
     $('phDynamicLine').innerHTML = canClearHead
-      ? `Recommit ${recNum} (R${nextR}/3): Pay <b>$${payTotal.toFixed(2)}</b> &rarr; Listed <b class="green">GH $${listTarget.toFixed(2)}</b> (${gov.label})`
-      : `Card #${st.liveCardId} needs <b>$${st.minNextRelay.toFixed(2)}</b> relay for 100% 1-hit clear &mdash; opens right after next PH!`;
+      ? `R${nextR}/3 &bull; Pay <b>$${payTotal.toFixed(2)}</b> (${gov.label})`
+      : `Card #${st.liveCardId} needs <b>$${st.minNextRelay.toFixed(2)}</b> fresh PH`;
+    $('phOpenTxt').innerText = `GH: $${listTarget.toFixed(2)}`;
   } else {
     const reb15 = selUsd * 0.15;
     const list65 = selUsd * 0.65;
     const canClearHead = (selUsd * 0.72 + 0.0001 >= st.minNextRelay);
-    const stdNet = selUsd * 0.15; // $20 + $10.50 + $10.50 = $41 in -> $44 out = +$3.00 (+15% of base PH)
-    mainBtn.innerText = canClearHead ? `Provide Help ($${selUsd}) • R1/3` : `Select Higher PH`;
+    const stdNet = selUsd * 0.15;
+    mainBtn.innerText = canClearHead ? `PH ($${selUsd})` : `Higher PH`;
     mainBtn.disabled = !canClearHead;
-    $('phDynamicLine').innerHTML = `R1/3: Pay <b>$${selUsd.toFixed(2)}</b> &rarr; Instant <b class="cyan">$${reb15.toFixed(2)}</b> Rebate (15%) + Listed <b class="green">GH $${list65.toFixed(2)}</b> (65%) &bull; Circle: <b class="green">+$${stdNet.toFixed(2)}</b>`;
+    $('phDynamicLine').innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
+    $('phOpenTxt').innerText = grads > 0 ? `Net +$${stdNet.toFixed(2)} • ${grads}🎓` : `Net +$${stdNet.toFixed(2)}`;
   }
 }
 
 function buildSingleCardRowHtml(c, isCompleted) {
   const isVault = c.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
   const me = userAddr && c.wallet.toLowerCase() === userAddr.toLowerCase();
-  const disp = isVault ? "Vault Reserve" : sAddr(c.wallet);
+  const disp = isVault ? "Vault Seed" : sAddr(c.wallet);
   const rndLbl = isVault ? "GENESIS" : `R${c.round}/3`;
   const totPh = c.totPhUsd > 0 ? c.totPhUsd : c.paidUsd;
   const totGh = c.totGhUsd;
   const metaTxt = isVault
-    ? (isCompleted ? `Seeded $${c.recUsd.toFixed(2)} to Elastic Vault` : `1st PH seeds 72% relay into Elastic Vault`)
-    : `PH: $${totPh.toFixed(totPh % 1 === 0 ? 0 : 2)} &bull; GH: $${totGh.toFixed(totGh % 1 === 0 ? 0 : 2)}`;
+    ? (isCompleted ? `+$${c.recUsd.toFixed(2)} to Vault` : `72% seeds Elastic Vault`)
+    : `PH:$${totPh.toFixed(totPh % 1 === 0 ? 0 : 1)} &bull; GH:$${totGh.toFixed(totGh % 1 === 0 ? 0 : 1)}`;
 
   return `
     <div class="c-single-line">
@@ -1759,16 +2082,16 @@ function renderMarketplace() {
   $('phCardNum').innerText = st.liveCardId;
 
   if (!lc || lc.cardId === 0) {
-    $('phPctLbl').innerText = "Syncing...";
-    $('phInnerRow').innerHTML = `<div class="c-single-line"><span class="c-badge">#${st.liveCardId}</span><span class="muted-xs">Connecting to BNB Smart Chain...</span></div><span class="c-right-tag">&mdash;</span>`;
+    $('phPctLbl').innerText = "";
+    $('phInnerRow').innerHTML = `<div class="c-single-line"><span class="c-badge">#${st.liveCardId}</span><span class="muted-xs">Syncing BNB Chain...</span></div><span class="c-right-tag">&mdash;</span>`;
   } else if (lc.cardId === 1 && lc.wallet.toLowerCase() === ADDR_VAULT.toLowerCase() && lc.targetUsd === 0) {
-    $('phPctLbl').innerText = "Genesis Vault Seed";
+    $('phPctLbl').innerText = "• Genesis";
     $('phInnerRow').innerHTML = `
       ${buildSingleCardRowHtml(lc, false)}
-      <span class="c-right-tag">1st PH Clears</span>
+      <span class="c-right-tag">1st PH Opens</span>
     `;
   } else {
-    $('phPctLbl').innerText = `1 PH = 1 GH`;
+    $('phPctLbl').innerText = "• 1:1";
     $('phInnerRow').innerHTML = `
       ${buildSingleCardRowHtml(lc, false)}
       <span class="c-right-tag">GH: $${lc.targetUsd.toFixed(2)}</span>
@@ -1776,7 +2099,7 @@ function renderMarketplace() {
   }
 
   if ($('recTargetTxt')) {
-    $('recTargetTxt').innerText = `$${vRes.toFixed(2)} Ready (In & Out) • 100% 1-Hit Clear`;
+    $('recTargetTxt').innerText = `$${vRes.toFixed(2)} Ready • 100% 1-Hit Clear`;
   }
 
   // COMPLETED CARDS STREAM
@@ -1794,11 +2117,11 @@ function renderMarketplace() {
     if (!q) return true;
     if (String(c.cardId) === q || String(c.cardId).includes(q)) return true;
     const isV = c.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
-    return c.wallet.toLowerCase().includes(q) || (isV && "vault reserve".includes(q));
+    return c.wallet.toLowerCase().includes(q) || (isV && "vault seed".includes(q));
   });
 
   if (!filtered.length) {
-    $('completedCardsStream').innerHTML = `<div class="u-card stepped-faded"><div class="empty-row">${q ? 'No matching card or wallet found.' : 'Cleared 1 PH = 1 GH cards step down here automatically.'}</div></div>`;
+    $('completedCardsStream').innerHTML = `<div class="u-card stepped-faded"><div class="empty-row">${q ? 'No matching card found.' : 'Cleared 1:1 cards appear here.'}</div></div>`;
   } else {
     $('completedCardsStream').innerHTML = filtered.slice(0, 60).map(c => {
       const mine = userAddr && c.wallet.toLowerCase() === userAddr.toLowerCase();
@@ -1807,7 +2130,7 @@ function renderMarketplace() {
       return `
         <div class="u-card stepped-faded${mine ? ' mine' : ''}">
           ${buildSingleCardRowHtml(c, true)}
-          <a href="${hashUrl}" target="_blank" rel="noopener" class="card-status-lnk" title="Verify on BscScan">+$${paidDisp.toFixed(2)} Cleared &#8599;</a>
+          <a href="${hashUrl}" target="_blank" rel="noopener" class="card-status-lnk" title="Verify on BscScan">+$${paidDisp.toFixed(2)} &#8599;</a>
         </div>
       `;
     }).join("");
@@ -1837,7 +2160,10 @@ function renderModals() {
   else $('dshNodeState').innerText = "Ready for R1/3";
 
   if ($('dshCapTxt')) {
-    const nextUnlock = st.maxPh < 50 ? " ($50 @ $50 Vault)" : (st.maxPh < 100 ? " ($100 @ $175 Vault)" : (st.maxPh < 500 ? " ($500 @ $875 Vault + 1🎓)" : " (All Open)"));
+    const isGenesis = st.liveCardId === 1 && st.liveCard && st.liveCard.targetUsd === 0;
+    const nextUnlock = isGenesis
+      ? " (Genesis #1: $20/$50/$100 Open)"
+      : (st.maxPh < 50 ? " ($50 @ $25 Vault)" : (st.maxPh < 100 ? " ($100 @ $175 Vault)" : (st.maxPh < 500 ? " ($500 @ $875 Vault + 1🎓)" : " (All Open)")));
     $('dshCapTxt').innerText = `Up to $${st.maxPh} Open${nextUnlock}`;
   }
   if ($('dshCardRefBadge')) {
@@ -1846,11 +2172,11 @@ function renderModals() {
     $('dshCardRefBadge').innerText = cap25 > 0 ? `2.5x Cap: $${used25.toFixed(0)}/$${cap25.toFixed(0)}` : `Active: None`;
   }
 
-  // Telegram Link Status in Dashboard & Tasks Modal
+  // Unique Telegram Link Status
   const tgProf = getUserTgProfile();
   if ($('tgStatusBadge')) {
     $('tgStatusBadge').className = tgProf ? 'tag-green' : 'tag-gold';
-    $('tgStatusBadge').innerText = tgProf ? `${tgProf.handle} ✓` : "Not Linked";
+    $('tgStatusBadge').innerText = tgProf ? (tgProf.chatId ? `${tgProf.handle} • DM Live ✓` : `${tgProf.handle} ✓`) : "Not Linked";
   }
   if ($('taskTgGateBox')) {
     $('taskTgGateBox').style.display = tgProf ? 'none' : 'flex';
@@ -1870,9 +2196,12 @@ function renderModals() {
   $('tmGreenTxt').innerText = gl > 0 ? (gl > 3000000 ? "Permanent ✓" : `${Math.floor(gl/3600)}h ${Math.floor((gl%3600)/60)}m`) : "Expired";
 
   if ($('tmSponsorNote')) {
-    const spOnChain = (m && m.sponsor && m.sponsor !== ethers.ZeroAddress) ? sAddr(m.sponsor) : (sponsorAddr !== ethers.ZeroAddress ? sAddr(sponsorAddr) : "Default");
+    const effRef = getEffectiveSponsor();
+    const spOnChain = (m && m.registered && m.sponsor && m.sponsor !== ethers.ZeroAddress)
+      ? sAddr(m.sponsor)
+      : (effRef !== ethers.ZeroAddress ? `${sAddr(effRef)} (Link Ready ✓)` : "Operations Default");
     const parPh = m && numU(m.parityPh) >= 20 ? `$${numU(m.parityPh).toFixed(0)}` : "$20";
-    $('tmSponsorNote').innerText = `Sponsor: ${spOnChain} • Your Parity Cap: PH ${parPh} • 10-Hop Dynamic Compression`;
+    $('tmSponsorNote').innerText = `Sponsor: ${spOnChain} • Parity Cap: PH ${parPh} • 10-Hop Dynamic Compression`;
   }
 
   const maxLv = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
@@ -1888,7 +2217,7 @@ function renderModals() {
     const b = (s === 1 || s === 3) ? '✅' : (s === 2 ? '❌' : '⏳');
     const parsed = parseTaskPayload(p.url);
     const mediaHtml = parsed.mediaUrl && parsed.mediaUrl.startsWith("http")
-      ? `<a href="${escapeHtml(parsed.mediaUrl)}" target="_blank" rel="noopener" class="media-pill">&#128247; Media Proof &#8599;</a>`
+      ? `<a href="${escapeHtml(parsed.mediaUrl)}" target="_blank" rel="noopener" class="media-pill">&#128247; @GHM21_tasks Proof &#8599;</a>`
       : (parsed.mediaUrl ? `<span class="media-pill">&#128247; ${escapeHtml(parsed.mediaUrl)}</span>` : "");
     return `
       <div class="feed-card">
@@ -1946,7 +2275,6 @@ function renderModals() {
       `;
     }).join("");
 
-    // Reviewable Tasks (status 0 = Pending 3-strike wallet, status 1 = Optimistic Active where Verifier can ✓ confirm or ✕ revoke!)
     const reviewList = st.promos.filter(p => Number(p.status) === 0 || Number(p.status) === 1);
     $('monPendingPromos').innerHTML = reviewList.length ? reviewList.map(p => {
       const parsed = parseTaskPayload(p.url);
@@ -1969,7 +2297,6 @@ function renderModals() {
       `;
     }).join("") : `<div class="empty-row">All tasks reviewed</div>`;
 
-    // Active Spotlight Ads Kill-Switch List (minimal ✕ icon)
     $('monActiveAdsBox').innerHTML = st.ads.length ? st.ads.map(a => `
       <div class="feed-card">
         <div style="min-width:0">
@@ -2043,9 +2370,7 @@ function drawCert() {
 function dlCert() { drawCert(); const a = document.createElement('a'); a.download = "GHM21_Certificate.png"; a.href = $('certCv').toDataURL("image/png"); a.click(); }
 
 window.onload = async () => {
-  const ref = new URLSearchParams(window.location.search).get("ref");
-  if (ref && ethers.isAddress(ref)) sponsorAddr = ethers.getAddress(ref);
-
+  captureAndResolveSponsor();
   syncStaticAddressLinks();
   initAlertsBotInfo();
   await getReader();
@@ -2072,9 +2397,15 @@ window.onload = async () => {
   }, 6000);
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshAll();
+    if (!document.hidden) {
+      tryAutoSyncBotChatIdOnReturn();
+      refreshAll();
+    }
   });
-  window.addEventListener("focus", () => refreshAll());
+  window.addEventListener("focus", () => {
+    tryAutoSyncBotChatIdOnReturn();
+    refreshAll();
+  });
 
   setInterval(() => renderHeaderAndDock(), 1000);
 };
