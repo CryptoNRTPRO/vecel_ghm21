@@ -25,7 +25,7 @@ const LOG_RPCS = [
 // Bounded Cycle Approval (220 USDT covers full $100 3-round circle [$100+$52.50+$52.50] + skips; scales cleanly for $500)
 const CYCLE_APPROVE_WEI = ethers.parseUnits("220", 18);
 
-const CACHE_KEY       = "ghm21_v23_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const CACHE_KEY       = "ghm21_v24_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY    = "ghm21_wal_kind";
 const WAL_ADDR_KEY    = "ghm21_wal_addr";
 const WAL_MANUAL_OFF  = "ghm21_wal_off";
@@ -34,6 +34,8 @@ const TG_MAP_KEY      = "ghm21_alerts_tg_unique_v21";
 const LOH_PROF_KEY    = "ghm21_loh_saved_profile";
 const MEDIA_HASH_KEY  = "ghm21_used_media_sha256";
 const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
+const LIVE_LINKS_KEY  = "ghm21_live_links_cfg_v24";
+const PENDING_LOH_KEY = "ghm21_pending_loh_up_v24";
 
 // Simple, Everyday Member-Friendly Competitions
 const COMP_PRESETS = [
@@ -44,6 +46,17 @@ const COMP_PRESETS = [
 ];
 
 const AD_PLAN_COSTS = ["0.5", "1", "2", "4", "8"];
+
+const BLOCKED_AD_SHORTENERS = new Set([
+  "bit.ly", "www.bit.ly", "tinyurl.com", "www.tinyurl.com", "cutt.ly", "www.cutt.ly",
+  "rb.gy", "www.rb.gy", "is.gd", "www.is.gd", "shorturl.at", "www.shorturl.at"
+]);
+
+const BLOCKED_AD_PHRASES = [
+  "seed phrase", "private key", "secret phrase", "recovery phrase", "12 words", "24 words",
+  "claim airdrop", "airdrop claim", "sync wallet", "validate wallet", "restore wallet",
+  "recover funds", "metamask support", "trustwallet support", "double your"
+];
 
 const BARE_SOCIAL_HOSTS = new Set([
   "facebook.com", "www.facebook.com", "web.facebook.com", "m.facebook.com",
@@ -135,6 +148,17 @@ let deepSearchQuery = "";
 let adRotIdx = 0;
 let alertsBotUsername = "";
 let awaitingBotStartSync = false;
+
+let liveLinksCfg = {
+  lohChannel: "@GHM21_loh",
+  tasksChannel: "@GHM21_tasks",
+  telegramUrl: "https://t.me/GHM21_loh",
+  facebookUrl: "https://facebook.com",
+  whatsappUrl: "https://whatsapp.com",
+  tiktokUrl: "https://tiktok.com",
+  signedPayloadStr: "",
+  signature: ""
+};
 
 let selectedTaskFile = null;
 let selectedTaskHash = "";
@@ -334,10 +358,162 @@ function getUserTgProfile(addr = userAddr) {
   return reg.byWallet?.[addr.toLowerCase()] || null;
 }
 
-async function initAlertsBotInfo() {
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch("/api/telegram?action=bot_info").then(r => r.json());
-    if (res?.ok && res.username) alertsBotUsername = res.username.replace(/^@/, "");
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function normalizeChannelTag(raw, fallback) {
+  const s = String(raw || "").trim();
+  if (!s) return fallback;
+  if (/^-?\d{6,20}$/.test(s)) return s;
+  const m = s.match(/(?:https?:\/\/t\.me\/|@)?([A-Za-z0-9_]{4,64})$/);
+  return (m && m[1]) ? `@${m[1]}` : fallback;
+}
+
+function applyLiveLinksToDOM() {
+  if ($('lohHdrChan')) $('lohHdrChan').innerText = liveLinksCfg.lohChannel;
+  if ($('tasksHdrChan')) $('tasksHdrChan').innerText = liveLinksCfg.tasksChannel;
+  if ($('footTgLnk') && liveLinksCfg.telegramUrl) $('footTgLnk').href = liveLinksCfg.telegramUrl;
+  if ($('footFbLnk') && liveLinksCfg.facebookUrl) $('footFbLnk').href = liveLinksCfg.facebookUrl;
+  if ($('footWaLnk') && liveLinksCfg.whatsappUrl) $('footWaLnk').href = liveLinksCfg.whatsappUrl;
+  if ($('footTtLnk') && liveLinksCfg.tiktokUrl) $('footTtLnk').href = liveLinksCfg.tiktokUrl;
+}
+
+function populateMonitorLinksInputs() {
+  if ($('cfgLohChan') && document.activeElement !== $('cfgLohChan')) $('cfgLohChan').value = liveLinksCfg.lohChannel;
+  if ($('cfgTasksChan') && document.activeElement !== $('cfgTasksChan')) $('cfgTasksChan').value = liveLinksCfg.tasksChannel;
+  if ($('cfgTgUrl') && document.activeElement !== $('cfgTgUrl')) $('cfgTgUrl').value = liveLinksCfg.telegramUrl;
+  if ($('cfgFbUrl') && document.activeElement !== $('cfgFbUrl')) $('cfgFbUrl').value = liveLinksCfg.facebookUrl;
+  if ($('cfgWaUrl') && document.activeElement !== $('cfgWaUrl')) $('cfgWaUrl').value = liveLinksCfg.whatsappUrl;
+  if ($('cfgTtUrl') && document.activeElement !== $('cfgTtUrl')) $('cfgTtUrl').value = liveLinksCfg.tiktokUrl;
+}
+
+function adoptSignedLiveLinksRecord(rec, expectedOps = "") {
+  if (!rec || !rec.payloadStr || !rec.signature) return false;
+  try {
+    const recovered = ethers.verifyMessage(rec.payloadStr, rec.signature);
+    const checkOps = expectedOps || st.ops;
+    if (checkOps && recovered.toLowerCase() !== checkOps.toLowerCase()) return false;
+    const p = JSON.parse(rec.payloadStr);
+    if (!p || typeof p !== "object") return false;
+    liveLinksCfg = {
+      lohChannel: normalizeChannelTag(p.lohChannel, "@GHM21_loh"),
+      tasksChannel: normalizeChannelTag(p.tasksChannel, "@GHM21_tasks"),
+      telegramUrl: /^https?:\/\//i.test(p.telegramUrl || "") ? p.telegramUrl : "https://t.me/GHM21_loh",
+      facebookUrl: /^https?:\/\//i.test(p.facebookUrl || "") ? p.facebookUrl : "https://facebook.com",
+      whatsappUrl: /^https?:\/\//i.test(p.whatsappUrl || "") ? p.whatsappUrl : "https://whatsapp.com",
+      tiktokUrl: /^https?:\/\//i.test(p.tiktokUrl || "") ? p.tiktokUrl : "https://tiktok.com",
+      signedPayloadStr: rec.payloadStr,
+      signature: rec.signature
+    };
+    try { localStorage.setItem(LIVE_LINKS_KEY, JSON.stringify(rec)); } catch {}
+    applyLiveLinksToDOM();
+    populateMonitorLinksInputs();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadCachedLiveLinks() {
+  try {
+    const raw = localStorage.getItem(LIVE_LINKS_KEY);
+    if (raw) adoptSignedLiveLinksRecord(JSON.parse(raw));
+  } catch {}
+  applyLiveLinksToDOM();
+}
+
+function toggleLinksDrawer() {
+  const el = $('monLinksDrawer');
+  if (!el) return;
+  const open = el.style.display === 'none';
+  el.style.display = open ? 'flex' : 'none';
+  if (open) populateMonitorLinksInputs();
+}
+
+async function saveLiveSocialLinks(btn) {
+  if (!userAddr || !st.ops || userAddr.toLowerCase() !== st.ops.toLowerCase()) {
+    return alert("Connect Operations Wallet to update global social & Telegram channel links.");
+  }
+  const lohChannel = normalizeChannelTag($('cfgLohChan')?.value, "@GHM21_loh");
+  const tasksChannel = normalizeChannelTag($('cfgTasksChan')?.value, "@GHM21_tasks");
+  const telegramUrl = ($('cfgTgUrl')?.value || "https://t.me/GHM21_loh").trim();
+  const facebookUrl = ($('cfgFbUrl')?.value || "https://facebook.com").trim();
+  const whatsappUrl = ($('cfgWaUrl')?.value || "https://whatsapp.com").trim();
+  const tiktokUrl = ($('cfgTtUrl')?.value || "https://tiktok.com").trim();
+
+  for (const [lbl, u] of [["Telegram", telegramUrl], ["Facebook", facebookUrl], ["WhatsApp", whatsappUrl], ["TikTok", tiktokUrl]]) {
+    if (!/^https?:\/\/.{4,}/i.test(u)) return alert(`Enter a valid https:// URL for ${lbl}.`);
+  }
+
+  const s = await getSignerVerified();
+  if (!s) return;
+
+  try {
+    setBtnStep(btn, "Sign (0 Gas)...");
+    const payloadObj = { lohChannel, tasksChannel, telegramUrl, facebookUrl, whatsappUrl, tiktokUrl, ts: Date.now() };
+    const payloadStr = JSON.stringify(payloadObj);
+    const signature = await s.signMessage(payloadStr);
+
+    setBtnStep(btn, "Saving Live...");
+    const rec = { wallet: userAddr.toLowerCase(), payloadStr, signature };
+    adoptSignedLiveLinksRecord(rec, st.ops);
+
+    await fetchJsonWithTimeout("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_links", wallet: userAddr, payloadStr, signature })
+    }, 5500);
+
+    if ($('monLinksBadge')) $('monLinksBadge').innerText = "Updated ✓";
+    resetBtnStep(btn, "✓ Live Updated");
+    toast(`Channels updated (${lohChannel} / ${tasksChannel})`);
+  } catch (e) {
+    resetBtnStep(btn);
+    alert(cleanErr(e));
+  }
+}
+
+function loadPendingLohUpload() {
+  try {
+    const raw = localStorage.getItem(PENDING_LOH_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePendingLohUpload(wallet, hashHex) {
+  try {
+    localStorage.setItem(PENDING_LOH_KEY, JSON.stringify({
+      wallet: String(wallet || "").toLowerCase(),
+      hash: String(hashHex || "").toLowerCase(),
+      at: Date.now()
+    }));
+  } catch {}
+}
+
+function clearPendingLohUpload() {
+  try { localStorage.removeItem(PENDING_LOH_KEY); } catch {}
+}
+
+async function initAlertsBotInfo() {
+  loadCachedLiveLinks();
+  try {
+    const res = await fetchJsonWithTimeout("/api/telegram?action=bot_info", {}, 5000);
+    if (res?.ok) {
+      if (res.username) alertsBotUsername = res.username.replace(/^@/, "");
+      if (res.liveLinks) adoptSignedLiveLinksRecord(res.liveLinks);
+    }
   } catch {}
 }
 
@@ -477,38 +653,83 @@ async function sendAlertsNotification(kind, text, txHash = "", overrideChatId = 
 
 // ================= SPOTLIGHT STRIP ROTATION & CLICK SAFETY =================
 
+function parseSpotlightAd(ad) {
+  if (!ad) return null;
+  const rawUrl = String(ad.url || "").trim();
+  const tagMatch = rawUrl.match(/#p([0-4])$/);
+  let tier = -1;
+  let cleanUrl = rawUrl;
+  if (tagMatch) {
+    tier = Number(tagMatch[1]);
+    cleanUrl = rawUrl.replace(/#p[0-4]$/, "");
+  } else {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const rem = Math.max(0, Number(ad.expiresAt || 0) - nowSec);
+    tier = rem > 3 * 86400 ? 4 : (rem > 86400 ? 3 : (rem > 6 * 3600 ? 2 : (rem > 2 * 3600 ? 1 : 0)));
+  }
+  return { id: Number(ad.id), author: ad.author, text: ad.text, cleanUrl, tier };
+}
+
+function validateSpotlightAdGuardrails(text, rawUrl) {
+  const t = String(text || "").trim();
+  const uStr = String(rawUrl || "").trim();
+  if (t.length < 4 || t.length > 70) return "Enter a short headline between 4 and 70 characters.";
+  let parsed = null;
+  try { parsed = new URL(uStr); } catch { return "Enter a valid https:// link."; }
+  if (parsed.protocol !== "https:") return "Spotlight links must use secure https:// URLs.";
+  const host = parsed.hostname.toLowerCase();
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return "Raw IP links are blocked by automated security guardrails.";
+  if (BLOCKED_AD_SHORTENERS.has(host)) return "Shortened redirect links (bit.ly, tinyurl, etc.) are blocked — paste your direct channel or page link.";
+  if (/\.(apk|exe|scr|bat|msi|cmd|zip)(\?|$)/i.test(parsed.pathname || "")) return "Direct executable/archive download links are blocked.";
+  const combinedLow = `${t} ${uStr}`.toLowerCase();
+  for (const bad of BLOCKED_AD_PHRASES) {
+    if (combinedLow.includes(bad)) return `Blocked by automated anti-phishing guardrail ("${bad}").`;
+  }
+  return "";
+}
+
 function getCurrentSpotlightAd() {
   if (!st.ads || !st.ads.length) return null;
   return st.ads[adRotIdx % st.ads.length];
 }
 
 function renderSpotlightStrip() {
+  const strip = $('spotlightStrip');
+  const tagEl = $('spotTagEl');
   const el = $('spotLinkEl');
   if (!el) return;
-  const ad = getCurrentSpotlightAd();
-  if (!ad) {
+  const rawAd = getCurrentSpotlightAd();
+  if (!rawAd) {
+    if (strip) strip.className = "spotlight-strip";
+    if (tagEl) tagEl.innerHTML = "&#9889; AD";
     el.innerText = "Promote your channel, P2P desk or link to USDT members";
     el.href = "#";
   } else {
-    el.innerHTML = `${escapeHtml(ad.text)} <span class="cyan">&#8599;</span>`;
-    el.href = ad.url;
+    const info = parseSpotlightAd(rawAd);
+    if (strip) strip.className = `spotlight-strip ad-tier-${info.tier}`;
+    if (tagEl) {
+      tagEl.innerHTML = info.tier >= 4 ? "&#128293; VIP AD" : (info.tier === 3 ? "&#9889; HOT AD" : (info.tier === 2 ? "&#9679; LIVE AD" : "&#9889; AD"));
+    }
+    el.innerHTML = `${escapeHtml(info.text)} <span class="cyan">&#8599;</span>`;
+    el.href = info.cleanUrl;
   }
 }
 
 function onSpotlightClick(ev) {
-  const ad = getCurrentSpotlightAd();
-  if (!ad) {
+  const rawAd = getCurrentSpotlightAd();
+  if (!rawAd) {
     ev.preventDefault();
     openMod('adModal');
     return false;
   }
+  const info = parseSpotlightAd(rawAd);
   ev.preventDefault();
   const ok = confirm(`Open external community Spotlight link?
 
-${ad.url}
+${info.cleanUrl}
 
 Safety Tip: Never enter your seed phrase or sign unknown approvals on external sites.`);
-  if (ok) window.open(ad.url, "_blank", "noopener");
+  if (ok) window.open(info.cleanUrl, "_blank", "noopener");
   return false;
 }
 
@@ -596,12 +817,12 @@ async function onLohPhotoSelected(inp) {
     lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
     return;
   }
-  const srv = await fetch("/api/telegram", {
+  const srv = await fetchJsonWithTimeout("/api/telegram", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "check_media_hash", mediaHash: sha })
-  }).then(r => r.json()).catch(() => null);
-  if (srv && srv.ok === false && srv.error) {
+    body: JSON.stringify({ action: "check_media_hash", mediaHash: sha, wallet: userAddr || "" })
+  }, 5000);
+  if (srv && srv.ok === false && srv.duplicate && srv.error) {
     alert(srv.error);
     inp.value = "";
     lbl.innerText = "📷 Attach Payout Screenshot (Required for Free LOH)";
@@ -792,6 +1013,7 @@ function openMod(id) {
     loadPersonalHistory();
   }
   if (id === 'lohModal') prepareLohModal();
+  if (id === 'monitorModal') populateMonitorLinksInputs();
   if (id === 'walletModal') {
     $('walSessionBox').style.display = userAddr ? 'flex' : 'none';
     if ($('walModalAddr')) $('walModalAddr').innerText = userAddr ? sAddr(userAddr) : "—";
@@ -1209,7 +1431,10 @@ async function refreshAll() {
       readProv = null;
     }
 
-    if (opsA) st.ops = opsA;
+    if (opsA) {
+      st.ops = opsA;
+      loadCachedLiveLinks();
+    }
     if (snap) {
       st.vol = numU(snap.totalVolume);
       st.liveCardId = Number(snap.liveCardId);
@@ -1405,7 +1630,7 @@ async function doProvideHelpRound1(phUsd) {
   try {
     await ensureCycleApprove(s, ADDR_PROTOCOL, phWei, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
 
-    setMainBusy(`PH ($${phUsd})...`, `Confirm <b>$${phUsd}</b> PH (+$${reb} rebate) in wallet...`);
+    setMainBusy("Provide Help...", `Confirm <b>$${phUsd}</b> PH (+$${reb} rebate) in wallet...`);
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await proto.provideHelp(phWei, chosenSponsor);
 
@@ -1516,7 +1741,7 @@ async function mintMockUsdt(btn) {
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
 
-// FREE LOH WITH SAVED NAME + ANTI-DUPLICATE PAYOUT SCREENSHOT -> @GHM21_loh
+// UPLOAD-FIRST LOH STANDARD: 1) UPLOAD TO @GHM21_loh FIRST -> 2) WALLET VERIFY SECOND (+ ZERO-BLOCK FAIL-OPEN GUARDRAIL)
 async function freeLohTx(btn) {
   if (!selectedLohFile || !selectedLohHash) {
     return alert("Please attach your fresh payout screenshot image (or tap $1 Skip / $1.50 All).");
@@ -1527,18 +1752,6 @@ async function freeLohTx(btn) {
 
   const s = await getSignerVerified(); if (!s) return;
   try {
-    setBtnStep(btn, "Checking Photo...");
-    const srvCheck = await fetch("/api/telegram", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "check_media_hash", mediaHash: selectedLohHash })
-    }).then(r => r.json()).catch(() => null);
-    if (srvCheck && srvCheck.ok === false && srvCheck.error) {
-      resetBtnStep(btn);
-      return alert(srvCheck.error);
-    }
-
-    const mediaB64 = await fileToDataUrl(selectedLohFile);
     const country = $('lohCountrySel') ? $('lohCountrySel').value : "🌍 Global";
     const rawH = ($('lohHandleIn').value || "").trim();
     if (rawH) saveLohProfile(rawH, country);
@@ -1548,30 +1761,74 @@ async function freeLohTx(btn) {
     const m = ($('lohMsgIn').value || "Received 1:1 payout on GHM21!").trim();
     const earned = getLatestTurnEarnedUsd().toFixed(2);
 
-    setBtnStep(btn, "Confirming LOH...");
+    // Check if this exact wallet already uploaded this LOH photo in the last 60m before cancelling wallet sign
+    const pend = loadPendingLohUpload();
+    const alreadyUploadedForThisTurn = Boolean(
+      pend &&
+      pend.wallet === userAddr.toLowerCase() &&
+      pend.hash === selectedLohHash.toLowerCase() &&
+      (Date.now() - Number(pend.at || 0) < 3600000)
+    );
+
+    let channelDelivered = alreadyUploadedForThisTurn;
+
+    if (!alreadyUploadedForThisTurn) {
+      setBtnStep(btn, `1/2 Uploading ${liveLinksCfg.lohChannel}...`);
+      const mediaB64 = await fileToDataUrl(selectedLohFile);
+      const upRes = await fetchJsonWithTimeout("/api/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upload_loh_first",
+          wallet: userAddr,
+          handle: h,
+          lohMsg: m,
+          earned,
+          mediaBase64: mediaB64,
+          mimeType: selectedLohFile.type || "image/jpeg",
+          mediaHash: selectedLohHash,
+          lohChannelOverride: liveLinksCfg.lohChannel
+        })
+      }, 6000);
+
+      // Block strictly on confirmed duplicate screenshot; fail-open on any network/ISP/Telegram outage so LOH NEVER blocks anyone!
+      if (upRes && upRes.ok === false && upRes.duplicate) {
+        resetBtnStep(btn);
+        return alert(upRes.error || "Duplicate Letter of Happiness screenshot detected.");
+      }
+
+      if (upRes && upRes.postedToTelegram) {
+        channelDelivered = true;
+        savePendingLohUpload(userAddr, selectedLohHash);
+      } else {
+        toast("Fail-Open Guardrail: Proceeding to wallet verification...");
+      }
+    }
+
+    // STEP 2: AFTER TELEGRAM CHANNEL RECEIPT (OR FAIL-OPEN TIMEOUT), VERIFY IN WALLET ON-CHAIN
+    setBtnStep(btn, "2/2 Verify in Wallet...");
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
     const tx = await p.loh(h, m);
-    setBtnStep(btn, "Posting @GHM21_loh...");
+    setBtnStep(btn, "Confirming Block...");
     await tx.wait();
 
     recordMediaHashUsedLocal(selectedLohHash, "LOH");
+    clearPendingLohUpload();
+
     const tgProf = getUserTgProfile();
-    await fetch("/api/telegram", {
+    fetchJsonWithTimeout("/api/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "post_loh",
+        action: "confirm_loh_tx",
         wallet: userAddr,
-        handle: h,
-        lohMsg: m,
         earned,
         txHash: tx.hash,
         chatId: tgProf?.chatId || "",
-        mediaBase64: mediaB64,
-        mimeType: selectedLohFile.type || "image/jpeg",
-        mediaHash: selectedLohHash
+        mediaHash: selectedLohHash,
+        lohChannelOverride: liveLinksCfg.lohChannel
       })
-    }).catch(() => null);
+    }, 4500);
 
     if ($('lohPhotoFile')) $('lohPhotoFile').value = "";
     selectedLohFile = null;
@@ -1580,7 +1837,7 @@ async function freeLohTx(btn) {
 
     resetBtnStep(btn);
     closeMod('lohModal');
-    toast("Posted to @GHM21_loh!");
+    toast(channelDelivered ? `Uploaded to ${liveLinksCfg.lohChannel} & Verified!` : "LOH Verified On-Chain!");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); alert(cleanErr(e)); }
 }
@@ -1687,7 +1944,7 @@ async function submitPromoTx(btn) {
     const b64 = await fileToDataUrl(selectedTaskFile);
 
     let mediaRef = selectedTaskFile.type.startsWith("video/") ? "vid-proof" : "img-proof";
-    const pre = await fetch("/api/telegram", {
+    const pre = await fetchJsonWithTimeout("/api/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1698,11 +1955,12 @@ async function submitPromoTx(btn) {
         mimeType: selectedTaskFile.type,
         wallet: userAddr,
         tgHandle: tgProf.handle,
-        tgChatId: tgProf.chatId
+        tgChatId: tgProf.chatId,
+        tasksChannelOverride: liveLinksCfg.tasksChannel
       })
-    }).then(r => r.json()).catch(() => null);
+    }, 6500);
 
-    if (pre && pre.ok === false && pre.error) {
+    if (pre && pre.ok === false && (pre.duplicate || pre.validationError) && pre.error) {
       resetBtnStep(btn);
       return alert(pre.error);
     }
@@ -1728,9 +1986,9 @@ async function submitPromoTx(btn) {
     sendAlertsNotification(
       "TASK",
       instant
-        ? `✅ <b>Task Posted to @GHM21_tasks (+24h Green Light Instant!)</b>
+        ? `✅ <b>Task Posted to ${liveLinksCfg.tasksChannel} (+24h Green Light Instant!)</b>
 Post: ${u}`
-        : `⏳ <b>Task Sent to @GHM21_tasks for Review</b>
+        : `⏳ <b>Task Sent to ${liveLinksCfg.tasksChannel} for Review</b>
 Post: ${u}`,
       tx.hash
     );
@@ -1761,10 +2019,12 @@ async function buyAdTx(btn) {
   if (!st.mem?.registered) return alert("Complete at least one Round 1 PH ($20+) to publish a Spotlight Ad.");
   const plan = Number($('adPlanSel')?.value || "2");
   const text = ($('adTextIn')?.value || "").trim();
-  const url = ($('adUrlIn')?.value || "").trim();
-  if (text.length < 4 || text.length > 70) return alert("Enter a short headline between 4 and 70 characters.");
-  if (!/^https?:\/\/.{6,}/i.test(url)) return alert("Enter a valid https:// link.");
+  const rawUrl = ($('adUrlIn')?.value || "").trim().replace(/#p[0-4]$/, "");
 
+  const guardErr = validateSpotlightAdGuardrails(text, rawUrl);
+  if (guardErr) return alert(guardErr);
+
+  const taggedUrl = (!rawUrl.includes("#") && rawUrl.length <= 176) ? `${rawUrl}#p${plan}` : rawUrl;
   const costStr = AD_PLAN_COSTS[plan] || "2";
   const s = await getSignerVerified(); if (!s) return;
   try {
@@ -1772,7 +2032,7 @@ async function buyAdTx(btn) {
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
     setBtnStep(btn, `Publishing ($${costStr})...`);
     const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
-    const tx = await p.buyAd(plan, text, url);
+    const tx = await p.buyAd(plan, text, taggedUrl);
     setBtnStep(btn, "Syncing...");
     await tx.wait();
 
@@ -2049,17 +2309,17 @@ function renderHeaderAndDock() {
   });
 
   const cIn = $('customPhIn');
-  const phValidation = (!isRecommitStage && activeRef === 0 && !oweLoh && !inCd && !dormant72)
+  const isRound1InputOpen = (!isRecommitStage && activeRef === 0 && !oweLoh && !inCd && !dormant72 && !badNet);
+  const phValidation = isRound1InputOpen
     ? validateCustomPh(customPhRaw === "" ? NaN : Number(customPhRaw))
     : { ok: true, reason: "", rightTxt: "" };
 
   if (cIn) {
-    const lockInput = Boolean(mainBtnBusyTxt) || activeRef > 0 || isRecommitStage || oweLoh || inCd || dormant72;
-    cIn.disabled = lockInput;
+    cIn.style.display = isRound1InputOpen ? 'inline-block' : 'none';
+    cIn.disabled = Boolean(mainBtnBusyTxt) || !isRound1InputOpen;
     cIn.max = String(st.maxPh);
-    if (isRecommitStage) {
-      const recPay = Number(((cPh / 2) * 1.05).toFixed(2));
-      cIn.value = String(recPay);
+    if (!isRound1InputOpen) {
+      cIn.value = "";
       cIn.classList.remove('in-warn');
     } else {
       if (document.activeElement !== cIn) {
@@ -2142,7 +2402,7 @@ function renderHeaderAndDock() {
       const reb15 = useAmt * 0.15;
       const list65 = useAmt * 0.65;
       const stdNet = useAmt * 0.15;
-      mainBtn.innerText = `PH ($${useAmt})`;
+      mainBtn.innerText = "Provide Help";
       mainBtn.disabled = false;
       $('phDynamicLine').innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
       $('phOpenTxt').innerText = grads > 0 ? `Net +$${stdNet.toFixed(2)} • ${grads}🎓` : `Net +$${stdNet.toFixed(2)}`;
@@ -2403,15 +2663,18 @@ function renderModals() {
       `;
     }).join("") : `<div class="empty-row">All tasks reviewed</div>`;
 
-    $('monActiveAdsBox').innerHTML = st.ads.length ? st.ads.map(a => `
-      <div class="feed-card">
-        <div style="min-width:0">
-          <b>#${Number(a.id)} ${escapeHtml(a.text)}</b>
-          <a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(a.url)}</a>
+    $('monActiveAdsBox').innerHTML = st.ads.length ? st.ads.map(a => {
+      const info = parseSpotlightAd(a);
+      return `
+        <div class="feed-card">
+          <div style="min-width:0">
+            <b>#${info.id} [T${info.tier + 1}] ${escapeHtml(info.text)}</b>
+            <a href="${escapeHtml(info.cleanUrl)}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(info.cleanUrl)}</a>
+          </div>
+          <button class="sm-btn cyan" onclick="removeAdTx(${info.id}, this)" title="Remove Ad">&#10005;</button>
         </div>
-        <button class="sm-btn cyan" onclick="removeAdTx(${Number(a.id)}, this)" title="Remove Ad">&#10005;</button>
-      </div>
-    `).join("") : `<div class="empty-row">No active Spotlight ads</div>`;
+      `;
+    }).join("") : `<div class="empty-row">No active Spotlight ads</div>`;
   }
 
   if (cr && Number(cr.roundId) > 0) {

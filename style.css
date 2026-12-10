@@ -439,8 +439,8 @@ html, body {
   .amt-pills-row { gap: 4px; }
   .amt-btn { padding: 6px 7px; font-size: 11.5px; }
   .ph-act-grp { gap: 4px; }
-  .custom-ph-in { width: 52px; padding: 6px 3px; font-size: 11.5px; }
-  .v2-main-btn { width: auto; padding: 6px 9px; font-size: 11.5px; }
+  .custom-ph-in { width: 48px; padding: 6px 2px; font-size: 11.5px; }
+  .v2-main-btn { width: auto; padding: 6px 8px; font-size: 11px; }
   .ph-v2-subrow { font-size: 10.5px; }
   .cyan-mono { font-size: 10.5px; }
 
@@ -466,3 +466,44 @@ html, body {
   .main-wrap, .market-box { overflow: visible; }
   .gh-stream { max-height: 220px; }
 }
+
+/* 5-TIER SPOTLIGHT AD BREATHING SIGNATURES (CALM WHEN EMPTY; PAY-MORE = FASTER & RICHER BREATH) */
+@keyframes adBreathCyanSoft {
+  0%, 100% { border-color: rgba(0, 209, 255, 0.22); box-shadow: 0 0 0 rgba(0, 209, 255, 0); background: #090E14; }
+  50% { border-color: rgba(0, 209, 255, 0.68); box-shadow: 0 0 8px rgba(0, 209, 255, 0.18); background: #0B131B; }
+}
+@keyframes adBreathCyanMint {
+  0%, 100% { border-color: rgba(0, 209, 255, 0.28); box-shadow: 0 0 2px rgba(0, 209, 255, 0.08); background: #090F15; }
+  50% { border-color: rgba(0, 255, 163, 0.72); box-shadow: 0 0 10px rgba(0, 209, 255, 0.25); background: #0C161F; }
+}
+@keyframes adBreathEmerald {
+  0%, 100% { border-color: rgba(0, 255, 163, 0.28); box-shadow: 0 0 3px rgba(0, 255, 163, 0.10); background: #091114; }
+  50% { border-color: rgba(0, 255, 163, 0.92); box-shadow: 0 0 12px rgba(0, 255, 163, 0.30); background: #0C1A19; }
+}
+@keyframes adBreathFeatured {
+  0%, 100% { border-color: rgba(0, 209, 255, 0.36); box-shadow: 0 0 4px rgba(0, 209, 255, 0.14); background: #0A1218; }
+  50% { border-color: #00FFA3; box-shadow: 0 0 14px rgba(0, 255, 163, 0.36), inset 0 0 8px rgba(0, 209, 255, 0.12); background: #0D1C20; }
+}
+@keyframes adBreathVipGold {
+  0%, 100% { border-color: rgba(255, 215, 0, 0.38); box-shadow: 0 0 4px rgba(255, 215, 0, 0.14); background: #0D1113; }
+  50% { border-color: #FFD700; box-shadow: 0 0 15px rgba(255, 215, 0, 0.38), inset 0 0 10px rgba(0, 255, 163, 0.14); background: #141914; }
+}
+@keyframes adTextPulse {
+  0%, 100% { color: #E2EEF9; }
+  50% { color: #FFFFFF; text-shadow: 0 0 8px rgba(0, 255, 163, 0.38); }
+}
+@keyframes adVipTextPulse {
+  0%, 100% { color: #F5F2DC; }
+  50% { color: #FFFFFF; text-shadow: 0 0 9px rgba(255, 215, 0, 0.48); }
+}
+
+.spotlight-strip.ad-tier-0 { animation: adBreathCyanSoft 4.0s ease-in-out infinite; }
+.spotlight-strip.ad-tier-1 { animation: adBreathCyanMint 3.0s ease-in-out infinite; }
+.spotlight-strip.ad-tier-2 { animation: adBreathEmerald 2.2s ease-in-out infinite; }
+.spotlight-strip.ad-tier-2 .spot-link { color: #EAFBF4; font-weight: 600; }
+.spotlight-strip.ad-tier-3 { animation: adBreathFeatured 1.6s ease-in-out infinite; }
+.spotlight-strip.ad-tier-3 .spot-link { animation: adTextPulse 1.6s ease-in-out infinite; font-weight: 700; }
+.spotlight-strip.ad-tier-3 .spot-tag { color: var(--green); }
+.spotlight-strip.ad-tier-4 { animation: adBreathVipGold 1.15s ease-in-out infinite; }
+.spotlight-strip.ad-tier-4 .spot-link { animation: adVipTextPulse 1.15s ease-in-out infinite; font-weight: 700; }
+.spotlight-strip.ad-tier-4 .spot-tag { color: var(--gold); text-shadow: 0 0 6px rgba(255, 215, 0, 0.45); }
