@@ -1,11 +1,3 @@
-// Vercel Serverless Relay for "GHM21 Alerts" Bot, @GHM21_loh & @GHM21_tasks (v24)
-// Built with ZERO external npm packages so 4-file direct GitHub -> Vercel uploads always succeed.
-// Features:
-//   1. Upload-First LOH Policy (@GHM21_loh receives photo FIRST, wallet confirms SECOND, safe retry cache)
-//   2. Global Fail-Open Guardrail (never blocks users in Telegram-restricted countries or channel outages)
-//   3. Operations-Signed Live Channel & Social Link Switcher (/tmp + warm memory persistence + on-chain ops check)
-//   4. 1-Wallet-Per-Telegram Unique Lock & SHA-256 Anti-Duplicate Screenshot Registry
-
 import fs from "fs";
 
 export const config = {
@@ -16,18 +8,19 @@ export const config = {
   }
 };
 
-const PROTOCOL_ADDR = "0xcC3E0f8B2a54d2ac70a63c63D1907dfa6dFA36a9";
+const PROTOCOL_ADDR = "0xB6D227DA37951388fCb89509Cf6562cA11ded975";
 const BSC_RPCS = [
   "https://bsc-rpc.publicnode.com",
   "https://bsc.drpc.org",
-  "https://binance.llamarpc.com"
+  "https://binance.llamarpc.com",
+  "https://1rpc.io/bnb",
+  "https://bsc-dataseed1.bnbchain.org"
 ];
-const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v24.json";
+const LINKS_TMP_PATH = "/tmp/ghm21_live_links.json";
 
-// Warm instance registries
 const boundHandleToWallet = new Map();
 const boundChatToWallet = new Map();
-// mediaHash -> { wallet: string, confirmed: boolean, postedAt: number, mediaRef: string }
+
 const usedMediaRegistry = new Map();
 
 let cachedOpsWallet = "";
@@ -163,7 +156,6 @@ export default async function handler(req, res) {
     const lohChat = sanitizeChannelId(body.lohChannelOverride || dynLinks?.lohChannel, defaultLoh);
     const taskChat = sanitizeChannelId(body.tasksChannelOverride || dynLinks?.tasksChannel, defaultTask);
 
-    // 1. Return GHM21 Alerts bot metadata + live signed social/channel links
     if (action === "bot_info") {
       let username = (process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "");
       if (!username && token) {
@@ -181,7 +173,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // 2. Operations-Only Live Social & Telegram Channel Link Switcher
     if (action === "update_links") {
       const wallet = String(body.wallet || "").trim().toLowerCase();
       const payloadStr = String(body.payloadStr || "");
@@ -207,7 +198,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, liveLinks: rec });
     }
 
-    // 3. Unique 1-Wallet-Per-Telegram Lookup & Binding via GHM21 Alerts /start
     if (action === "lookup_chat") {
       const rawHandle = String(body.handle || "").trim().replace(/^@/, "").toLowerCase();
       const wallet = String(body.wallet || "").trim();
@@ -296,7 +286,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, configured: true, chatId: foundChatId, username: foundUser });
     }
 
-    // 4. Anti-Duplicate Media Hash Check (Allows same-wallet unconfirmed retry!)
     if (action === "check_media_hash") {
       const mediaHash = String(body.mediaHash || "").trim().toLowerCase();
       const wLow = String(body.wallet || "").trim().toLowerCase();
@@ -314,7 +303,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 5. UPLOAD-FIRST LOH TO @GHM21_loh (BEFORE WALLET SIGNATURE) + GLOBAL FAIL-OPEN SAFETY
     if (action === "upload_loh_first" || action === "post_loh") {
       const wallet = String(body.wallet || "").trim();
       const wLow = wallet.toLowerCase();
@@ -335,11 +323,10 @@ export default async function handler(req, res) {
             error: "This Letter of Happiness screenshot was already submitted. Attach your fresh payout screenshot."
           });
         }
-        // Same wallet retrying after cancelling wallet popup: return instant success without double-posting!
+
         return res.status(200).json({ ok: true, postedToTelegram: true, alreadyUploaded: true, channel: lohChat });
       }
 
-      // Fail-Open if no bot token is configured in environment
       if (!token) {
         if (mediaHash) usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: false, postedAt: Date.now(), mediaRef: "fail-open" });
         return res.status(200).json({ ok: true, postedToTelegram: false, failOpen: true, channel: lohChat });
@@ -378,7 +365,6 @@ export default async function handler(req, res) {
         usedMediaRegistry.set(mediaHash, { wallet: wLow, confirmed: false, postedAt: Date.now(), mediaRef: msgRef });
       }
 
-      // CRITICAL GUARDRAIL: Even if Telegram channel is migrating/restricted, return ok: true with failOpen: !tgOk so LOH NEVER blocks any member!
       return res.status(200).json({
         ok: true,
         postedToTelegram: tgOk,
@@ -387,7 +373,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // 5B. Finalize LOH hash & send private DM confirmation after wallet loh() succeeds on-chain
     if (action === "confirm_loh_tx") {
       const mediaHash = String(body.mediaHash || "").trim().toLowerCase();
       const chatId = String(body.chatId || "").trim();
@@ -412,7 +397,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 6. Layer 1 Automated Bot Pre-Check + Anti-Duplicate Photo/Video Upload to @GHM21_tasks (with Fail-Open Safety)
     if (action === "upload_task_media") {
       const postUrl = String(body.postUrl || "").trim();
       const mediaBase64 = String(body.mediaBase64 || "");
@@ -488,7 +472,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, mediaRef, hosted, failOpen: !hosted });
     }
 
-    // 7. Private Activity Notifications via GHM21 Alerts (+ optional group broadcast)
     if (action === "notify") {
       if (!token) return res.status(200).json({ ok: true, configured: false });
 
