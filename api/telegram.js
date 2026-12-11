@@ -9,13 +9,13 @@ export const config = {
 };
 
 const PROTOCOL_ADDR = "0xCBe5E95cE860756e5630252Ad92a86A732e0d11B";
-const EXPLORER_BASE = "https://testnet.bscscan.com";
+const EXPLORER_BASE = "https://bscscan.com";
 const BSC_RPCS = [
-  "https://bsc-testnet-rpc.publicnode.com",
-  "https://bsc-testnet.drpc.org",
-  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
-  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
-  "https://bsc-testnet-dataseed.bnbchain.org"
+  "https://bsc-rpc.publicnode.com",
+  "https://bsc.drpc.org",
+  "https://binance.llamarpc.com",
+  "https://1rpc.io/bnb",
+  "https://bsc-dataseed1.bnbchain.org"
 ];
 
 const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v29.json";

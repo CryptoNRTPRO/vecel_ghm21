@@ -4,28 +4,31 @@ const ADDR_USDT       = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
 const ADDR_VAULT      = "0xe54DbF4fb2Ec339eA93964Cee0c196f4B8ceeA86";
 const ADDR_PROTOCOL   = "0xCBe5E95cE860756e5630252Ad92a86A732e0d11B";
 const ADDR_BRIDGE_SRC = "0xa0528ffC65E899FF8e62a1A331d3A252E81a236c";
-const EXPLORER_BASE   = "https://testnet.bscscan.com";
+const EXPLORER_BASE   = "https://bscscan.com";
 
-const CHAIN_ID = 97;
-const CHAIN_HEX = "0x61";
+const CHAIN_ID = 56;
+const CHAIN_HEX = "0x38";
 const RPCS = [
-  "https://bsc-testnet-rpc.publicnode.com",
-  "https://bsc-testnet.drpc.org",
-  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
-  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
-  "https://bsc-testnet-dataseed.bnbchain.org"
+  "https://bsc-rpc.publicnode.com",
+  "https://1rpc.io/bnb",
+  "https://bsc.drpc.org",
+  "https://binance.llamarpc.com",
+  "https://bsc-dataseed1.bnbchain.org",
+  "https://bsc-dataseed1.defibit.io",
+  "https://bsc-dataseed1.ninicoin.io"
 ];
 
 const LOG_RPCS = [
-  "https://bsc-testnet-rpc.publicnode.com",
-  "https://bsc-testnet.drpc.org",
-  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
-  "https://data-seed-prebsc-2-s1.bnbchain.org:8545"
+  "https://bsc-rpc.publicnode.com",
+  "https://bsc.drpc.org",
+  "https://binance.llamarpc.com",
+  "https://1rpc.io/bnb",
+  "https://bsc-dataseed1.defibit.io"
 ];
 
 const MIN_APPROVE_WEI = ethers.parseUnits("220", 18);
 
-const CACHE_KEY       = "ghm21_cache_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const CACHE_KEY       = "ghm21_cache_c56_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY    = "ghm21_wal_kind";
 const WAL_ADDR_KEY    = "ghm21_wal_addr";
 const WAL_MANUAL_OFF  = "ghm21_wal_off";
@@ -39,7 +42,7 @@ const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLo
 const LIVE_LINKS_KEY  = "ghm21_live_links_cfg";
 const PENDING_LOH_KEY = "ghm21_pending_loh_up";
 const LAST_AD_KEY     = "ghm21_saved_last_ad";
-const SNAP_HYDRATE_KEY = "ghm21_snap_v29_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const SNAP_HYDRATE_KEY = "ghm21_snap_v29_c56_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const PLEDGE_KEY_PREF  = "ghm21_pledge_v29_";
 const RANK_SEEN_PREF   = "ghm21_rank_v29_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase() + "_";
 const AD_DWELL_MS     = [4000, 5500, 7000, 9500, 12000];
@@ -147,6 +150,7 @@ const ABI_PROTO = [
 let readProv = null;
 let logProv = null;
 let isRefreshing = false;
+let pendingRefresh = false;
 let hasSyncedOnce = false;
 let rawWal = null;
 let userAddr = null;
@@ -1961,9 +1965,9 @@ async function switchChain() {
           method: "wallet_addEthereumChain",
           params: [{
             chainId: CHAIN_HEX,
-            chainName: "BNB Smart Chain Testnet",
-            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-            rpcUrls: ["https://bsc-testnet-rpc.publicnode.com"],
+            chainName: "BNB Smart Chain",
+            nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+            rpcUrls: ["https://bsc-rpc.publicnode.com"],
             blockExplorerUrls: [EXPLORER_BASE]
           }]
         });
@@ -2003,7 +2007,7 @@ async function connectWal(kind) {
     checkWalletPledgeGate();
     if (walChain !== CHAIN_ID) switchChain();
     refreshAll();
-    sendAlertsNotification("LOGIN", `🔐 Wallet Connected: <code>${sAddr(userAddr)}</code> on BSC Testnet (97).`);
+    sendAlertsNotification("LOGIN", `🔐 Wallet Connected: <code>${sAddr(userAddr)}</code> on BNB Smart Chain.`);
   } catch (e) {
     toast(cleanErr(e), true);
   }
@@ -2013,6 +2017,10 @@ function disconnectWal() {
   userAddr = null;
   rawWal = null;
   walChain = null;
+  st.roleCode = 0;
+  st.usdtBal = 0;
+  st.mem = null;
+  st.acc = null;
   try {
     localStorage.removeItem(WAL_ADDR_KEY);
     localStorage.setItem(WAL_MANUAL_OFF, "1");
@@ -2043,7 +2051,7 @@ async function getSignerVerified() {
     await switchChain();
     walChain = await getWalChain(p);
     if (walChain !== CHAIN_ID) {
-      toast("Switch wallet network to BNB Smart Chain Testnet (Chain ID 97).", true);
+      toast("Switch wallet network to BNB Smart Chain (56).", true);
       return null;
     }
   }
@@ -2186,15 +2194,40 @@ async function onMainActionClick() {
   await doProvideHelpRound1(Number(customPhRaw || selUsd));
 }
 
+function resolveClientRoleFallback() {
+  if (!userAddr) return 0;
+  const uLow = userAddr.toLowerCase();
+  if (st.ops && uLow === st.ops.toLowerCase()) return 3;
+  if (st.auditor && st.auditor !== ethers.ZeroAddress && uLow === st.auditor.toLowerCase()) return Math.max(2, st.roleCode);
+  return st.roleCode;
+}
+
+async function ensureFreshUsdtBalance(minNeeded) {
+  if (st.usdtBal >= minNeeded - 0.01) return true;
+  if (!userAddr) return false;
+  try {
+    const rp = await getReader();
+    const uRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
+    const freshWei = await uRead.balanceOf(userAddr);
+    st.usdtBal = numU(freshWei);
+    if ($("dshUsdtBal")) $("dshUsdtBal").innerText = `$${st.usdtBal.toFixed(2)}`;
+  } catch {}
+  return st.usdtBal >= minNeeded - 0.01;
+}
+
 async function refreshAll() {
-  if (isRefreshing) return;
+  if (isRefreshing) {
+    pendingRefresh = true;
+    return;
+  }
   isRefreshing = true;
+  const queriedUser = userAddr;
   try {
     const rp = await getReader();
     const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, rp);
     const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, rp);
     const usdt  = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
-    const who = userAddr || "0x0000000000000000000000000000000000000001";
+    const who = queriedUser || "0x0000000000000000000000000000000000000001";
 
     const calls = [
       proto.getDashboardSnapshot(who),
@@ -2202,9 +2235,9 @@ async function refreshAll() {
       vault.getVaultBundle(who, 45, 20),
       usdt.balanceOf(ADDR_PROTOCOL)
     ];
-    if (userAddr) {
-      calls.push(usdt.balanceOf(userAddr));
-      calls.push(proto.getSingleLineMarketplace(45, userAddr, 0));
+    if (queriedUser) {
+      calls.push(usdt.balanceOf(queriedUser));
+      calls.push(proto.getSingleLineMarketplace(45, queriedUser, 0));
     }
 
     const results = await Promise.allSettled(calls);
@@ -2214,8 +2247,10 @@ async function refreshAll() {
     const cardsArr = val(1);
     const vBun     = val(2);
     const pBalWei  = val(3);
-    const uBalWei  = userAddr ? val(4) : null;
-    const myCards  = userAddr ? val(5) : null;
+    const uBalWei  = queriedUser ? val(4) : null;
+    const myCards  = queriedUser ? val(5) : null;
+    const userChangedMidFlight = (userAddr || "") !== (queriedUser || "");
+    if (userChangedMidFlight) pendingRefresh = true;
 
     if (!snap && !cardsArr) {
       readProv = null;
@@ -2231,7 +2266,10 @@ async function refreshAll() {
         loadCachedLiveLinks();
       }
       st.auditor = snap.auditorWallet || ethers.ZeroAddress;
-      st.roleCode = Number(snap.roleCode || 0);
+      if (!userChangedMidFlight) {
+        st.roleCode = Number(snap.roleCode || 0);
+      }
+      st.roleCode = resolveClientRoleFallback();
       st.vol = numU(snap.totalVolume);
 
       const incomingLiveId = Number(snap.liveCardId);
@@ -2261,9 +2299,11 @@ async function refreshAll() {
       st.recommitBps = Number(snap.currentRecommitBps) || 7000;
       st.lastAct = Number(snap.lastActivityTime);
       st.safetyActive = Boolean(snap.safetyNetActivated);
-      st.mem = snap.member;
-      st.acc = snap.accounting;
-      st.isCoord = Boolean(snap.isCoordinator);
+      if (!userChangedMidFlight) {
+        st.mem = snap.member;
+        st.acc = snap.accounting;
+        st.isCoord = Boolean(snap.isCoordinator) || st.roleCode > 0;
+      }
     }
 
     if (vBun) {
@@ -2276,8 +2316,10 @@ async function refreshAll() {
       applyVipFirstShowPriority();
     }
 
-    if (uBalWei !== null) st.usdtBal = numU(uBalWei);
-    if (myCards) st.myOnChainCards = Array.from(myCards).map(cr => mapCardRecord(cr));
+    if (!userChangedMidFlight) {
+      if (uBalWei !== null) st.usdtBal = numU(uBalWei);
+      if (myCards) st.myOnChainCards = Array.from(myCards).map(cr => mapCardRecord(cr));
+    }
 
     let rankUpPayload = null;
     if (userAddr && st.mem && st.mem.registered) {
@@ -2361,6 +2403,10 @@ async function refreshAll() {
     console.error("Sync err:", e);
   } finally {
     isRefreshing = false;
+    if (pendingRefresh) {
+      pendingRefresh = false;
+      setTimeout(() => refreshAll(), 20);
+    }
   }
 }
 
@@ -2517,7 +2563,7 @@ async function doProvideHelpRound1(phUsd) {
   if (!st.vaultLocked) {
     return toast(`Vault lock pending on ${sAddr(ADDR_VAULT)}.`, true);
   }
-  if (st.usdtBal < phUsd - 0.01) {
+  if (!(await ensureFreshUsdtBalance(phUsd))) {
     return toast(`Insufficient USDT balance in wallet ($${st.usdtBal.toFixed(2)} available, $${phUsd.toFixed(2)} needed).`, true);
   }
 
@@ -2557,7 +2603,7 @@ async function doRecommitRound() {
   const totalPayUsd = Number((base50 * 1.08).toFixed(2));
   const payWei = ethers.parseUnits(totalPayUsd.toFixed(2), 18);
 
-  if (st.usdtBal < totalPayUsd - 0.01) {
+  if (!(await ensureFreshUsdtBalance(totalPayUsd))) {
     return toast(`Insufficient USDT balance in wallet ($${st.usdtBal.toFixed(2)} available, $${totalPayUsd.toFixed(2)} needed).`, true);
   }
 
@@ -2587,7 +2633,7 @@ async function doRecommitRound() {
 async function skipCooldownTx() {
   const s = await getSignerVerified();
   if (!s) return;
-  if (st.usdtBal < 0.99) return toast("Insufficient USDT balance ($1.00 needed to skip cooldown).", true);
+  if (!(await ensureFreshUsdtBalance(1))) return toast("Insufficient USDT balance ($1.00 needed to skip cooldown).", true);
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
@@ -2608,7 +2654,7 @@ async function skipCooldownTx() {
 async function reactivateTx() {
   const s = await getSignerVerified();
   if (!s) return;
-  if (st.usdtBal < 0.99) return toast("Insufficient USDT balance ($1.00 needed to reactivate).", true);
+  if (!(await ensureFreshUsdtBalance(1))) return toast("Insufficient USDT balance ($1.00 needed to reactivate).", true);
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, (btnTxt, subHtml) => setMainBusy(btnTxt, subHtml));
@@ -2734,7 +2780,7 @@ async function freeLohTx(btn) {
 
 async function skipLohTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  if (st.usdtBal < 0.99) return toast("Insufficient USDT balance ($1.00 needed).", true);
+  if (!(await ensureFreshUsdtBalance(1))) return toast("Insufficient USDT balance ($1.00 needed).", true);
   try {
     const w = ethers.parseUnits("1", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2751,7 +2797,7 @@ async function skipLohTx(btn) {
 
 async function skipAllTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  if (st.usdtBal < 1.49) return toast("Insufficient USDT balance ($1.50 needed).", true);
+  if (!(await ensureFreshUsdtBalance(1.5))) return toast("Insufficient USDT balance ($1.50 needed).", true);
   try {
     const w = ethers.parseUnits("1.5", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2769,7 +2815,7 @@ async function skipAllTx(btn) {
 
 async function buyPassTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  if (st.usdtBal < 1.99) return toast("Insufficient USDT balance ($2.00 needed).", true);
+  if (!(await ensureFreshUsdtBalance(2))) return toast("Insufficient USDT balance ($2.00 needed).", true);
   try {
     const w = ethers.parseUnits("2", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2785,7 +2831,7 @@ async function buyPassTx(btn) {
 
 async function buyWeekPassTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
-  if (st.usdtBal < 4.99) return toast("Insufficient USDT balance ($5.00 needed).", true);
+  if (!(await ensureFreshUsdtBalance(5))) return toast("Insufficient USDT balance ($5.00 needed).", true);
   try {
     const w = ethers.parseUnits("5", 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2802,7 +2848,7 @@ async function buyWeekPassTx(btn) {
 async function supportProtocolTx(btn) {
   const s = await getSignerVerified(); if (!s) return;
   const amtNum = Math.max(1, Math.round(Number($("supportUsdIn")?.value || 5)));
-  if (st.usdtBal < amtNum - 0.01) return toast(`Insufficient USDT balance ($${amtNum} needed).`, true);
+  if (!(await ensureFreshUsdtBalance(amtNum))) return toast(`Insufficient USDT balance ($${amtNum} needed).`, true);
   try {
     const w = ethers.parseUnits(String(amtNum), 18);
     await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
@@ -2943,7 +2989,7 @@ async function submitPromoTx(btn) {
 
 async function tipTx(id, btn) {
   const s = await getSignerVerified(); if (!s) return;
-  if (st.usdtBal < 0.99) return toast("Insufficient USDT balance ($1.00 needed to tip).", true);
+  if (!(await ensureFreshUsdtBalance(1))) return toast("Insufficient USDT balance ($1.00 needed to tip).", true);
   try {
     await ensureCycleApprove(s, ADDR_PROTOCOL, ethers.parseUnits("1", 18), t => setBtnStep(btn, t));
     const p = await preSimProto(s, "tipTask", [id]);
@@ -2970,7 +3016,7 @@ async function buyAdTx(btn) {
 
   const taggedUrl = (!rawUrl.includes("#") && rawUrl.length <= 176) ? `${rawUrl}#p${plan}` : rawUrl;
   const costStr = AD_PLAN_COSTS[plan] || "2";
-  if (st.usdtBal < Number(costStr) - 0.01) return toast(`Insufficient USDT balance ($${costStr} needed).`, true);
+  if (!(await ensureFreshUsdtBalance(Number(costStr)))) return toast(`Insufficient USDT balance ($${costStr} needed).`, true);
 
   const s = await getSignerVerified(); if (!s) return;
   try {
@@ -3064,7 +3110,7 @@ async function compActionTx(btn) {
       sendAlertsNotification("COMP_WIN", `🏆 <b>Competition Winner!</b>\n<code>${sAddr(userAddr)}</code> claimed Winner Rank <b>#${spot}</b> prize in Round #${r.roundId}!`, tx.hash);
     } else {
       if (!r.freeEntry) {
-        if (st.usdtBal < 1.99) return toast("Insufficient USDT balance ($2.00 ticket needed).", true);
+        if (!(await ensureFreshUsdtBalance(2))) return toast("Insufficient USDT balance ($2.00 ticket needed).", true);
         const w = ethers.parseUnits("2", 18);
         await ensureCycleApprove(s, ADDR_PROTOCOL, w, t => setBtnStep(btn, t));
       }
@@ -3147,7 +3193,7 @@ async function ensureCompSeedAndStart(cfg, totalPrizeUsd, titleStr, btn) {
     const availPool = st.vault ? numU(st.vault.compPool) : 0;
     if (availPool < totalPrizeUsd) {
       const shortfall = Math.ceil(totalPrizeUsd - availPool);
-      if (st.usdtBal < shortfall - 0.01) {
+      if (!(await ensureFreshUsdtBalance(shortfall))) {
         return toast(`Comp Pool has $${availPool.toFixed(2)} (needs +$${shortfall} USDT in wallet to seed "${titleStr}").`, true);
       }
       if (!confirm(`Competition Pool has $${availPool.toFixed(2)} and needs $${totalPrizeUsd}. Seed $${shortfall} USDT and launch "${titleStr}"?`)) return;
@@ -3407,10 +3453,12 @@ function renderHeaderAndDock() {
   $("walDot").className = "status-dot" + (userAddr ? (badNet ? " warn" : " live") : "");
   $("walAddrTxt").innerText = userAddr ? sAddr(userAddr) : "Connect";
 
+  const effRole = resolveClientRoleFallback();
+  if (effRole !== st.roleCode) st.roleCode = effRole;
   const monBtn = $("monitorNavBtn");
   if (monBtn) {
-    monBtn.style.display = st.roleCode > 0 ? "inline-block" : "none";
-    monBtn.innerText = st.roleCode === 1 ? "Task Desk" : (st.roleCode === 2 ? "Auditor" : "Monitor");
+    monBtn.style.display = effRole > 0 ? "inline-block" : "none";
+    monBtn.innerText = effRole === 1 ? "Task Desk" : (effRole === 2 ? "Auditor" : "Monitor");
   }
 
   if (hasSyncedOnce) {
@@ -3484,7 +3532,7 @@ function renderHeaderAndDock() {
     mainBtn.innerText = "Switch BNB";
     mainBtn.classList.add("net-state");
     mainBtn.disabled = false;
-    $("phDynamicLine").innerHTML = `Switch wallet to <b>BSC Testnet (97)</b>`;
+    $("phDynamicLine").innerHTML = `Switch wallet to <b>BNB Chain (56)</b>`;
     $("phOpenTxt").innerText = `Chain ${walChain}`;
   } else if (activeRef > 0) {
     mainBtn.innerText = `Card #${activeRef} Live`;
