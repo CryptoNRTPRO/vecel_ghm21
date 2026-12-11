@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id);
 
 const ADDR_USDT       = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT      = "0xe54DbF4fb2Ec339eA93964Cee0c196f4B8ceeA86";
-const ADDR_PROTOCOL   = "0xCBe5E95cE860756e5630252Ad92a86A732e0d11B";
+const ADDR_VAULT      = "0x01ccd09579d76120fFe51164EB12A6710D8BeE05";
+const ADDR_PROTOCOL   = "0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85";
 const ADDR_BRIDGE_SRC = "0xa0528ffC65E899FF8e62a1A331d3A252E81a236c";
 const EXPLORER_BASE   = "https://bscscan.com";
 
@@ -26,12 +26,14 @@ const LOG_RPCS = [
   "https://bsc-dataseed1.defibit.io"
 ];
 
-const MIN_APPROVE_WEI = ethers.parseUnits("220", 18);
+const MIN_APPROVE_WEI = ethers.parseUnits("1000", 18);
+const IDLE_LOGOUT_MS  = 30 * 60 * 1000;
 
 const CACHE_KEY       = "ghm21_cache_c56_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const WAL_KIND_KEY    = "ghm21_wal_kind";
 const WAL_ADDR_KEY    = "ghm21_wal_addr";
 const WAL_MANUAL_OFF  = "ghm21_wal_off";
+const WAL_LAST_ACT_KEY = "ghm21_wal_last_act_ms";
 const SAVED_REF_KEY   = "ghm21_saved_sponsor_ref";
 const TG_MAP_KEY      = "ghm21_alerts_tg_map";
 const LOH_PROF_KEY    = "ghm21_loh_saved_profile";
@@ -42,7 +44,7 @@ const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLo
 const LIVE_LINKS_KEY  = "ghm21_live_links_cfg";
 const PENDING_LOH_KEY = "ghm21_pending_loh_up";
 const LAST_AD_KEY     = "ghm21_saved_last_ad";
-const SNAP_HYDRATE_KEY = "ghm21_snap_v29_c56_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const SNAP_HYDRATE_KEY = "ghm21_snap_v30_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const PLEDGE_KEY_PREF  = "ghm21_pledge_v29_";
 const RANK_SEEN_PREF   = "ghm21_rank_v29_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase() + "_";
 const AD_DWELL_MS     = [4000, 5500, 7000, 9500, 12000];
@@ -54,7 +56,8 @@ const COMP_PRESETS = [
   { mode: 0, freeEntry: false, maxWinners: 3,  title: "7-Day Leader Podium",      directs: 3, vol: 200, promos: 2, p1: 50, p2: 30, p3: 20, hrs: 168 }
 ];
 
-const AD_PLAN_COSTS = ["0.5", "1", "2", "4", "8"];
+let AD_PLAN_COSTS = ["0.50", "1.00", "2.00", "4.00", "8.00"];
+const TASK_SLOT_TITLES = ["", "Task 1 — X (Twitter) Post / Thread", "Task 2 — Facebook Post / Group Share", "Task 3 — Telegram / WhatsApp Share", "Task 4 — TikTok / YouTube Short Video", "Task 5 — P2P Testimonial / Invite"];
 
 const BLOCKED_AD_SHORTENERS = new Set([
   "bit.ly", "www.bit.ly", "tinyurl.com", "www.tinyurl.com", "cutt.ly", "www.cutt.ly",
@@ -92,20 +95,16 @@ const ABI_USDT = [
 ];
 
 const ABI_VAULT = [
-  "error Denied()",
-  "error BadInput()",
-  "error LowPool()",
+  "error Err()",
   "function fundVaultPool(uint8 _poolId, uint256 _amount) external",
   "function isLocked() external view returns (bool)",
   "function getPoolBalance(uint8 _poolId) external view returns (uint256)",
-  "function getVaultBundle(address _u, uint256 _promoLimit, uint256 _adLimit) external view returns (tuple(uint256 burnerReady, uint256 stream1RelayAndFees, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalElasticPaid, uint256 bridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 safetyReserve, uint32 totalPromos, uint32 totalAds) overview, bool locked, tuple(uint32 roundId, bool active, uint8 mode, bool freeEntry, uint32 maxWinners, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 totalPot, uint128 paidPot, uint128 prize1, uint128 prize2, uint128 prize3, address winner1, address winner2, address winner3, uint32 winnersCount, uint32 claimedCount, uint32 entrants, uint40 endsAt) compRound, tuple(uint32 roundId, bool entered, bool claimed, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint32 winRank) compProg, tuple(uint32 id, address author, address verifier, string url, uint32 tipsCount, uint8 status, uint40 submittedAt)[] promos, tuple(uint32 id, address author, string text, string url, uint40 expiresAt, bool active)[] ads)"
+  "function previewUserHub(address _src, address _u) external view returns (tuple(uint256 bridgeRem, uint40 bridgeNext, uint32 taskPts, uint8 lockedSlot, uint40 taskTenthAt, uint128 taskClaimed))",
+  "function getVaultBundle(address _u, uint256 _promoLimit, uint256 _adLimit) external view returns (tuple(uint256 burnerReady, uint256 stream1RelayAndFees, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalElasticPaid, uint256 bridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 taskPool, uint256 safetyReserve, uint32 totalPromos, uint32 totalAds) overview, bool locked, tuple(uint32 roundId, bool active, uint8 mode, bool freeEntry, uint32 maxWinners, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 totalPot, uint128 paidPot, uint128 prize1, uint128 prize2, uint128 prize3, address winner1, address winner2, address winner3, uint32 winnersCount, uint32 claimedCount, uint32 entrants, uint40 endsAt) compRound, tuple(uint32 roundId, bool entered, bool claimed, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint32 winRank) compProg, tuple(uint32 id, address author, address verifier, string url, uint32 tipsCount, uint8 status, uint8 taskSlot, uint40 submittedAt)[] promos, tuple(uint32 id, address author, string text, string url, uint40 expiresAt, bool active)[] ads)"
 ];
 
 const ABI_PROTO = [
   "error Err()",
-  "error Denied()",
-  "error BadInput()",
-  "error LowPool()",
   "function provideHelp(uint256 _phAmount, address _sponsor) external",
   "function recommit1() external",
   "function recommit2() external",
@@ -118,6 +117,7 @@ const ABI_PROTO = [
   "function buyWeekPass() external",
   "function supportProtocol(uint256 _amount) external",
   "function submitTask(string _taskPayload) external",
+  "function claimTaskReward() external",
   "function tipTask(uint32 _taskId) external",
   "function buyAd(uint8 _plan, string _text, string _url) external",
   "function joinComp() external",
@@ -128,13 +128,14 @@ const ABI_PROTO = [
   "function systemSweep() external",
   "function setAuditor(address _auditor) external",
   "function setVerifier(address _v, bool _on) external",
+  "function updatePricing(uint256 _packed) external",
   "function removeAd(uint32 _adId) external",
   "function verifyTask(uint32 _taskId, bool _approved, string _feedback) external",
   "function startComp(tuple(uint8 mode, bool freeEntry, uint32 maxWinners, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 firstPrize, uint128 secondPrize, uint128 thirdPrize, uint40 endsAt) _cfg) external",
   "function endComp() external",
-  "function setBridgeOffsets(bytes4 _sel, uint8 _sp, uint8 _dep, uint8 _rec) external",
+  "function setBridgeOffsets(bytes4 _sel, uint8 _sp, uint8 _dep, uint8 _rec, uint8 _rk) external",
   "function getSingleLineMarketplace(uint256 _limit, address _wallet, uint32 _cardId) external view returns (tuple(uint32 cardId, uint8 round, uint8 memberRank, uint32 memberCircles, address wallet, uint96 phAmount, uint96 paidIn, uint96 targetGh, uint96 receivedGh, uint128 memberTotalPh, uint128 memberTotalGh)[])",
-  "function getDashboardSnapshot(address _u) external view returns (tuple(uint256 totalVolume, uint32 liveCardId, uint32 tailCardId, uint32 cardsCleared, uint32 totalMembers, uint32 totalCircles, uint32 totalManagers, uint256 minAllowedPh, uint256 unlockedMaxPh, uint256 bridgeRemaining, uint40 bridgeNextAt, uint256 currentRecommitBps, uint256 lastActivityTime, bool safetyNetActivated, address opsWallet, address auditorWallet, uint8 roleCode, uint8 recStreak, tuple(address sponsor, bool registered, bool pendingLoh, bool freeCdReady, uint8 rank, uint8 circleRound, uint8 taskStrikes, uint8 fastStreak, uint32 activeCardRef, uint32 completedCircles, uint32 directs, uint32 verifiedPromos, uint40 cooldownUntil, uint40 greenLightUntil, uint40 readySince, uint40 lastTaskAt, uint96 circlePh, uint96 parityPh) member, tuple(uint128 teamVolume, uint128 totalPhPaid, uint128 totalGhReceived, uint128 totalReferralEarned, uint128 bridgeClaimed, uint40 lastManagerClaimAt, uint40 lastGradAt) accounting, bool isCoordinator))",
+  "function getDashboardSnapshot(address _u) external view returns (tuple(uint256 totalVolume, uint32 liveCardId, uint32 tailCardId, uint32 cardsCleared, uint32 totalMembers, uint32 totalCircles, uint32 totalManagers, uint256 minAllowedPh, uint256 unlockedMaxPh, uint256 pricingPacked, uint256 currentRecommitBps, uint256 lastActivityTime, bool safetyNetActivated, address opsWallet, address auditorWallet, uint8 roleCode, uint8 recStreak, tuple(address sponsor, bool registered, bool pendingLoh, bool freeCdReady, bool v3MgrOk, uint8 rank, uint8 circleRound, uint8 taskStrikes, uint8 fastStreak, uint32 activeCardRef, uint32 completedCircles, uint32 directs, uint32 verifiedPromos, uint40 cooldownUntil, uint40 greenLightUntil, uint40 readySince, uint40 lastTaskAt, uint96 circlePh, uint96 parityPh) member, tuple(uint128 teamVolume, uint128 totalPhPaid, uint128 totalGhReceived, uint128 totalReferralEarned, uint128 bridgeClaimed, uint40 lastManagerClaimAt, uint40 lastGradAt, uint40 lastTurnAt, bool gate72Ok) accounting, bool isCoordinator))",
   "event ProvideHelp(address indexed member, uint256 phAmount, uint256 welcomeRebate, uint256 targetGh, uint32 indexed cardId)",
   "event Recommit(address indexed member, uint8 indexed round, uint256 paidTotal, uint256 targetGh, uint32 indexed cardId)",
   "event SingleLinePayout(address indexed recipient, uint256 relayPaid, uint256 vaultTopUp, uint32 indexed cardId)",
@@ -204,6 +205,12 @@ let st = {
   bridgeSrc: ADDR_BRIDGE_SRC,
   bridgeRem: 0,
   bridgeNextAt: 0,
+  taskPoints: 0,
+  lockedTaskSlot: 0,
+  taskTenthAt: 0,
+  totalTaskClaimed: 0,
+  taskReward10: 1.00,
+  adCosts: ["0.50", "1.00", "2.00", "4.00", "8.00"],
   recStreak: 0,
   protoUsdtBal: 0,
   roleCode: 0,
@@ -252,9 +259,87 @@ function syncStaticAddressLinks() {
   }
 }
 
+const COPY_SVG_HTML = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg>';
+
 function miniCopyBtnHtml(addr) {
   if (!addr || addr === ethers.ZeroAddress || addr.length < 10) return "";
-  return `<button type="button" class="copy-ic sm-cp" onclick="event.stopPropagation();copyTxt('${addr}', this)" title="Copy ${addr}">&#10697;</button>`;
+  return `<button type="button" class="copy-ic sm-cp" onclick="event.stopPropagation();copyTxt('${addr}', this)" title="Copy ${addr}">${COPY_SVG_HTML}</button>`;
+}
+
+function unpackPricingWord(packedRaw) {
+  try {
+    const p = BigInt(packedRaw || 0);
+    if (p === 0n) return;
+    const mask = 0xFFFFFFFFn;
+    const nextAds = [];
+    for (let i = 0; i < 5; i++) {
+      const cents = Number((p >> BigInt(i * 32)) & mask);
+      nextAds.push(cents >= 10 ? (cents / 100).toFixed(cents % 10 === 0 && cents % 100 === 0 ? 2 : 2) : AD_PLAN_COSTS[i]);
+    }
+    const tCents = Number((p >> 160n) & mask);
+    st.adCosts = nextAds;
+    AD_PLAN_COSTS = nextAds;
+    if (tCents >= 10) st.taskReward10 = tCents / 100;
+  } catch {}
+}
+
+function syncDynamicPricingDOM() {
+  const c = st.adCosts || AD_PLAN_COSTS;
+  if ($("spotBuyBtn")) $("spotBuyBtn").innerText = `+Ad $${Number(c[0]).toFixed(2)}`;
+  const sel = $("adPlanSel");
+  if (sel && sel.options && sel.options.length >= 5) {
+    const labels = [
+      `2 Hours — $${Number(c[0]).toFixed(2)} USDT (4s Turn • Soft Glow)`,
+      `6 Hours — $${Number(c[1]).toFixed(2)} USDT (5.5s Turn • Cyan Glow)`,
+      `24 Hours — $${Number(c[2]).toFixed(2)} USDT (7s Turn • Emerald Shimmer)`,
+      `3 Days — $${Number(c[3]).toFixed(2)} USDT (9.5s Turn • Dual Sweep + Pin)`,
+      `7 Days VIP — $${Number(c[4]).toFixed(2)} USDT (12s Turn • Gold Sweep + Pin)`
+    ];
+    for (let i = 0; i < 5; i++) sel.options[i].text = labels[i];
+  }
+  if ($("tskRewardRateTxt")) $("tskRewardRateTxt").innerText = `$${Number(st.taskReward10 || 1).toFixed(2)}`;
+  if ($("monPricingStatTxt")) $("monPricingStatTxt").innerText = `$${Number(st.taskReward10 || 1).toFixed(2)} / $${Number(c[0]).toFixed(2)}`;
+  for (let i = 0; i < 5; i++) {
+    const inp = $("cfgAdP" + i);
+    if (inp && document.activeElement !== inp && !inp.dataset.dirty) inp.value = Number(c[i]).toFixed(2);
+  }
+  const tInp = $("cfgTaskR10");
+  if (tInp && document.activeElement !== tInp && !tInp.dataset.dirty) tInp.value = Number(st.taskReward10 || 1).toFixed(2);
+}
+
+let lastActWriteMs = 0;
+function markUserActiveNow() {
+  const nowMs = Date.now();
+  if (nowMs - lastActWriteMs > 8000) {
+    lastActWriteMs = nowMs;
+    try { localStorage.setItem(WAL_LAST_ACT_KEY, String(nowMs)); } catch {}
+  }
+}
+
+function isSessionExpiredByIdle() {
+  try {
+    const lastMs = Number(localStorage.getItem(WAL_LAST_ACT_KEY) || "0");
+    if (lastMs > 0 && (Date.now() - lastMs) > IDLE_LOGOUT_MS) return true;
+  } catch {}
+  return false;
+}
+
+function silentAutoLogoutSession() {
+  if (!userAddr && !rawWal) return;
+  userAddr = null;
+  rawWal = null;
+  walChain = null;
+  st.roleCode = 0;
+  st.usdtBal = 0;
+  st.mem = null;
+  st.acc = null;
+  st.bridgeRem = 0;
+  st.taskPoints = 0;
+  st.lockedTaskSlot = 0;
+  try {
+    localStorage.removeItem(WAL_ADDR_KEY);
+  } catch {}
+  renderAll();
 }
 
 function copySponsorAddr(btn) {
@@ -409,8 +494,14 @@ function saveSnapshotHydration() {
       userWallet: userAddr ? userAddr.toLowerCase() : "",
       roleCode: st.roleCode,
       usdtBal: st.usdtBal,
+      adCosts: st.adCosts,
+      taskReward10: st.taskReward10,
       bridgeRem: st.bridgeRem,
       bridgeNextAt: st.bridgeNextAt,
+      taskPoints: st.taskPoints,
+      lockedTaskSlot: st.lockedTaskSlot,
+      taskTenthAt: st.taskTenthAt,
+      totalTaskClaimed: st.totalTaskClaimed,
       mem: serializeBigObj(st.mem),
       acc: serializeBigObj(st.acc),
       myOnChainCards: (st.myOnChainCards || []).slice(0, 25)
@@ -448,13 +539,22 @@ function hydrateSnapshot0ms() {
     if (Array.isArray(p.ads)) st.ads = p.ads;
     if (Array.isArray(p.promos)) st.promos = p.promos;
     if (p.compRound) st.compRound = p.compRound;
+    if (Array.isArray(p.adCosts) && p.adCosts.length === 5) {
+      st.adCosts = p.adCosts;
+      AD_PLAN_COSTS = p.adCosts;
+    }
+    if (p.taskReward10) st.taskReward10 = Number(p.taskReward10);
 
-    const savedWal = (localStorage.getItem(WAL_ADDR_KEY) || "").toLowerCase();
+    const savedWal = isSessionExpiredByIdle() ? "" : (localStorage.getItem(WAL_ADDR_KEY) || "").toLowerCase();
     if (savedWal && localStorage.getItem(WAL_MANUAL_OFF) !== "1" && p.userWallet === savedWal) {
       st.roleCode = Number(p.roleCode || 0);
       st.usdtBal = Number(p.usdtBal || 0);
       st.bridgeRem = Number(p.bridgeRem || 0);
       st.bridgeNextAt = Number(p.bridgeNextAt || 0);
+      st.taskPoints = Number(p.taskPoints || 0);
+      st.lockedTaskSlot = Number(p.lockedTaskSlot || 0);
+      st.taskTenthAt = Number(p.taskTenthAt || 0);
+      st.totalTaskClaimed = Number(p.totalTaskClaimed || 0);
       if (p.mem) st.mem = p.mem;
       if (p.acc) st.acc = p.acc;
       if (Array.isArray(p.myOnChainCards)) st.myOnChainCards = p.myOnChainCards;
@@ -1277,12 +1377,78 @@ function escapeHtml(s) {
 }
 
 function parseTaskPayload(raw) {
-  const str = String(raw || "");
+  let str = String(raw || "");
+  let slot = 0;
+  const sm = str.match(/^#T([1-5]):/i);
+  if (sm) {
+    slot = Number(sm[1]);
+    str = str.slice(4);
+  }
   const parts = str.split("|");
   return {
+    slot,
     postUrl: parts[0] || str,
     mediaUrl: parts[1] || ""
   };
+}
+
+function isPointTaskTurnNow() {
+  const m = st.mem;
+  if (!m || !m.registered) return true;
+  const lastAt = Number(m.lastTaskAt || 0);
+  const now = Math.floor(Date.now() / 1000);
+  return lastAt === 0 || now >= lastAt + 24 * 3600;
+}
+
+function syncTaskRotationSelectDOM() {
+  const sel = $("promoSlotSel");
+  if (!sel) return;
+  const ptTurn = isPointTaskTurnNow();
+  const locked = Number(st.lockedTaskSlot || 0);
+  const now = Math.floor(Date.now() / 1000);
+  const lastAt = st.mem ? Number(st.mem.lastTaskAt || 0) : 0;
+
+  for (let i = 0; i < sel.options.length; i++) {
+    const opt = sel.options[i];
+    const sNum = Number(opt.value);
+    const baseTitle = TASK_SLOT_TITLES[sNum] || `Task ${sNum}`;
+    if (ptTurn && locked === sNum) {
+      opt.disabled = true;
+      opt.text = `🔒 ${baseTitle} (Completed Last Turn — Rotate Today)`;
+    } else if (!ptTurn) {
+      opt.disabled = false;
+      opt.text = `${baseTitle} (Charity Mode • $1 Tips)`;
+    } else {
+      opt.disabled = false;
+      opt.text = `${baseTitle} (+1 Pt & +24h Active)`;
+    }
+  }
+
+  if (ptTurn && locked > 0 && Number(sel.value) === locked) {
+    const nextOpen = (locked % 5) + 1;
+    sel.value = String(nextOpen);
+  }
+
+  if ($("tskTurnHdrTxt")) {
+    $("tskTurnHdrTxt").innerText = ptTurn
+      ? "Compulsory 24h Task (+1 Pt & +24h Green Light)"
+      : "Charity / Boost Mode (Open for $1 Peer Tips • 0 Pts)";
+  }
+  if ($("tskRotationHint")) {
+    if (ptTurn) {
+      $("tskRotationHint").innerText = locked > 0
+        ? `Task ${locked} is locked from your last point turn — pick any of the other 4 tasks for +1 Pt & +24h Green Light!`
+        : "Pick any Task (1–5) to earn +1 Task Point & +24h Green Light for Matrix bonuses!";
+    } else {
+      const remS = Math.max(0, (lastAt + 24 * 3600) - now);
+      const rh = Math.floor(remS / 3600), rm = Math.floor((remS % 3600) / 60);
+      $("tskRotationHint").innerText = `Next +1 Pt / +24h turn opens in ${rh}h ${rm}m. Any extra task submitted right now shares for Charity & $1 peer tips!`;
+    }
+  }
+}
+
+function onTaskSlotChange() {
+  syncTaskRotationSelectDOM();
 }
 
 function isDeepPostLink(rawUrl) {
@@ -1630,14 +1796,17 @@ function openMod(id) {
     loadPersonalHistory();
   }
   if (id === "lohModal") prepareLohModal();
-  if (id === "adModal") { setModalStatus("adModalStatus", ""); prepareAdModal(); }
-  if (id === "tasksModal") setModalStatus("taskModalStatus", "");
+  if (id === "adModal") { setModalStatus("adModalStatus", ""); syncDynamicPricingDOM(); prepareAdModal(); }
+  if (id === "tasksModal") { setModalStatus("taskModalStatus", ""); syncTaskRotationSelectDOM(); }
   if (id === "monitorModal") {
     populateMonitorLinksInputs();
+    syncDynamicPricingDOM();
     renderVerifierChips();
   }
   if (id === "walletModal") {
+    try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch {}
     refreshDetectedWalletBadges();
+    setTimeout(() => refreshDetectedWalletBadges(), 350);
     $("walSessionBox").style.display = userAddr ? "flex" : "none";
     if ($("walModalAddr")) $("walModalAddr").innerText = userAddr ? sAddr(userAddr) : "—";
   }
@@ -1687,9 +1856,14 @@ async function startSelectedCompTx(btn) {
 function copyTxt(t, b) {
   if (navigator.clipboard) navigator.clipboard.writeText(t);
   if (b && b.tagName === "BUTTON") {
-    const o = b.innerText;
+    if (!b.dataset.origHtml) b.dataset.origHtml = b.innerHTML;
     b.innerText = "✓";
-    setTimeout(() => b.innerText = o, 900);
+    setTimeout(() => {
+      if (b.dataset.origHtml) {
+        b.innerHTML = b.dataset.origHtml;
+        delete b.dataset.origHtml;
+      }
+    }, 900);
   } else {
     toast("Copied: " + sAddr(t));
   }
@@ -1712,13 +1886,28 @@ try {
   window.addEventListener("eip6963:announceProvider", ev => {
     if (ev?.detail?.provider && !eip6963Providers.some(x => x.provider === ev.detail.provider)) {
       eip6963Providers.push(ev.detail);
+      if ($("walletModal")?.style.display === "flex") refreshDetectedWalletBadges();
     }
   });
+  window.addEventListener("ethereum#initialized", () => {
+    try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch {}
+    if ($("walletModal")?.style.display === "flex") refreshDetectedWalletBadges();
+  }, { once: true });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
 } catch {}
 
+function shuffleArrayCopy(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 async function raceFastestRpc(urlList, testFn) {
-  const probes = urlList.map(async u => {
+  const shuffled = shuffleArrayCopy(urlList);
+  const probes = shuffled.map(async u => {
     const p = new ethers.JsonRpcProvider(u, CHAIN_ID, { staticNetwork: true, batchMaxCount: 1 });
     const ok = await Promise.race([
       testFn(p),
@@ -1753,71 +1942,112 @@ async function getLogReader() {
   return logProv;
 }
 
+function isEip1193(obj) {
+  return Boolean(obj && typeof obj.request === "function");
+}
+
 function findSpecificProvider(kind) {
   if (eip6963Providers.length) {
     const match6963 = eip6963Providers.find(d => {
       const n = `${d.info?.name || ""} ${d.info?.rdns || ""}`.toLowerCase();
-      if (kind === "tokenpocket") return n.includes("tokenpocket");
+      if (kind === "tokenpocket") return n.includes("tokenpocket") || n.includes("tp");
       if (kind === "trust") return n.includes("trust");
       if (kind === "safepal") return n.includes("safepal");
       if (kind === "okx") return n.includes("okx") || n.includes("okex");
       if (kind === "binance") return n.includes("binance");
       if (kind === "imtoken") return n.includes("imtoken");
-      if (kind === "metamask") return n.includes("metamask") || n.includes("rabby") || n.includes("brave") || n.includes("opera");
+      if (kind === "metamask") return n.includes("metamask") || n.includes("rabby") || n.includes("brave") || n.includes("opera") || n.includes("frame");
       return false;
     });
-    if (match6963?.provider) return match6963.provider;
+    if (isEip1193(match6963?.provider)) return match6963.provider;
   }
+
+  const provArr = Array.isArray(window.ethereum?.providers) ? window.ethereum.providers : [];
+
   if (kind === "tokenpocket") {
-    if (window.tokenpocket?.ethereum) return window.tokenpocket.ethereum;
-    if (window.ethereum?.isTokenPocket) return window.ethereum;
+    if (isEip1193(window.tokenpocket?.ethereum)) return window.tokenpocket.ethereum;
+    if (isEip1193(window.tokenpocket)) return window.tokenpocket;
+    if (isEip1193(window.tp?.ethereum)) return window.tp.ethereum;
+    const hit = provArr.find(p => isEip1193(p) && (p.isTokenPocket || p.isTP));
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && (window.ethereum.isTokenPocket || window.ethereum.isTP)) return window.ethereum;
   }
   if (kind === "trust") {
-    if (window.trustwallet) return window.trustwallet;
-    if (window.ethereum?.isTrust || window.ethereum?.isTrustWallet) return window.ethereum;
+    if (isEip1193(window.trustwallet?.Provider)) return window.trustwallet.Provider;
+    if (isEip1193(window.trustwallet?.ethereum)) return window.trustwallet.ethereum;
+    if (isEip1193(window.trustwallet)) return window.trustwallet;
+    const hit = provArr.find(p => isEip1193(p) && (p.isTrust || p.isTrustWallet));
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && (window.ethereum.isTrust || window.ethereum.isTrustWallet)) return window.ethereum;
   }
   if (kind === "safepal") {
-    if (window.safepalProvider) return window.safepalProvider;
-    if (window.ethereum?.isSafePal) return window.ethereum;
+    if (isEip1193(window.safepalProvider)) return window.safepalProvider;
+    if (isEip1193(window.safepal?.ethereum)) return window.safepal.ethereum;
+    const hit = provArr.find(p => isEip1193(p) && p.isSafePal);
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && window.ethereum.isSafePal) return window.ethereum;
   }
   if (kind === "okx") {
-    if (window.okxwallet) return window.okxwallet;
-    if (window.ethereum?.isOkxWallet || window.ethereum?.isOKExWallet) return window.ethereum;
+    if (isEip1193(window.okxwallet)) return window.okxwallet;
+    if (isEip1193(window.okexchain)) return window.okexchain;
+    const hit = provArr.find(p => isEip1193(p) && (p.isOkxWallet || p.isOKExWallet));
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && (window.ethereum.isOkxWallet || window.ethereum.isOKExWallet)) return window.ethereum;
   }
   if (kind === "binance") {
-    if (window.binancew3w?.ethereum) return window.binancew3w.ethereum;
-    if (window.BinanceChain) return window.BinanceChain;
-    if (window.ethereum?.isBinance) return window.ethereum;
+    if (isEip1193(window.binancew3w?.ethereum)) return window.binancew3w.ethereum;
+    if (isEip1193(window.BinanceChain)) return window.BinanceChain;
+    const hit = provArr.find(p => isEip1193(p) && p.isBinance);
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && window.ethereum.isBinance) return window.ethereum;
   }
   if (kind === "imtoken") {
-    if (window.imToken) return window.ethereum || window.imToken;
-    if (window.ethereum?.isImToken) return window.ethereum;
+    if (isEip1193(window.imToken)) return window.imToken;
+    const hit = provArr.find(p => isEip1193(p) && p.isImToken);
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && (window.ethereum.isImToken || window.imToken)) return window.ethereum;
   }
   if (kind === "metamask") {
-    if (window.ethereum?.providers?.length) {
-      const mm = window.ethereum.providers.find(p => (p.isMetaMask || p.isRabby || p.isBraveWallet || p.isOpera) && !p.isTokenPocket);
-      if (mm) return mm;
+    if (isEip1193(window.rabby)) return window.rabby;
+    const hit = provArr.find(p => isEip1193(p) && (p.isMetaMask || p.isRabby || p.isBraveWallet || p.isOpera) && !p.isTokenPocket);
+    if (hit) return hit;
+    if (isEip1193(window.ethereum) && (window.ethereum.isMetaMask || window.ethereum.isRabby || window.ethereum.isBraveWallet || window.ethereum.isOpera || navigator.userAgent.includes("OPR/") || navigator.userAgent.includes("Edg/"))) {
+      return window.ethereum;
     }
-    if (window.ethereum?.isMetaMask || window.ethereum?.isRabby || window.ethereum?.isBraveWallet || window.ethereum?.isOpera || navigator.userAgent.includes("OPR/")) {
-      if (window.ethereum) return window.ethereum;
-    }
-  }
-  if (window.ethereum?.providers?.length) {
-    if (kind === "tokenpocket") return window.ethereum.providers.find(p => p.isTokenPocket) || null;
-    if (kind === "trust") return window.ethereum.providers.find(p => p.isTrust || p.isTrustWallet) || null;
-    if (kind === "safepal") return window.ethereum.providers.find(p => p.isSafePal) || null;
-    if (kind === "okx") return window.ethereum.providers.find(p => p.isOkxWallet || p.isOKExWallet) || null;
-    if (kind === "binance") return window.ethereum.providers.find(p => p.isBinance) || null;
-    if (kind === "imtoken") return window.ethereum.providers.find(p => p.isImToken) || null;
   }
   return null;
 }
 
 function getAnyActiveProvider() {
-  if (rawWal) return rawWal;
-  if (eip6963Providers.length && eip6963Providers[0]?.provider) return eip6963Providers[0].provider;
-  if (window.ethereum?.providers?.length) return window.ethereum.providers[0];
-  return window.tokenpocket?.ethereum || window.trustwallet || window.safepalProvider || window.okxwallet || window.binancew3w?.ethereum || window.ethereum || null;
+  if (isEip1193(rawWal)) return rawWal;
+  if (eip6963Providers.length && isEip1193(eip6963Providers[0]?.provider)) return eip6963Providers[0].provider;
+  if (Array.isArray(window.ethereum?.providers) && isEip1193(window.ethereum.providers[0])) return window.ethereum.providers[0];
+  const candidates = [
+    window.tokenpocket?.ethereum,
+    window.tokenpocket,
+    window.trustwallet?.Provider,
+    window.trustwallet,
+    window.safepalProvider,
+    window.okxwallet,
+    window.binancew3w?.ethereum,
+    window.BinanceChain,
+    window.rabby,
+    window.ethereum
+  ];
+  return candidates.find(isEip1193) || null;
+}
+
+async function awaitProviderInjection(kind, maxWaitMs = 850) {
+  let p = findSpecificProvider(kind) || (!isMobileDevice() ? getAnyActiveProvider() : null);
+  if (p) return p;
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch {}
+    await new Promise(r => setTimeout(r, 85));
+    p = findSpecificProvider(kind) || (!isMobileDevice() ? getAnyActiveProvider() : null);
+    if (p) return p;
+  }
+  return null;
 }
 
 function buildDappTargetUrlWithRef() {
@@ -1928,10 +2158,38 @@ function bindProviderEvents(p) {
   });
 }
 
+async function checkWalletSessionAlive() {
+  if (!userAddr) return false;
+  if (isSessionExpiredByIdle()) {
+    silentAutoLogoutSession();
+    return false;
+  }
+  if (rawWal && isEip1193(rawWal)) {
+    try {
+      const accs = await rawWal.request({ method: "eth_accounts" });
+      if (!accs || accs.length === 0) {
+        silentAutoLogoutSession();
+        return false;
+      }
+      const cur = ethers.getAddress(accs[0]);
+      if (cur.toLowerCase() !== userAddr.toLowerCase()) {
+        userAddr = cur;
+        try { localStorage.setItem(WAL_ADDR_KEY, userAddr); } catch {}
+      }
+      return true;
+    } catch {}
+  }
+  return true;
+}
+
 async function trySilentWalletRestore() {
   try {
     try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch {}
     if (localStorage.getItem(WAL_MANUAL_OFF) === "1") return false;
+    if (isSessionExpiredByIdle()) {
+      try { localStorage.removeItem(WAL_ADDR_KEY); } catch {}
+      return false;
+    }
     const savedAddr = localStorage.getItem(WAL_ADDR_KEY) || "";
     const p = await findConnectedProviderMatching(savedAddr);
     if (!p) return false;
@@ -1943,11 +2201,14 @@ async function trySilentWalletRestore() {
       userAddr = ethers.getAddress(match || accs[0]);
       walChain = await getWalChain(p);
       localStorage.setItem(WAL_ADDR_KEY, userAddr);
+      markUserActiveNow();
       bindProviderEvents(p);
       captureAndResolveSponsor();
       renderHeaderAndDock();
       checkWalletPledgeGate();
       return true;
+    } else if (savedAddr) {
+      try { localStorage.removeItem(WAL_ADDR_KEY); } catch {}
     }
   } catch {}
   return false;
@@ -1979,14 +2240,13 @@ async function switchChain() {
 }
 
 async function connectWal(kind) {
-  try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch {}
-  const exactP = findSpecificProvider(kind);
-  const p = exactP || (!isMobileDevice() ? getAnyActiveProvider() : null);
+  markUserActiveNow();
+  const p = await awaitProviderInjection(kind, 850);
   if (!p) {
     if (isMobileDevice() && openMobileWalletDeepLink(kind)) {
       return;
     }
-    toast("No Web3 wallet detected in this browser. Install or open inside MetaMask, Trust, TokenPocket, SafePal, OKX, Binance Web3, or imToken.", true);
+    toast("Wallet extension not injected into this tab yet. If TokenPocket / MetaMask is installed in Edge or Chrome, click its toolbar icon once (set Site Access to 'On all sites'), unlock it, and refresh this page.", true);
     return;
   }
   try {
@@ -2000,12 +2260,13 @@ async function connectWal(kind) {
       localStorage.setItem(WAL_ADDR_KEY, userAddr);
       localStorage.removeItem(WAL_MANUAL_OFF);
     } catch {}
+    markUserActiveNow();
     bindProviderEvents(p);
     captureAndResolveSponsor();
     closeMod("walletModal");
     renderHeaderAndDock();
     checkWalletPledgeGate();
-    if (walChain !== CHAIN_ID) switchChain();
+    if (walChain !== CHAIN_ID) await switchChain();
     refreshAll();
     sendAlertsNotification("LOGIN", `🔐 Wallet Connected: <code>${sAddr(userAddr)}</code> on BNB Smart Chain.`);
   } catch (e) {
@@ -2060,28 +2321,163 @@ async function getSignerVerified() {
 }
 
 async function ensureCycleApprove(signer, spender, reqWei, onStatusCb) {
+  markUserActiveNow();
   const rp = await getReader();
   const uRead = new ethers.Contract(ADDR_USDT, ABI_USDT, rp);
   const cur = await uRead.allowance(userAddr, spender);
   if (cur < reqWei) {
-    const cycleScaled = (reqWei * 22n) / 10n;
+    const cycleScaled = (reqWei * 30n) / 10n;
     const approveAmt = cycleScaled > MIN_APPROVE_WEI ? cycleScaled : MIN_APPROVE_WEI;
-    if (onStatusCb) onStatusCb("Approving...", "Confirm bounded USDT cycle approval in wallet...");
+    if (onStatusCb) onStatusCb("Approving...", "Confirm USDT cycle approval in wallet...");
     const uWrite = new ethers.Contract(ADDR_USDT, ABI_USDT, signer);
-    const tx = await uWrite.approve(spender, approveAmt);
+    let tx;
+    try {
+      tx = await uWrite.approve(spender, approveAmt);
+    } catch (e) {
+      if (String(e?.message || "").includes("missing revert data")) {
+        tx = await uWrite.approve(spender, approveAmt, { gasLimit: 90000n });
+      } else throw e;
+    }
     if (onStatusCb) onStatusCb("Syncing...", "Waiting for USDT approval confirmation...");
     await tx.wait();
+    for (let w = 0; w < 5; w++) {
+      try {
+        const chk = await uRead.allowance(userAddr, spender);
+        if (chk >= reqWei) break;
+      } catch {}
+      await new Promise(r => setTimeout(r, 450));
+    }
   }
 }
 
+const SAFE_FALLBACK_GAS = {
+  provideHelp: 420000n,
+  recommit1: 360000n,
+  recommit2: 360000n,
+  loh: 140000n,
+  skipLoh: 220000n,
+  skipCooldown: 220000n,
+  skipAll: 260000n,
+  reactivate: 220000n,
+  buyPass: 220000n,
+  buyWeekPass: 220000n,
+  supportProtocol: 220000n,
+  submitTask: 320000n,
+  claimTaskReward: 240000n,
+  tipTask: 240000n,
+  buyAd: 300000n,
+  joinComp: 300000n,
+  claimPrize: 250000n,
+  claimManager: 260000n,
+  claimBridge: 280000n,
+  sweepVault: 180000n,
+  systemSweep: 280000n,
+  setAuditor: 120000n,
+  setVerifier: 120000n,
+  updatePricing: 140000n,
+  removeAd: 160000n,
+  startComp: 320000n,
+  endComp: 220000n,
+  verifyTask: 260000n
+};
+
+function diagnoseProtoRevertHuman(fnName) {
+  const now = Math.floor(Date.now() / 1000);
+  const m = st.mem;
+  if (!st.vaultLocked) return `Vault lock pending — call lockProtocolPermanently(${sAddr(ADDR_PROTOCOL)}) on Vault first.`;
+  if (fnName === "joinComp") {
+    if (!m?.registered) return "Complete your first Round 1 Provide Help ($20+) to register before joining a Competition.";
+    if (!st.compRound || !st.compRound.active || Number(st.compRound.endsAt) <= now) return "No active Competition round is open right now (click Start in Monitor first).";
+    if (st.compProg && Number(st.compProg.roundId) === Number(st.compRound.roundId) && st.compProg.entered) return `You have already joined Competition Round #${Number(st.compRound.roundId)}.`;
+    if (Number(st.compRound.mode) === 2 && now + 1800 >= Number(st.compRound.endsAt)) return "Unlimited Rally entries close 30 minutes before the timer ends.";
+    if (Number(st.compRound.mode) < 2 && Number(st.compRound.winnersCount) >= Number(st.compRound.maxWinners)) return "All winning spots for this round have already been filled.";
+  }
+  if (fnName === "claimPrize") {
+    return "Prize is not claimable yet (verify 30m task audit buffer, active 14d V3 circle, or wait for Unlimited round timer to end).";
+  }
+  if (fnName === "claimTaskReward") {
+    const tPool = st.vault ? numU(st.vault.taskPool) : 0;
+    if (st.taskPoints < 10) return `Collect 10 Task Points first (currently ${st.taskPoints}/10).`;
+    if (tPool < 1) return "Task Rewards Vault currently holds less than $1.00 — awaiting Task Vault refill.";
+    if (m && Number(m.taskStrikes) > 0) return "Task claim blocked due to task verification strikes on this wallet.";
+    if (st.taskTenthAt > 0 && now < st.taskTenthAt + 86400) return "24-hour audit maturity window is still active on your 10th Task Point.";
+    return "Ensure you have an active circle (or PH/Recommit within the last 14 days) and no overdue LOH.";
+  }
+  if (fnName === "claimManager") {
+    if (!m || Number(m.rank) < 3) return "Reach Manager (Rank 3) to claim from the 24h Daily Manager Pool.";
+    if (!m.v3MgrOk) return "Your V2 Manager badge & L1–L5 Matrix are active! Complete V3 Manager qualification (21 V3 Directs, $20,000 V3 Team Vol, 21 V3 Tasks) to unlock Daily Manager Pool claims.";
+    if (Number(m.greenLightUntil) < now) return "Your Green Light is expired — complete a 24h Task or activate a Pass first.";
+    const mPool = st.vault ? numU(st.vault.mgrPool) : 0;
+    if (mPool < 1) return "Manager Pool requires at least $1.00 USDT to claim.";
+    return "You already claimed from the Manager Pool within the last 24 hours (or hit your 2.5x passive cap).";
+  }
+  if (fnName === "skipLoh" && !m?.pendingLoh) return "No pending Letter of Happiness on this wallet.";
+  if (fnName === "skipCooldown") {
+    if (m?.pendingLoh) return "Clear your Letter of Happiness first (or tap ⚡ $1.50 All).";
+    if (!m || Number(m.cooldownUntil) <= now) return "Your cooldown timer has already finished!";
+  }
+  if (fnName === "skipAll" && !m?.pendingLoh && (!m || Number(m.cooldownUntil) <= now)) {
+    return "Both LOH and cooldown are already clear — you are ready for your next round!";
+  }
+  if (fnName === "submitTask") {
+    return "Task blocked: verify your post URL is unique across all wallets and you rotated to an unlocked Task slot (1–5).";
+  }
+  if (m?.pendingLoh && ["provideHelp", "recommit1", "recommit2"].includes(fnName)) {
+    return "Submit your Letter of Happiness first ($0 Free, $1 Skip, or $1.50 All).";
+  }
+  if (m && Number(m.cooldownUntil) > now && ["provideHelp", "recommit1", "recommit2"].includes(fnName)) {
+    return "Cooldown timer is active (wait for timer or tap Skip $1).";
+  }
+  if (isZombieDormant(m, now) && ["recommit1", "recommit2"].includes(fnName)) {
+    return "Circle was idle >72 hours — tap Unlock ($1 to Vault) first.";
+  }
+  if (m && Number(m.activeCardRef) > 0 && ["provideHelp", "recommit1", "recommit2"].includes(fnName)) {
+    return `Card #${Number(m.activeCardRef)} is currently active on the board.`;
+  }
+  return "";
+}
+
 async function preSimProto(signer, fnName, args = []) {
-  const proto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, signer);
-  await proto[fnName].staticCall(...args);
-  return proto;
+  markUserActiveNow();
+  const rp = await getReader();
+  const iface = new ethers.Interface(ABI_PROTO);
+  const data = iface.encodeFunctionData(fnName, args);
+
+  try {
+    await rp.call({ to: ADDR_PROTOCOL, from: userAddr, data });
+  } catch (simErr) {
+    await refreshAll();
+    const human = diagnoseProtoRevertHuman(fnName);
+    if (human) throw new Error(human);
+    throw simErr;
+  }
+
+  const rawProto = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, signer);
+  return new Proxy(rawProto, {
+    get(target, prop) {
+      if (prop === fnName) {
+        return async (...callArgs) => {
+          try {
+            const est = await target[fnName].estimateGas(...callArgs);
+            const padded = (est * 125n) / 100n;
+            return await target[fnName](...callArgs, { gasLimit: padded });
+          } catch (estErr) {
+            const msg = String(estErr?.shortMessage || estErr?.message || estErr);
+            if (msg.includes("user rejected") || msg.includes("User denied") || msg.includes("ACTION_REJECTED")) {
+              throw estErr;
+            }
+            const safeGas = SAFE_FALLBACK_GAS[fnName] || 300000n;
+            return await target[fnName](...callArgs, { gasLimit: safeGas });
+          }
+        };
+      }
+      return target[prop];
+    }
+  });
 }
 
 function isZombieDormant(m, nowSec) {
-  if (!m) return false;
+  if (!m || st.acc?.gate72Ok) return false;
   const cRnd = Number(m.circleRound);
   if ((cRnd !== 1 && cRnd !== 2) || Number(m.activeCardRef) > 0 || m.pendingLoh) return false;
   const rdy = Number(m.readySince || 0);
@@ -2238,6 +2634,7 @@ async function refreshAll() {
     if (queriedUser) {
       calls.push(usdt.balanceOf(queriedUser));
       calls.push(proto.getSingleLineMarketplace(45, queriedUser, 0));
+      calls.push(vault.previewUserHub(ADDR_BRIDGE_SRC, queriedUser));
     }
 
     const results = await Promise.allSettled(calls);
@@ -2249,6 +2646,7 @@ async function refreshAll() {
     const pBalWei  = val(3);
     const uBalWei  = queriedUser ? val(4) : null;
     const myCards  = queriedUser ? val(5) : null;
+    const uHub     = queriedUser ? val(6) : null;
     const userChangedMidFlight = (userAddr || "") !== (queriedUser || "");
     if (userChangedMidFlight) pendingRefresh = true;
 
@@ -2292,8 +2690,7 @@ async function refreshAll() {
       st.totalManagers = Math.max(1, Number(snap.totalManagers || 1));
       st.minPh = 20;
       st.maxPh = Math.max(100, Math.round(numU(snap.unlockedMaxPh)));
-      st.bridgeRem = numU(snap.bridgeRemaining);
-      st.bridgeNextAt = Number(snap.bridgeNextAt || 0);
+      unpackPricingWord(snap.pricingPacked);
       st.recStreak = Number(snap.recStreak || 0);
       st.minNextRelay = 0;
       st.recommitBps = Number(snap.currentRecommitBps) || 7000;
@@ -2319,6 +2716,14 @@ async function refreshAll() {
     if (!userChangedMidFlight) {
       if (uBalWei !== null) st.usdtBal = numU(uBalWei);
       if (myCards) st.myOnChainCards = Array.from(myCards).map(cr => mapCardRecord(cr));
+      if (uHub) {
+        st.bridgeRem = numU(uHub.bridgeRem);
+        st.bridgeNextAt = Number(uHub.bridgeNext || 0);
+        st.taskPoints = Number(uHub.taskPts || 0);
+        st.lockedTaskSlot = Number(uHub.lockedSlot || 0);
+        st.taskTenthAt = Number(uHub.taskTenthAt || 0);
+        st.totalTaskClaimed = numU(uHub.taskClaimed);
+      }
     }
 
     let rankUpPayload = null;
@@ -2469,7 +2874,7 @@ async function syncPersonalHistoryLogs() {
         } else if (p.name === "PoolClaimed" && p.args.member.toLowerCase() === uLow) {
           const kd = Number(p.args.kind);
           const cAmt = numU(p.args.amount);
-          const names = { 1: "Manager Daily Pool", 2: "Loyalty Bridge Claim", 4: "90d System Sweep", 5: "Competition Prize" };
+          const names = { 1: "Manager Daily Pool", 2: "Loyalty Bridge Claim", 3: "10-Point Task Vault Claim", 4: "90d System Sweep", 5: "Competition Prize" };
           uStore.items[k] = { kind: "CLAIM", blk: lg.blockNumber, idx, hash: lg.transactionHash, amt: 0, lbl: names[kd] || "Pool Claim", val: `+$${cAmt.toFixed(2)}`, cls: "gold" };
         }
       });
@@ -2901,12 +3306,16 @@ async function submitPromoTx(btn) {
     return;
   }
 
+  const chosenSlot = Math.max(1, Math.min(5, Number($("promoSlotSel")?.value || 1)));
   const now = Math.floor(Date.now() / 1000);
   const lastT = Number(st.mem.lastTaskAt || 0);
-  const isCommunityBoost = (lastT > 0 && now < lastT + 20 * 3600);
+  const isCommunityBoost = (lastT > 0 && now < lastT + 24 * 3600);
+  if (!isCommunityBoost && st.lockedTaskSlot > 0 && chosenSlot === st.lockedTaskSlot) {
+    return toast(`Task ${chosenSlot} was completed on your last 24h point turn and is locked — pick any of the other 4 Tasks to rotate!`, true);
+  }
   if (isCommunityBoost) {
-    const remH = Math.ceil((lastT + 20 * 3600 - now) / 3600);
-    if (!confirm(`You already earned your +24h task point within the last 20h (${remH}h left). Post this as a Community Boost share (eligible for $1 peer tips, 0 extra rank points)?`)) {
+    const remH = Math.ceil((lastT + 24 * 3600 - now) / 3600);
+    if (!confirm(`You already earned your compulsory +24h point within the last 24h (~${remH}h left). Share Task ${chosenSlot} in Charity Mode (eligible for $1 peer tips, 0 extra points)?`)) {
       return;
     }
   }
@@ -2915,7 +3324,7 @@ async function submitPromoTx(btn) {
 
   try {
     setBtnStep(btn, "Uploading...");
-    setModalStatus("taskModalStatus", `Checking link & uploading proof to ${liveLinksCfg.tasksChannel}...`, "");
+    setModalStatus("taskModalStatus", `Stripping EXIF metadata & uploading proof to ${liveLinksCfg.tasksChannel}...`, "");
     const packedTask = await compressImageForTelegram(selectedTaskFile, 1280, 0.82);
 
     let mediaRef = selectedTaskFile.type.startsWith("video/") ? "vid-proof" : "img-proof";
@@ -2943,8 +3352,8 @@ async function submitPromoTx(btn) {
     }
     if (pre?.mediaRef) mediaRef = pre.mediaRef;
 
-    let payload = `${canonUrl}|${mediaRef}`;
-    if (payload.length > 338) payload = canonUrl.slice(0, 338);
+    let payload = `#T${chosenSlot}:${canonUrl}|${mediaRef}`;
+    if (payload.length > 346) payload = `#T${chosenSlot}:${canonUrl}`.slice(0, 346);
 
     const p = await preSimProto(s, "submitTask", [payload]);
     setBtnStep(btn, "Confirming...");
@@ -2985,6 +3394,28 @@ async function submitPromoTx(btn) {
     setModalStatus("taskModalStatus", cleanErr(e), "warn");
     toast(cleanErr(e), true);
   }
+}
+
+async function claimTaskRewardTx(btn) {
+  if (!userAddr) return openMod("walletModal");
+  const tPool = st.vault ? numU(st.vault.taskPool) : 0;
+  if (st.taskPoints < 10) return toast(`Collect at least 10 Task Points to claim (currently ${st.taskPoints}/10).`, true);
+  if (tPool < 1) return toast("Task Rewards Vault currently holds under $1.00 — claim unlocks automatically once funded.", true);
+  const now = Math.floor(Date.now() / 1000);
+  if (st.taskTenthAt > 0 && now < st.taskTenthAt + 86400) {
+    const remH = Math.ceil((st.taskTenthAt + 86400 - now) / 3600);
+    return toast(`10th Task Point 24h audit window completes in ~${remH}h.`, true);
+  }
+  const s = await getSignerVerified(); if (!s) return;
+  try {
+    const p = await preSimProto(s, "claimTaskReward", []);
+    setBtnStep(btn, "Claiming...");
+    const tx = await p.claimTaskReward();
+    await tx.wait();
+    resetBtnStep(btn, "✓ Claimed!");
+    toast("10-Point Task Reward claimed directly to your wallet!");
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); toast(cleanErr(e), true); }
 }
 
 async function tipTx(id, btn) {
@@ -3201,7 +3632,13 @@ async function ensureCompSeedAndStart(cfg, totalPrizeUsd, titleStr, btn) {
       await ensureCycleApprove(s, ADDR_VAULT, fundWei, t => setBtnStep(btn, t));
       setBtnStep(btn, `Seeding $${shortfall}...`);
       const vaultWrite = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
-      const fTx = await vaultWrite.fundVaultPool(3, fundWei);
+      let fTx;
+      try {
+        const est = await vaultWrite.fundVaultPool.estimateGas(3, fundWei);
+        fTx = await vaultWrite.fundVaultPool(3, fundWei, { gasLimit: (est * 125n) / 100n });
+      } catch {
+        fTx = await vaultWrite.fundVaultPool(3, fundWei, { gasLimit: 180000n });
+      }
       await fTx.wait();
     }
 
@@ -3329,16 +3766,71 @@ async function verifyPromoTx(id, ok, authorAddr, btn) {
 
 async function sponsorPoolTx(poolId, btn) {
   const s = await getSignerVerified(); if (!s) return;
-  const amt = prompt(poolId === 1 ? "Amount to add to Elastic Vault Reserve (USDT):" : "Amount to add to Competition Pool (USDT):", "100");
+  const poolLabels = {
+    1: "Elastic Seeker Reserve",
+    2: "V2 Loyalty Bridge Pool",
+    3: "Competition Marketing Pool",
+    4: "Daily Manager Pool",
+    5: "10-Point Task Rewards Vault"
+  };
+  const lbl = poolLabels[poolId] || "Vault Pool";
+  const amt = prompt(`Optional USDT amount to add to ${lbl}:`, poolId === 5 ? "25" : "50");
   if (!amt || Number(amt) <= 0) return;
+  if (!(await ensureFreshUsdtBalance(Number(amt)))) {
+    return toast(`Insufficient USDT balance in wallet ($${st.usdtBal.toFixed(2)} available, $${Number(amt).toFixed(2)} needed).`, true);
+  }
   try {
-    const w = ethers.parseUnits(amt, 18);
+    const w = ethers.parseUnits(String(amt), 18);
     await ensureCycleApprove(s, ADDR_VAULT, w, t => setBtnStep(btn, t));
     setBtnStep(btn, "Funding...");
     const v = new ethers.Contract(ADDR_VAULT, ABI_VAULT, s);
-    const tx = await v.fundVaultPool(poolId, w);
+    let tx;
+    try {
+      const est = await v.fundVaultPool.estimateGas(poolId, w);
+      tx = await v.fundVaultPool(poolId, w, { gasLimit: (est * 125n) / 100n });
+    } catch {
+      tx = await v.fundVaultPool(poolId, w, { gasLimit: 180000n });
+    }
     await tx.wait();
     resetBtnStep(btn, "✓ Funded");
+    toast(`+$${Number(amt).toFixed(2)} funded into ${lbl}!`);
+    await refreshAll();
+  } catch (e) { resetBtnStep(btn); toast(cleanErr(e), true); }
+}
+
+async function saveOnChainPricingTx(btn) {
+  if (!userAddr || st.roleCode !== 3) {
+    return toast("Connect Operations Wallet to update Spotlight Ad & Task pricing.", true);
+  }
+  const vals = [];
+  for (let i = 0; i < 5; i++) {
+    const v = Number($("cfgAdP" + i)?.value || st.adCosts[i] || 1);
+    if (!Number.isFinite(v) || v < 0.1 || v > 500) {
+      return toast(`Ad Plan ${i + 1} price must be between $0.10 and $500.00 USDT.`, true);
+    }
+    vals.push(Math.round(v * 100));
+  }
+  const tVal = Number($("cfgTaskR10")?.value || st.taskReward10 || 1);
+  if (!Number.isFinite(tVal) || tVal < 0.2 || tVal > 50) {
+    return toast("10-Point Task Reward must be between $0.20 and $50.00 USDT.", true);
+  }
+  vals.push(Math.round(tVal * 100));
+
+  let packed = 0n;
+  for (let i = 0; i < 6; i++) {
+    packed |= (BigInt(vals[i]) << BigInt(i * 32));
+  }
+
+  const s = await getSignerVerified(); if (!s) return;
+  try {
+    const p = await preSimProto(s, "updatePricing", [packed]);
+    setBtnStep(btn, "Saving...");
+    const tx = await p.updatePricing(packed);
+    await tx.wait();
+    for (let i = 0; i < 5; i++) { const el = $("cfgAdP" + i); if (el) delete el.dataset.dirty; }
+    if ($("cfgTaskR10")) delete $("cfgTaskR10").dataset.dirty;
+    resetBtnStep(btn, "✓ Updated!");
+    toast("Spotlight Ad & 10-Point Task pricing updated on-chain!");
     await refreshAll();
   } catch (e) { resetBtnStep(btn); toast(cleanErr(e), true); }
 }
@@ -3430,7 +3922,7 @@ function cleanErr(err) {
   if (r.includes("LowPool") || r.includes("InsufficientPool")) return "Pool balance is currently below the required minimum ($1.00+).";
   if (r.includes("Denied") || r.includes("UnauthorizedRole") || r.includes("VaultRestricted")) return "Restricted action: verify wallet permissions and Vault lock status.";
   if (r.includes("BadInput") || r.includes("DuplicateTaskLink")) return "Invalid or duplicate input (check unique post link, competition timer, or 24h claim window).";
-  if (r.includes("Err") || r.includes("execution reverted")) {
+  if (r.includes("missing revert data") || r.includes("CALL_EXCEPTION") || r.includes("Err") || r.includes("execution reverted")) {
     const now = Math.floor(Date.now() / 1000);
     if (st.mem?.pendingLoh) return "Submit your Letter of Happiness first ($0 Free, $1 Skip, or $1.50 All).";
     if (st.mem && Number(st.mem.cooldownUntil) > now) return "Cooldown timer is active (wait for timer or tap Skip $1).";
@@ -3823,25 +4315,57 @@ function renderModals() {
       : `Parity: PH ${parPh} • 10-Hop Compression`;
   }
 
+  syncDynamicPricingDOM();
+  syncTaskRotationSelectDOM();
+
   const maxLv = rk === 0 ? 1 : (rk === 1 ? 2 : (rk === 2 ? 3 : 5));
   for (let i = 1; i <= 5; i++) $("lv" + i).classList.toggle("on", i <= maxLv);
   const orig = window.location.origin && window.location.origin !== "null" ? window.location.origin + window.location.pathname : "https://ghm21.io/";
   $("refLinkField").value = userAddr ? `${orig}?ref=${userAddr}` : `${orig}?ref=`;
   $("tmMgrPool").innerText = `$${v ? fmtU(v.mgrPool) : "0.00"}`;
-  $("tmMgrBtn").disabled = !(rk === 3 && gl > 0);
+  const v3MgrUnlocked = Boolean(m && rk === 3 && m.v3MgrOk);
+  if ($("tmMgrBtn") && !$("tmMgrBtn").dataset.orig) {
+    $("tmMgrBtn").disabled = !(v3MgrUnlocked && gl > 0);
+    $("tmMgrBtn").innerText = (rk === 3 && !v3MgrUnlocked) ? "V3 Qualify (21/20k)" : "Claim Daily";
+  }
+
+  const taskPoolUsd = v ? numU(v.taskPool) : 0;
+  if ($("tskPoolBalTxt")) $("tskPoolBalTxt").innerText = `$${taskPoolUsd.toFixed(2)}`;
+  if ($("tskPtsCntTxt")) $("tskPtsCntTxt").innerText = `${st.taskPoints} / 10`;
+  if ($("tskTotClaimedTxt")) $("tskTotClaimedTxt").innerText = `$${Number(st.totalTaskClaimed || 0).toFixed(2)}`;
+  const claimTBtn = $("claimTaskPtsBtn");
+  if (claimTBtn && !claimTBtn.dataset.orig) {
+    const maturityRem = st.taskTenthAt > 0 ? Math.max(0, (st.taskTenthAt + 86400) - now) : 0;
+    if (st.taskPoints < 10) {
+      claimTBtn.disabled = true;
+      claimTBtn.innerText = `${st.taskPoints}/10 Pts`;
+    } else if (maturityRem > 0) {
+      claimTBtn.disabled = true;
+      claimTBtn.innerText = `Audit ${Math.ceil(maturityRem / 3600)}h`;
+    } else if (taskPoolUsd < 1) {
+      claimTBtn.disabled = true;
+      claimTBtn.innerText = "Pool < $1";
+    } else {
+      const estPay = Math.min(st.taskReward10, Math.max(1, taskPoolUsd / 10), taskPoolUsd);
+      claimTBtn.disabled = false;
+      claimTBtn.innerText = `Claim $${estPay.toFixed(2)}`;
+    }
+  }
 
   $("tskVerCnt").innerText = `${m ? Number(m.verifiedPromos) : 0} Verified`;
   $("communityFeedBox").innerHTML = st.promos.length ? st.promos.map(p => {
     const s = Number(p.status);
     const b = (s === 1 || s === 3) ? "✅" : (s === 4 ? "💚" : (s === 2 ? "❌" : "⏳"));
     const parsed = parseTaskPayload(p.url);
+    const slotNum = Number(p.taskSlot || parsed.slot || 1);
+    const slotPill = `<span class="tx-c-tag">T${slotNum}</span>`;
     const mediaHtml = parsed.mediaUrl && parsed.mediaUrl.startsWith("http")
       ? `<a href="${escapeHtml(parsed.mediaUrl)}" target="_blank" rel="noopener" class="media-pill">&#128247; ${escapeHtml(liveLinksCfg.tasksChannel)} Proof &#8599;</a>`
       : (parsed.mediaUrl ? `<span class="media-pill">&#128247; ${escapeHtml(parsed.mediaUrl)}</span>` : "");
     return `
       <div class="feed-card">
         <div style="min-width:0">
-          <b class="addr-copy-grp">${b} ${sAddr(p.author)}${miniCopyBtnHtml(p.author)}</b>
+          <b class="addr-copy-grp">${b} ${slotPill}${sAddr(p.author)}${miniCopyBtnHtml(p.author)}</b>
           <a href="${escapeHtml(parsed.postUrl)}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(parsed.postUrl)}</a>
           ${mediaHtml}
         </div>
@@ -3853,10 +4377,18 @@ function renderModals() {
   const dormant90Unlocked = st.lastAct > 0 && (now >= st.lastAct + 90 * 86400);
 
   if (v) {
+    const cBoth = numU(v.compPool) + numU(v.compEscrow);
+    const mOnly = numU(v.mgrPool);
+    const bOnly = numU(v.bridgePool);
+    const tOnly = numU(v.taskPool);
     $("vltRes").innerText = `$${fmtU(v.burnerReady)}`;
     $("vltCleared").innerText = `$${fmtU(v.totalElasticPaid)}`;
     $("vltWait").innerText = "+40%";
-    $("vltSafe").innerText = `$${(numU(v.compPool) + numU(v.compEscrow) + numU(v.mgrPool)).toFixed(2)}`;
+    $("vltSafe").innerText = `$${(cBoth + mOnly + bOnly + tOnly).toFixed(2)}`;
+    if ($("vltTaskPool")) $("vltTaskPool").innerText = `$${tOnly.toFixed(2)}`;
+    if ($("vltCompBoth")) $("vltCompBoth").innerText = `$${cBoth.toFixed(2)}`;
+    if ($("vltMgrOnly")) $("vltMgrOnly").innerText = `$${mOnly.toFixed(2)}`;
+    if ($("vltBridgeOnly")) $("vltBridgeOnly").innerText = `$${bOnly.toFixed(2)}`;
     $("vltS1").innerText = `$${fmtU(v.stream1RelayAndFees)}`;
     $("vltS2").innerText = `$${fmtU(v.stream2Matrix)}`;
     $("vltS3").innerText = `$${fmtU(v.stream3Loh)}`;
@@ -3905,6 +4437,7 @@ function renderModals() {
       if ($("monFlowTxt")) $("monFlowTxt").innerText = `+$${streamsIn.toFixed(0)} / -$${paidOut.toFixed(0)}`;
       $("monWaitTxt").innerText = `$20–$${st.maxPh.toLocaleString()}`;
       $("monCompTxt").innerText = v ? `$${numU(v.compPool).toFixed(0)} / $${numU(v.compEscrow).toFixed(0)} / $${numU(v.mgrPool).toFixed(0)}` : "$0 / $0 / $0";
+      if ($("monTaskBrgTxt")) $("monTaskBrgTxt").innerText = v ? `$${numU(v.taskPool).toFixed(2)} / $${numU(v.bridgePool).toFixed(2)}` : "$0.00 / $0.00";
       if ($("monOpsWorkTxt")) $("monOpsWorkTxt").innerText = `${pendCount} Rev (${totPromosCount}) / ${st.ads.length} Ads`;
 
       if (compRunning) {
@@ -4584,36 +5117,56 @@ async function sendCertToTelegram(btn) {
   }
 }
 
+function scheduleJitteredPoll() {
+  const jitterMs = 8200 + Math.floor(Math.random() * 2600);
+  setTimeout(async () => {
+    if (!document.hidden) {
+      await checkWalletSessionAlive();
+      await refreshAll();
+    }
+    scheduleJitteredPoll();
+  }, jitterMs);
+}
+
 window.onload = async () => {
   hydrateSnapshot0ms();
   captureAndResolveSponsor();
   syncStaticAddressLinks();
+  syncDynamicPricingDOM();
   renderAll();
   initAlertsBotInfo();
+
+  ["pointerdown", "keydown", "touchstart", "scroll"].forEach(evName => {
+    window.addEventListener(evName, markUserActiveNow, { passive: true });
+  });
+  for (let i = 0; i < 5; i++) {
+    const inp = $("cfgAdP" + i);
+    if (inp) inp.addEventListener("input", () => { inp.dataset.dirty = "1"; });
+  }
+  if ($("cfgTaskR10")) $("cfgTaskR10").addEventListener("input", () => { $("cfgTaskR10").dataset.dirty = "1"; });
 
   const rpcPromise = getReader();
   const restored = await trySilentWalletRestore();
   if (!restored) {
-    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 250);
-    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 800);
+    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 280);
+    setTimeout(async () => { if (!rawWal && await trySilentWalletRestore()) refreshAll(); }, 850);
   }
 
   await rpcPromise;
   await refreshAll();
 
-  setInterval(() => {
-    if (!document.hidden) refreshAll();
-  }, 8000);
-
+  scheduleJitteredPoll();
   scheduleNextSpotlightRotation();
 
-  document.addEventListener("visibilitychange", () => {
+  document.addEventListener("visibilitychange", async () => {
     if (!document.hidden) {
+      await checkWalletSessionAlive();
       tryAutoSyncBotChatIdOnReturn();
       refreshAll();
     }
   });
-  window.addEventListener("focus", () => {
+  window.addEventListener("focus", async () => {
+    await checkWalletSessionAlive();
     tryAutoSyncBotChatIdOnReturn();
     refreshAll();
   });

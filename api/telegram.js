@@ -8,7 +8,7 @@ export const config = {
   }
 };
 
-const PROTOCOL_ADDR = "0xCBe5E95cE860756e5630252Ad92a86A732e0d11B";
+const PROTOCOL_ADDR = "0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85";
 const EXPLORER_BASE = "https://bscscan.com";
 const BSC_RPCS = [
   "https://bsc-rpc.publicnode.com",
@@ -18,12 +18,12 @@ const BSC_RPCS = [
   "https://bsc-dataseed1.bnbchain.org"
 ];
 
-const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v29.json";
-const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks_v29.json";
-const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones_v29.json";
-const TASK_URLS_TMP_PATH = "/tmp/ghm21_task_urls_v29.json";
-const BINDINGS_TMP_PATH = "/tmp/ghm21_wallet_bindings_v29.json";
-const AD_MSGS_TMP_PATH = "/tmp/ghm21_ad_messages_v29.json";
+const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v30.json";
+const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks_v30.json";
+const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones_v30.json";
+const TASK_URLS_TMP_PATH = "/tmp/ghm21_task_urls_v30.json";
+const BINDINGS_TMP_PATH = "/tmp/ghm21_wallet_bindings_v30.json";
+const AD_MSGS_TMP_PATH = "/tmp/ghm21_ad_messages_v30.json";
 
 const usedMediaRegistry = new Map();
 const broadcastedAdTx = new Set();
@@ -257,9 +257,9 @@ async function fetchOnChainOperationsWallet() {
           params: [{ to: PROTOCOL_ADDR, data: callData }, "latest"]
         })
       }).then(x => x.json());
-      if (r?.result && r.result.length >= 2 + 15 * 64) {
-        const word14 = r.result.slice(2 + 14 * 64, 2 + 15 * 64);
-        const addr = ("0x" + word14.slice(-40)).toLowerCase();
+      if (r?.result && r.result.length >= 2 + 14 * 64) {
+        const word13 = r.result.slice(2 + 13 * 64, 2 + 14 * 64);
+        const addr = ("0x" + word13.slice(-40)).toLowerCase();
         if (/^0x[0-9a-f]{40}$/.test(addr) && addr !== "0x0000000000000000000000000000000000000000") {
           cachedOpsWallet = addr;
           return cachedOpsWallet;

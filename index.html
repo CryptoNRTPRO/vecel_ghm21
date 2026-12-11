@@ -57,7 +57,7 @@
   <section class="spotlight-strip" id="spotlightStrip">
     <span class="spot-tag" id="spotTagEl">&#9889; AD</span>
     <a href="#" class="spot-link" id="spotLinkEl" onclick="return onSpotlightClick(event)">Promote your channel, P2P desk or link to USDT members</a>
-    <button type="button" class="spot-buy-btn" onclick="openMod('adModal')">+Ad $0.50</button>
+    <button type="button" class="spot-buy-btn" id="spotBuyBtn" onclick="openMod('adModal')">+Ad $0.50</button>
   </section>
 
   <section class="panel ph-dock">
@@ -131,8 +131,8 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0xCBe5E95cE860756e5630252Ad92a86A732e0d11B" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xCBe5...d11B &#8599;</a>
-    <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
+    <a href="https://bscscan.com/address/0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xA8f9...2A85 &#8599;</a>
+    <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button>
   </div>
 </footer>
 
@@ -207,7 +207,7 @@
       <div class="lv-box" id="lv5"><span>L5</span><b>0.7%</b><small>Manager</small></div>
     </div>
     <div class="dash-strip">
-      <span class="addr-copy-grp">Sponsor: <b class="cyan" id="tmSponsorAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" id="tmSponsorCopyBtn" style="display:none" onclick="copySponsorAddr(this)" title="Copy Sponsor">&#10697;</button></span>
+      <span class="addr-copy-grp">Sponsor: <b class="cyan" id="tmSponsorAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" id="tmSponsorCopyBtn" style="display:none" onclick="copySponsorAddr(this)" title="Copy Sponsor"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button></span>
       <span class="muted-xs" id="tmParityNote">Parity: PH $20 &bull; 10-Hop Compression</span>
     </div>
     <div class="copy-bar">
@@ -227,12 +227,28 @@
   <div class="modal-card">
     <div class="modal-hdr"><b>Tasks &amp; Community Feed (<span id="tasksHdrChan">@GHM21_tasks</span>)</b><button class="x-btn" onclick="closeMod('tasksModal')">&#10005;</button></div>
 
+    <div class="inner-box row-sb">
+      <div>
+        <b>Task Rewards Vault: <span class="ice" id="tskPoolBalTxt">$0.00</span></b>
+        <div class="muted-xs" id="tskPtsSubTxt">Points: <b class="green" id="tskPtsCntTxt">0 / 10</b> &bull; 10 Pts = <b class="cyan" id="tskRewardRateTxt">$1.00</b> &bull; Claimed: <b id="tskTotClaimedTxt">$0.00</b></div>
+      </div>
+      <button class="sm-btn gold" id="claimTaskPtsBtn" onclick="claimTaskRewardTx(this)" disabled>Need 10 Pts</button>
+    </div>
+
     <div class="inner-box">
       <div class="row-sb">
-        <b>Submit Post Link + Photo/Video (+24h Instant)</b>
+        <b id="tskTurnHdrTxt">Compulsory 24h Task (+1 Pt &amp; +24h Green Light)</b>
         <span class="tag-green" id="tskVerCnt">0 Verified</span>
       </div>
-      <input type="url" id="promoUrlField" class="in-box" style="margin-top:5px" placeholder="Post URL (e.g. https://x.com/user/status/... or https://t.me/...)">
+      <select id="promoSlotSel" class="in-box" style="margin-top:4px" onchange="onTaskSlotChange()">
+        <option value="1">Task 1 &mdash; X (Twitter) Post / Thread</option>
+        <option value="2">Task 2 &mdash; Facebook Post / Group Share</option>
+        <option value="3">Task 3 &mdash; Telegram / WhatsApp Community Share</option>
+        <option value="4">Task 4 &mdash; TikTok / YouTube Short Video</option>
+        <option value="5">Task 5 &mdash; P2P Testimonial / Community Invite</option>
+      </select>
+      <div class="muted-xs" id="tskRotationHint">Complete 1 task every 24h to keep Matrix active. Last point task locks for 1 turn so you rotate across all 5 tasks; open tasks can still be shared for $1 peer tips!</div>
+      <input type="url" id="promoUrlField" class="in-box" style="margin-top:4px" placeholder="Direct Post URL (e.g. https://x.com/user/status/... or https://t.me/...)">
       <div class="copy-bar" style="margin-top:5px">
         <label class="file-pick-lbl" for="promoMediaFile">
           <span id="promoMediaLbl">&#128247; Attach Photo / Video</span>
@@ -243,7 +259,7 @@
       <div id="taskModalStatus" class="inline-status-bar" style="display:none"></div>
     </div>
 
-    <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.30 VAULT)</b>
+    <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.20 TASK VAULT / $0.10 RESERVE)</b>
     <div class="feed-scroll" id="communityFeedBox"></div>
   </div>
 </div>
@@ -270,15 +286,24 @@
 
 <div class="modal-backdrop" id="vaultModal" onclick="if(event.target===this)closeMod('vaultModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>Locked Elastic Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b>Locked Elastic Vault &amp; Walled-Off Pools</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
       <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
       <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">+40%</b></div>
-      <div class="m-stat" title="Walled-off Competition &amp; Manager Pools (never touched by Seeker payouts)"><span>Comp + Mgr</span><b class="gold" id="vltSafe">$0.00</b></div>
+      <div class="m-stat" title="Total across all walled-off community reward pools"><span>Reward Pools</span><b class="gold" id="vltSafe">$0.00</b></div>
     </div>
     <div class="inner-box">
-      <b>4 Non-Debt Elastic Vault Inflow Streams</b>
+      <b>Walled-Off Community Claim Vaults (Never Drain Seeker Reserve)</b>
+      <div class="mini-grid4" style="margin-top:5px">
+        <div class="m-stat"><span>Task Vault</span><b class="cyan" id="vltTaskPool">$0.00</b></div>
+        <div class="m-stat"><span>Comp + Escrow</span><b class="gold" id="vltCompBoth">$0.00</b></div>
+        <div class="m-stat"><span>Manager Pool</span><b class="ice" id="vltMgrOnly">$0.00</b></div>
+        <div class="m-stat"><span>V2 Bridge Pool</span><b class="green" id="vltBridgeOnly">$0.00</b></div>
+      </div>
+    </div>
+    <div class="inner-box">
+      <b>4 Non-Debt Elastic Reserve Inflow Streams</b>
       <div class="mini-grid4" style="margin-top:5px">
         <div class="m-stat"><span>Relay+5.5%</span><b id="vltS1">$0.00</b></div>
         <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
@@ -286,13 +311,13 @@
         <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs addr-copy-grp">Vault: <a href="https://bscscan.com/address/0xe54DbF4fb2Ec339eA93964Cee0c196f4B8ceeA86" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xe54D...eA86 (Locked &#10003;)</a><button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_VAULT, this)" title="Copy Vault">&#10697;</button></span>
-        <span class="tag-green">$25 Floor Shield</span>
+        <span class="muted-xs addr-copy-grp">Vault: <a href="https://bscscan.com/address/0x01ccd09579d76120fFe51164EB12A6710D8BeE05" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x01cc...eE05 (Locked &#10003;)</a><button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_VAULT, this)" title="Copy Vault"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button></span>
+        <span class="tag-green">$150 Reserve Priority Shield</span>
       </div>
     </div>
     <div class="dash-strip">
       <span class="muted-xs">Protocol Balance: <b class="green" id="vltProtoZeroProof">$0.00 USDT &#10003; (Verified Zero-Balance)</b></span>
-      <button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy Protocol">&#10697;</button>
+      <button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy Protocol"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button>
     </div>
     <div class="inner-box row-sb">
       <span class="muted-xs">&#9829; Free-Will Donation (70% Vault / 30% Ops):</span>
@@ -316,14 +341,18 @@
       <div class="m-stat"><span>Vault In / Out</span><b class="cyan" id="monFlowTxt">+$0 / -$0</b></div>
       <div class="m-stat"><span>PH Ceiling</span><b class="green" id="monWaitTxt">$20&ndash;$100</b></div>
       <div class="m-stat"><span>Comp / Esc / Mgr</span><b class="gold" id="monCompTxt">$0 / $0 / $0</b></div>
-      <div class="m-stat"><span>Tasks / Live Ads</span><b id="monOpsWorkTxt">0 / 0</b></div>
+      <div class="m-stat"><span>Task / Bridge Vlt</span><b class="cyan" id="monTaskBrgTxt">$0 / $0</b></div>
+      <div class="m-stat"><span>10-Pt / +Ad Min</span><b class="green" id="monPricingStatTxt">$1.00 / $0.50</b></div>
+      <div class="m-stat"><span>Rev Tasks / Ads</span><b id="monOpsWorkTxt">0 / 0</b></div>
     </div>
 
     <div class="inner-box row-sb" id="monPoolActionsBox">
-      <span class="muted-xs">Pool Actions:</span>
-      <div class="copy-bar">
-        <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
+      <span class="muted-xs">Optional Pool Funding:</span>
+      <div class="copy-bar" style="flex-wrap:wrap">
         <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp</button>
+        <button class="sm-btn cyan" onclick="sponsorPoolTx(5, this)">+Fund Tasks</button>
+        <button class="sm-btn" onclick="sponsorPoolTx(2, this)">+Fund Bridge</button>
+        <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
         <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep 48h</button>
         <button class="sm-btn gold" id="monSysSweepBtn" style="display:none" onclick="systemSweepTx(this)">90d Sweep</button>
       </div>
@@ -406,12 +435,23 @@
       </div>
       <div id="verListChips" class="chips-wrap" style="display:none"></div>
 
-      <div class="muted-xs" style="margin-top:5px">2. Rotatable System Auditor (Monitor, Comp &amp; Ads &bull; Current: <b class="cyan" id="curAuditorBadge">None</b><button type="button" class="copy-ic sm-cp" id="curAuditorCopyBtn" style="display:none" onclick="copyTxt(st.auditor, this)" title="Copy Auditor">&#10697;</button>):</div>
+      <div class="muted-xs" style="margin-top:5px">2. Rotatable System Auditor (Monitor, Comp &amp; Ads &bull; Current: <b class="cyan" id="curAuditorBadge">None</b><button type="button" class="copy-ic sm-cp" id="curAuditorCopyBtn" style="display:none" onclick="copyTxt(st.auditor, this)" title="Copy Auditor"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button>):</div>
       <div class="copy-bar">
         <input type="text" id="rotAudAddrIn" class="in-box" placeholder="0x... Rotated Auditor Wallet">
         <button class="sm-btn gold" onclick="rotateAuditorTx(true, this)">Rotate</button>
         <button class="sm-btn cyan" onclick="rotateAuditorTx(false, this)">Clear</button>
       </div>
+
+      <div class="muted-xs" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">3. Adjustable Spotlight Ad Prices (2h / 6h / 24h / 3d / 7d $) &amp; 10-Pt Task Reward ($):</div>
+      <div class="mini-grid3" style="margin-top:4px">
+        <input type="number" id="cfgAdP0" class="in-box" step="0.1" min="0.1" max="500" placeholder="2h ($0.50)">
+        <input type="number" id="cfgAdP1" class="in-box" step="0.1" min="0.1" max="500" placeholder="6h ($1.00)">
+        <input type="number" id="cfgAdP2" class="in-box" step="0.1" min="0.1" max="500" placeholder="24h ($2.00)">
+        <input type="number" id="cfgAdP3" class="in-box" step="0.1" min="0.1" max="500" placeholder="3d ($4.00)">
+        <input type="number" id="cfgAdP4" class="in-box" step="0.1" min="0.1" max="500" placeholder="7d ($8.00)">
+        <input type="number" id="cfgTaskR10" class="in-box" step="0.1" min="0.2" max="50" placeholder="10-Pt ($1.00)">
+      </div>
+      <button class="sm-btn gold" type="button" style="margin-top:4px;align-self:flex-end" onclick="saveOnChainPricingTx(this)">Save Live Ad &amp; Task Pricing</button>
 
       <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <button class="txt-btn" type="button" onclick="toggleLinksDrawer()">&#9881; Replace Social / Telegram Channels</button>
@@ -560,7 +600,7 @@
     <button class="wal-choice" onclick="connectWal('binance')"><span><b>Binance Web3 Wallet</b></span><span class="tag-green" id="walTag_binance">BNB Chain</span></button>
     <button class="wal-choice" onclick="connectWal('imtoken')"><span><b>imToken Wallet</b></span><span class="tag-green" id="walTag_imtoken">BNB Chain</span></button>
     <div class="dash-strip" id="walSessionBox" style="display:none">
-      <span class="muted-xs addr-copy-grp">Connected: <b class="green" id="walModalAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" onclick="if(userAddr)copyTxt(userAddr, this)" title="Copy Wallet">&#10697;</button></span>
+      <span class="muted-xs addr-copy-grp">Connected: <b class="green" id="walModalAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" onclick="if(userAddr)copyTxt(userAddr, this)" title="Copy Wallet"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button></span>
       <button class="sm-btn cyan" onclick="disconnectWal()">Disconnect</button>
     </div>
   </div>
