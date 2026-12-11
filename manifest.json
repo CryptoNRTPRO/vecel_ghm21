@@ -1,0 +1,9 @@
+{
+  "name": "GHM21 Protocol",
+  "short_name": "GHM21",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050b0e",
+  "theme_color": "#00ffa3",
+  "description": "100% Decentralized P2P Mutual Aid Rotation on BNB Smart Chain"
+}
