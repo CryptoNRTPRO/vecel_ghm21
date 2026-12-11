@@ -1,359 +1,635 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#050b0e" />
-  <title>GHM21 — P2P Mutual Aid Protocol</title>
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="style.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js" defer></script>
-  <script src="app.js" defer></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#05080B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<title>GHM21 // Mutual Aid Marketplace</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <nav class="topnav" id="topNav">
-      <button class="nav-link" data-modal="dashModal">Dashboard</button>
-      <button class="nav-link" data-modal="teamModal">Team</button>
-      <button class="nav-link" data-modal="tasksModal">Tasks &amp; Feed</button>
-      <button class="nav-link nav-comp" data-modal="compModal">🏆 Comp</button>
-      <button class="nav-link" data-modal="rulesModal">Rules</button>
-      <button class="nav-link hidden" id="roleNavBtn" data-modal="monitorModal">Monitor</button>
-    </nav>
-    <button class="wallet-pill" id="walletBtn">
-      <span class="dot-green" id="walDot"></span>
-      <span id="walLabel">Connect Wallet</span>
+
+<header class="topbar">
+  <div class="brand" onclick="refreshAll()">
+    <svg viewBox="0 0 120 130" fill="none" class="brand-svg">
+      <path d="M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z" fill="#00FFA3"/>
+      <path d="M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z" fill="#00D1FF"/>
+      <path d="M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z" fill="#88F7E2"/>
+    </svg>
+    <div>GHM21<small>CODE IS LAW</small></div>
+  </div>
+
+  <nav class="top-nav" id="topNavMenu">
+    <button class="nav-link" onclick="navOpenMod('dashModal')">Dashboard</button>
+    <button class="nav-link" onclick="navOpenMod('teamModal')">Team</button>
+    <button class="nav-link" onclick="navOpenMod('tasksModal')">Tasks &amp; Feed</button>
+    <button class="nav-link comp-nav" onclick="navOpenMod('compModal')">&#127942; Comp</button>
+    <button class="nav-link" onclick="navOpenMod('rulesModal')">Rules</button>
+    <button class="nav-link cyan" id="monitorNavBtn" style="display:none" onclick="navOpenMod('monitorModal')">Monitor</button>
+  </nav>
+
+  <div class="top-right-grp">
+    <button class="wallet-pill" onclick="openMod('walletModal')">
+      <span class="status-dot" id="walDot"></span>
+      <span id="walAddrTxt">Connect</span>
     </button>
-  </header>
-  <main class="shell">
-    <section class="pulse-bar">
-      <div class="pulse-metrics">
-        <span>VOL: <strong class="em" id="stVol">$0.00</strong></span>
-        <span class="sep">|</span>
-        <span>VAULT: <strong id="stVault">$0.00</strong></span>
-        <span class="sep">|</span>
-        <span>MEMBERS: <strong class="cy" id="stMembers">0</strong></span>
+    <button class="mob-menu-btn" id="mobMenuBtn" onclick="toggleMobMenu()" aria-label="Menu">&#9776;</button>
+  </div>
+</header>
+
+<main class="main-wrap">
+
+  <section class="pulse-bar">
+    <div class="pulse-metric"><span>VOL:</span><b class="green" id="hdrVolTxt">&mdash;</b></div>
+    <div class="pulse-divider"></div>
+    <div class="pulse-metric"><span>VAULT:</span><b class="ice" id="hdrVaultTxt">&mdash;</b></div>
+    <div class="pulse-divider"></div>
+    <div class="pulse-metric"><span>MEMBERS:</span><b class="cyan" id="hdrMembersTxt">&mdash;</b></div>
+    <div class="pulse-live" id="hdrActTxt">BNB</div>
+  </section>
+
+  <section class="spotlight-strip" id="spotlightStrip">
+    <span class="spot-tag" id="spotTagEl">&#9889; AD</span>
+    <a href="#" class="spot-link" id="spotLinkEl" onclick="return onSpotlightClick(event)">Promote your channel, P2P desk or link to USDT members</a>
+    <button type="button" class="spot-buy-btn" onclick="openMod('adModal')">+Ad $0.50</button>
+  </section>
+
+  <section class="panel ph-dock">
+    <div class="ph-dock-row">
+      <div class="amt-pills-row">
+        <button class="amt-btn selected" id="amt_20" onclick="selectAmt(20)">$20</button>
+        <button class="amt-btn" id="amt_50" onclick="selectAmt(50)">$50</button>
+        <button class="amt-btn" id="amt_100" onclick="selectAmt(100)">$100</button>
       </div>
-      <div class="pulse-chain"><span id="stAge">0m</span> • <span id="stBnbSync">BNB</span></div>
-    </section>
-    <section class="ad-strip" id="adStrip">
-      <div class="ad-left">
-        <span class="ad-tag">⚡ AD</span>
-        <a id="adLink" href="#" target="_blank" rel="noopener">Promote your channel, P2P desk or link to USDT members</a>
+      <div class="ph-act-grp">
+        <input type="number" id="customPhIn" class="custom-ph-in" value="20" min="20" max="10000" step="10" inputmode="numeric" placeholder="$10s" title="Type any $10 multiple ($20 - $10,000)" oninput="onCustomPhInput(this)">
+        <button class="dock-main-btn" id="mainActionBtn" onclick="onMainActionClick()">Provide Help</button>
       </div>
-      <button class="btn-mini-ad" id="openAdBtn">+Ad $0.50</button>
-    </section>
-    <section class="dock-card">
-      <div class="dock-top">
-        <div class="preset-group" id="phPresets">
-          <button class="preset-btn active" data-amt="20">$20</button>
-          <button class="preset-btn" data-amt="50">$50</button>
-          <button class="preset-btn" data-amt="100">$100</button>
-          <input type="number" id="customPhInput" class="custom-ph" min="20" step="10" placeholder="Custom $" />
-        </div>
-        <button class="cta-btn" id="mainActionBtn">Provide Help</button>
-      </div>
-      <div class="dock-sub">
-        <span id="dockSubLeft">15% Instant Rebate • 1:1 Single Line</span>
-        <span id="dockSubRight" class="dock-right-link"></span>
-      </div>
-    </section>
-    <section class="board-card">
-      <div class="board-head">
-        <div class="live-title">
-          <span class="dot-green pulse-dot"></span>
-          <span>LIVE CARD # <strong id="liveCardNum">1</strong> • <span class="cy">1:1</span></span>
-        </div>
-        <span class="yield-pill" id="capPill">+40% • $20–$100</span>
-      </div>
-      <div class="live-card-box" id="phCardBox">
-        <div class="card-left" id="liveCardLeft">
-          <span class="cid-pill">#1</span>
-          <span class="addr-txt">Loading...</span>
-        </div>
-        <div class="card-right em" id="liveCardRight">Seeking: $0.00</div>
-      </div>
-      <div class="buffer-line">
-        Buffer: <strong class="cy" id="bufText">$0.00 Ready • 100% 1-Hit Clear</strong>
-      </div>
-      <div class="completed-head">
-        <span>✓ COMPLETED (100% PAID)</span>
-        <input type="text" id="searchCardInput" class="search-box" placeholder="Search # / 0x" />
-      </div>
-      <div class="completed-list" id="completedList"></div>
-    </section>
-  </main>
-  <footer class="footbar">
-    <div class="foot-left">
-      <button class="text-btn cy" data-modal="vaultModal">[ Vault ]</button>
-      <a href="https://t.me/GHM21_CHNL" target="_blank" rel="noopener" class="tg-icon-btn" title="Telegram Channel">✈</a>
     </div>
-    <div class="foot-right">
-      <span class="dot-green pulse-dot"></span>
-      <a id="protoFootLink" href="https://testnet.bscscan.com/address/0xCBe5E95cE860756e5630252Ad92a86A732e0d11B" target="_blank" rel="noopener" class="em mono">0xCBe5...d11B ↗</a>
-      <button class="copy-ico" data-copy="0xCBe5E95cE860756e5630252Ad92a86A732e0d11B" title="Copy Protocol">⧉</button>
+
+    <div class="ph-dock-subrow">
+      <span id="phDynamicLine">R1/3 &bull; <b class="cyan">+$3</b> Rebate &bull; GH <b class="green">$13</b></span>
+      <span class="cyan-mono" id="phOpenTxt">Net +$2.40</span>
     </div>
-  </footer>
-  <div class="modal-backdrop hidden" id="walletModal">
-    <div class="modal-box">
-      <div class="modal-head"><h3>CONNECT WEB3 WALLET</h3><button class="close-x" data-close="walletModal">✕</button></div>
-      <div class="wallet-grid">
-        <button class="w-opt" data-wallet="metamask"><span>🦊 MetaMask / Browser</span><small id="det_metamask"></small></button>
-        <button class="w-opt" data-wallet="trust"><span>🛡 Trust Wallet</span><small id="det_trust"></small></button>
-        <button class="w-opt" data-wallet="tokenpocket"><span>💠 TokenPocket</span><small id="det_tokenpocket"></small></button>
-        <button class="w-opt" data-wallet="safepal"><span>🔐 SafePal</span><small id="det_safepal"></small></button>
-        <button class="w-opt" data-wallet="okx"><span>⚫ OKX Wallet</span><small id="det_okx"></small></button>
-        <button class="w-opt" data-wallet="binance"><span>🟡 Binance Web3</span><small id="det_binance"></small></button>
-        <button class="w-opt" data-wallet="imtoken"><span>🔷 imToken</span><small id="det_imtoken"></small></button>
+  </section>
+
+  <section class="panel market-box">
+
+    <div class="mkt-hdr">
+      <span class="lane-title">
+        <i class="dot-green"></i>
+        LIVE CARD #<span id="phCardNum">1</span> <small id="phPctLbl"></small>
+      </span>
+      <span class="closer-pill" id="closerHeaderBadge">+40% &bull; $20&ndash;$100</span>
+    </div>
+    <div class="u-card ph-progress-card" id="phCardBox">
+      <div class="card-inner-row" id="phInnerRow"></div>
+    </div>
+    <div class="rot-subline" id="receivingSubLine">
+      <span>Buffer: <b class="cyan" id="recTargetTxt">Syncing Elastic Reserve...</b></span>
+    </div>
+
+    <div class="mkt-hdr sub-gap">
+      <span class="done-title">
+        <svg viewBox="0 0 16 16" class="sec-svg" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.5-3.6"/></svg>
+        COMPLETED (100% PAID)
+      </span>
+      <div class="search-wrap">
+        <input type="text" id="cardSearchIn" class="search-in" placeholder="Search # / 0x" oninput="onSearchInput()">
+        <button type="button" class="search-clear-x" id="clearSearchBtn" onclick="clearCardSearch()" title="Clear search" style="display:none">&#10005;</button>
       </div>
-      <div class="hidden" id="disconnectRow"><button class="btn-outline-danger full-w" id="disconnectBtn">Disconnect Wallet</button></div>
+    </div>
+    <div class="gh-stream" id="completedCardsStream"></div>
+
+  </section>
+
+</main>
+
+<footer class="foot-strip">
+  <div class="foot-l">
+    <span class="foot-btn" onclick="openMod('vaultModal')">[ Vault ]</span>
+
+    <a href="#" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook" style="display:none">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
+    </a>
+    <a href="https://t.me/GHM21_CHNL" id="footTgLnk" target="_blank" rel="noopener" class="soc-icon" title="Telegram" aria-label="Telegram">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+    </a>
+    <a href="#" id="footWaLnk" target="_blank" rel="noopener" class="soc-icon" title="WhatsApp" aria-label="WhatsApp" style="display:none">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5L2 22l5.188-1.359c1.469.813 3.125 1.25 4.844 1.25 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-1.984 1.422-.516.078-1.172.109-1.906-.125-.453-.141-1.031-.344-1.766-.656-3.109-1.344-5.141-4.484-5.297-4.688-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.625-.391.828-.391.203 0 .406.016.594.016.188 0 .438-.078.688.531.25.609.859 2.109.938 2.266.078.156.125.344.031.547-.094.203-.141.328-.297.5-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.719.813 2.016.953.297.141.484.219.563.344.078.125.078.734-.172 1.438z"/></svg>
+    </a>
+    <a href="#" id="footTtLnk" target="_blank" rel="noopener" class="soc-icon" title="TikTok" aria-label="TikTok" style="display:none">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+    </a>
+  </div>
+
+  <div class="foot-r">
+    <span class="dot-green"></span>
+    <a href="https://testnet.bscscan.com/address/0xCBe5E95cE860756e5630252Ad92a86A732e0d11B" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xCBe5...d11B &#8599;</a>
+    <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy">&#10697;</button>
+  </div>
+</footer>
+
+<div class="modal-backdrop" id="dashModal" onclick="if(event.target===this)closeMod('dashModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>My Dashboard</b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
+      <div class="m-stat"><span>Total PH</span><b id="dshTotPh">$0.00</b></div>
+      <div class="m-stat"><span>Total GH</span><b class="green" id="dshTotGh">$0.00</b></div>
+      <div class="m-stat"><span>Circle Stage</span><b class="ice" id="dshActiveOwed">R1/3 &bull; 0&#127891;</b></div>
+    </div>
+    <div class="dash-strip">
+      <span>Status: <b id="dshNodeState" class="green">Ready for R1/3</b></span>
+      <span class="tag-green" id="dshCardRefBadge">2.5x Cap: $0/$0</span>
+    </div>
+    <div class="dash-strip" id="dshStreakStrip">
+      <span>Streak Shield: <b class="cyan" id="dshStreakTxt">0/3 Fast Circles</b></span>
+      <span class="tag-green" id="dshStreakBadge">&lt;24h Re-Entry</span>
+    </div>
+
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>GHM21 Alerts (Private DMs &amp; Task Gate)</b>
+        <span class="tag-gold" id="tgStatusBadge">Not Linked</span>
+      </div>
+      <div class="copy-bar" style="margin-top:4px">
+        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username or Telegram ID">
+        <button class="sm-btn" type="button" onclick="saveTelegramProfile(this)">Save</button>
+        <button class="sm-btn cyan" type="button" onclick="startTelegramBot(this)">Start &#8599;</button>
+      </div>
+      <div id="dashTgStatus" class="inline-status-bar" style="display:none;margin-top:4px"></div>
+    </div>
+
+    <div class="inner-box row-sb" id="dshBridgeBox" style="display:none">
+      <span><b>V2 Loyalty Bridge</b> &bull; Rem: <b class="cyan" id="dshBridgeRem">$0.00</b> &bull; Pool: <b class="green" id="dshBridgePool">$0.00</b> &bull; Got: <b id="dshBridgeGot">$0.00</b></span>
+      <button class="sm-btn" id="dshBridgeBtn" onclick="claimBridgeTx(this)">Claim Bridge</button>
+    </div>
+
+    <div class="row-sb">
+      <b class="muted-sm">MY PERSONAL TRANSACTIONS</b>
+      <div class="copy-bar">
+        <button class="txt-btn" type="button" onclick="closeMod('dashModal');openMod('vaultModal')">&#9829; Donate</button>
+        <button class="sm-btn cyan" onclick="loadPersonalHistory()">&#8635; Refresh</button>
+      </div>
+    </div>
+    <div class="tx-list" id="myTxHistoryList"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="teamModal" onclick="if(event.target===this)closeMod('teamModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>My Team &amp; 5-Level Matrix (10% R1 + 1% Recommit)</b><button class="x-btn" onclick="closeMod('teamModal')">&#10005;</button></div>
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Rank</span><b class="cyan" id="tmRankTxt">Member</b></div>
+      <div class="m-stat"><span>Directs</span><b id="tmDirTxt">0</b></div>
+      <div class="m-stat"><span>Team Vol</span><b id="tmVolTxt">$0</b></div>
+      <div class="m-stat"><span>Earned</span><b class="green" id="tmRefEarned">$0.00</b></div>
+    </div>
+    <div class="inner-box row-sb">
+      <span>Green Light: <b id="tmGreenTxt" class="green">&mdash;</b></span>
+      <div class="copy-bar">
+        <button class="sm-btn cyan" id="passBtn" onclick="buyPassTx(this)">+24h ($2)</button>
+        <button class="sm-btn gold" id="weekPassBtn" onclick="buyWeekPassTx(this)">+7d ($5)</button>
+      </div>
+    </div>
+    <div class="lvl5-row">
+      <div class="lv-box on" id="lv1"><span>L1</span><b>6.0%</b><small>Member</small></div>
+      <div class="lv-box" id="lv2"><span>L2</span><b>1.5%</b><small>Guider</small></div>
+      <div class="lv-box" id="lv3"><span>L3</span><b>1.1%</b><small>Leader</small></div>
+      <div class="lv-box" id="lv4"><span>L4</span><b>0.7%</b><small>Manager</small></div>
+      <div class="lv-box" id="lv5"><span>L5</span><b>0.7%</b><small>Manager</small></div>
+    </div>
+    <div class="dash-strip">
+      <span class="addr-copy-grp">Sponsor: <b class="cyan" id="tmSponsorAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" id="tmSponsorCopyBtn" style="display:none" onclick="copySponsorAddr(this)" title="Copy Sponsor">&#10697;</button></span>
+      <span class="muted-xs" id="tmParityNote">Parity: PH $20 &bull; 10-Hop Compression</span>
+    </div>
+    <div class="copy-bar">
+      <input type="text" id="refLinkField" class="in-box" readonly value="">
+      <button class="sm-btn" onclick="copyTxt($('refLinkField').value, this)">Copy</button>
+      <button class="sm-btn cyan" onclick="openShareWinModal()">Share Win</button>
+      <button class="sm-btn gold" onclick="openCertModalLead()">Certificate</button>
+    </div>
+    <div class="inner-box row-sb">
+      <span>24h Manager Pool: <b class="ice" id="tmMgrPool">$0.00</b></span>
+      <button class="sm-btn" id="tmMgrBtn" onclick="claimMgrTx(this)">Claim Daily</button>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="pledgeModal">
-    <div class="modal-box pledge-box">
-      <div class="modal-head">
-        <h3 class="em">GHM21 MUTUAL AID COMMUNITY PLEDGE</h3>
-        <button class="close-x hidden" id="pledgeCloseX">✕</button>
+</div>
+
+<div class="modal-backdrop" id="tasksModal" onclick="if(event.target===this)closeMod('tasksModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>Tasks &amp; Community Feed (<span id="tasksHdrChan">@GHM21_tasks</span>)</b><button class="x-btn" onclick="closeMod('tasksModal')">&#10005;</button></div>
+
+    <div class="inner-box">
+      <div class="row-sb">
+        <b>Submit Post Link + Photo/Video (+24h Instant)</b>
+        <span class="tag-green" id="tskVerCnt">0 Verified</span>
       </div>
-      <div class="pledge-card">
-        <h4>100% Decentralized P2P Mutual Aid Rotation</h4>
-        <p>GHM21 is a zero-balance Peer-to-Peer (P2P) Mutual Aid protocol governed by immutable smart contracts ("Code is Law"). Always participate willingly using spare funds and grow organically within the 2.5x ceiling.</p>
+      <input type="url" id="promoUrlField" class="in-box" style="margin-top:5px" placeholder="Post URL (e.g. https://x.com/user/status/... or https://t.me/...)">
+      <div class="copy-bar" style="margin-top:5px">
+        <label class="file-pick-lbl" for="promoMediaFile">
+          <span id="promoMediaLbl">&#128247; Attach Photo / Video</span>
+        </label>
+        <input type="file" id="promoMediaFile" accept="image/*,video/*" style="display:none" onchange="onTaskMediaSelected(this)">
+        <button class="action-btn sm" id="subPromoBtn" onclick="submitPromoTx(this)">Submit</button>
       </div>
-      <label class="pledge-check-row" id="pledgeCheckWrap">
-        <input type="checkbox" id="pledgeCheckbox" />
-        <span>I understand that GHM21 is a P2P mutual aid community platform and I choose to participate willingly using spare funds.</span>
-      </label>
-      <button class="btn-gradient full-w" id="pledgeActionBtn">Agree &amp; Continue</button>
+      <div id="taskModalStatus" class="inline-status-bar" style="display:none"></div>
     </div>
+
+    <b class="muted-sm">COMMUNITY FEED ($1 TIP = $0.70 CREATOR / $0.30 VAULT)</b>
+    <div class="feed-scroll" id="communityFeedBox"></div>
   </div>
-  <div class="modal-backdrop hidden alert-layer" id="okAlertModal">
-    <div class="modal-box alert-box">
-      <h3 id="okAlertTitle" class="cy">Notice</h3>
-      <p id="okAlertMsg"></p>
-      <button class="btn-gradient full-w" id="okAlertBtn">OK</button>
-    </div>
-  </div>
-  <div class="modal-backdrop hidden" id="dashModal">
-    <div class="modal-box wide-box">
-      <div class="modal-head"><h3>MY DASHBOARD</h3><button class="close-x" data-close="dashModal">✕</button></div>
-      <div class="status-strip">
-        <div><small>Green Light &amp; Cooldown</small><strong id="dGreenStatus" class="em">ACTIVE ✓</strong></div>
-        <div><small>2.5x Cap</small><strong id="dCapStatus" class="cy">$0 / $0</strong></div>
+</div>
+
+<div class="modal-backdrop" id="compModal" onclick="if(event.target===this)closeMod('compModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>&#127942; Vault Sprint Competition</b><button class="x-btn" onclick="closeMod('compModal')">&#10005;</button></div>
+    <div class="inner-box">
+      <div class="row-sb"><b id="cmpTitle">No Active Competition</b><span class="tag-gold" id="cmpEscrow">Escrow: $0.00</span></div>
+      <div class="muted-xs" id="cmpDesc">Next community competition will be announced soon.</div>
+      <div class="muted-xs cyan" id="cmpEndBanner" style="display:none"></div>
+      <div class="podium-row" id="cmpBoxesRow" style="display:none">
+        <div class="pod-box"><span id="cmpL1">1st Prize</span><b class="gold" id="cmpP1">$0</b><small id="cmpS1">&mdash;</small></div>
+        <div class="pod-box"><span id="cmpL2">2nd Prize</span><b class="cyan" id="cmpP2">$0</b><small id="cmpS2">&mdash;</small></div>
+        <div class="pod-box"><span id="cmpL3">3rd Prize</span><b class="green" id="cmpP3">$0</b><small id="cmpS3">&mdash;</small></div>
       </div>
-      <div class="stat-grid-3">
-        <div class="stat-tile"><small>Active Circle</small><strong id="dCircle">Idle</strong></div>
-        <div class="stat-tile"><small>Paid / Received</small><strong id="dPhGh">$0 / $0</strong></div>
-        <div class="stat-tile"><small>Rank &amp; Streak</small><strong id="dRank">Member</strong></div>
-      </div>
-      <div class="action-row-wrap">
-        <button class="btn-chip" id="btnBuyPass24">+24h Green ($2)</button>
-        <button class="btn-chip" id="btnBuyPass7d">+7d Green ($5)</button>
-        <button class="btn-chip hidden" id="btnSkipCd">Skip Cooldown ($1)</button>
-        <button class="btn-chip hidden" id="btnReactivate">Reactivate ($1)</button>
-        <button class="btn-chip hidden" id="btnClaimMgr">Claim Manager Pool</button>
-        <button class="btn-chip" id="btnOpenCert">🎓 Certificate</button>
-        <button class="btn-chip" id="btnOpenReceipt">🧾 Payout Card</button>
-      </div>
-      <div class="sub-panel hidden" id="bridgeBox">
-        <div class="row-between">
-          <div><small>V2 Loyalty Bridge</small><strong id="dBridgeInfo">Remaining: $0.00</strong></div>
-          <button class="btn-chip em-border" id="btnClaimBridge">Claim V2</button>
-        </div>
-      </div>
-      <div class="sub-panel">
-        <div class="row-between">
-          <small>Private Telegram Alerts (@username or Chat ID)</small>
-          <a href="https://t.me/GHM21happinessBot?start=alerts" target="_blank" rel="noopener" class="cy small-lnk">Start ↗</a>
-        </div>
-        <div class="input-inline">
-          <input type="text" id="tgInput" placeholder="@username or numeric ID" />
-          <button class="btn-chip em-border" id="saveTgBtn">Save</button>
-        </div>
-      </div>
-      <div class="sub-panel"><small>My Recent Cards</small><div id="myCardsList" class="mini-list"></div></div>
-    </div>
-  </div>
-  <div class="modal-backdrop hidden" id="teamModal">
-    <div class="modal-box">
-      <div class="modal-head"><h3>TEAM &amp; REFERRAL</h3><button class="close-x" data-close="teamModal">✕</button></div>
-      <div class="sub-panel">
-        <div class="row-between">
-          <span>Sponsor: <strong class="mono" id="tSponsor">0x...</strong></span>
-          <button class="copy-ico" id="copySponsorBtn">⧉</button>
-        </div>
-      </div>
-      <div class="stat-grid-3">
-        <div class="stat-tile"><small>Directs</small><strong id="tDirects">0</strong></div>
-        <div class="stat-tile"><small>Team Volume</small><strong id="tVol">$0.00</strong></div>
-        <div class="stat-tile"><small>Referral Earned</small><strong id="tEarned" class="em">$0.00</strong></div>
-      </div>
-      <div class="sub-panel">
-        <small>Your Personal Referral Link</small>
-        <div class="input-inline">
-          <input type="text" id="refLinkInput" readonly />
-          <button class="btn-chip em-border" id="copyRefBtn">Copy</button>
-        </div>
+      <div class="row-sb" style="margin-top:6px">
+        <span class="muted-xs" id="cmpProg">Stand by for the next round.</span>
+        <button class="action-btn sm" id="cmpBtn" onclick="compActionTx(this)" disabled>Idle</button>
       </div>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="lohModal">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3 class="em">SUBMIT LETTER OF HAPPINESS</h3>
-        <div class="head-actions">
-          <button class="share-win-pill" id="btnShareWin">⧉ Share Win</button>
-          <button class="close-x" data-close="lohModal">✕</button>
+</div>
+
+<div class="modal-backdrop" id="vaultModal" onclick="if(event.target===this)closeMod('vaultModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>Locked Elastic Vault</b><button class="x-btn" onclick="closeMod('vaultModal')">&#10005;</button></div>
+    <div class="mini-grid4">
+      <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="vltRes">$0.00</b></div>
+      <div class="m-stat"><span>Elastic Paid</span><b class="green" id="vltCleared">$0.00</b></div>
+      <div class="m-stat"><span>Recommit Rate</span><b class="cyan" id="vltWait">+40%</b></div>
+      <div class="m-stat" title="Walled-off Competition &amp; Manager Pools (never touched by Seeker payouts)"><span>Comp + Mgr</span><b class="gold" id="vltSafe">$0.00</b></div>
+    </div>
+    <div class="inner-box">
+      <b>4 Non-Debt Elastic Vault Inflow Streams</b>
+      <div class="mini-grid4" style="margin-top:5px">
+        <div class="m-stat"><span>Relay+5.5%</span><b id="vltS1">$0.00</b></div>
+        <div class="m-stat"><span>Matrix</span><b id="vltS2">$0.00</b></div>
+        <div class="m-stat"><span>LOH/Combo</span><b id="vltS3">$0.00</b></div>
+        <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
+      </div>
+      <div class="row-sb" style="margin-top:6px">
+        <span class="muted-xs addr-copy-grp">Vault: <a href="https://testnet.bscscan.com/address/0xe54DbF4fb2Ec339eA93964Cee0c196f4B8ceeA86" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xe54D...eA86 (Locked &#10003;)</a><button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_VAULT, this)" title="Copy Vault">&#10697;</button></span>
+        <span class="tag-green">$25 Floor Shield</span>
+      </div>
+    </div>
+    <div class="dash-strip">
+      <span class="muted-xs">Protocol Balance: <b class="green" id="vltProtoZeroProof">$0.00 USDT &#10003; (Verified Zero-Balance)</b></span>
+      <button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy Protocol">&#10697;</button>
+    </div>
+    <div class="inner-box row-sb">
+      <span class="muted-xs">&#9829; Free-Will Donation (70% Vault / 30% Ops):</span>
+      <div class="copy-bar">
+        <input type="number" id="supportUsdIn" class="in-box" style="width:68px;padding:5px 6px" value="5" min="1" step="1">
+        <button class="sm-btn cyan" onclick="supportProtocolTx(this)">Donate</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="monitorModal" onclick="if(event.target===this)closeMod('monitorModal')">
+  <div class="modal-card" style="max-width:550px">
+    <div class="modal-hdr"><b id="monModalTitle">Operations Monitor &amp; Control Panel</b><button class="x-btn" onclick="closeMod('monitorModal')">&#10005;</button></div>
+
+    <div class="mini-grid4" id="monStatsGrid">
+      <div class="m-stat"><span>Graduated / Mgrs</span><b class="green" id="monMembersTxt">0&#127891; / 1 Mgr</b></div>
+      <div class="m-stat"><span>Total Volume</span><b class="cyan" id="monVolStatTxt">$0</b></div>
+      <div class="m-stat"><span>Cards (#Live / Paid)</span><b class="green" id="monCardTxt">#1 / 0</b></div>
+      <div class="m-stat"><span>Elastic Reserve</span><b class="ice" id="monResTxt">$0.00</b></div>
+      <div class="m-stat"><span>Vault In / Out</span><b class="cyan" id="monFlowTxt">+$0 / -$0</b></div>
+      <div class="m-stat"><span>PH Ceiling</span><b class="green" id="monWaitTxt">$20&ndash;$100</b></div>
+      <div class="m-stat"><span>Comp / Esc / Mgr</span><b class="gold" id="monCompTxt">$0 / $0 / $0</b></div>
+      <div class="m-stat"><span>Tasks / Live Ads</span><b id="monOpsWorkTxt">0 / 0</b></div>
+    </div>
+
+    <div class="inner-box row-sb" id="monPoolActionsBox">
+      <span class="muted-xs">Pool Actions:</span>
+      <div class="copy-bar">
+        <button class="sm-btn" onclick="sponsorPoolTx(1, this)">+Fund Reserve</button>
+        <button class="sm-btn gold" onclick="sponsorPoolTx(3, this)">+Fund Comp</button>
+        <button class="sm-btn cyan" onclick="clearExcessTx(this)">Sweep 48h</button>
+        <button class="sm-btn gold" id="monSysSweepBtn" style="display:none" onclick="systemSweepTx(this)">90d Sweep</button>
+      </div>
+    </div>
+
+    <div class="inner-box" id="monCompControlBox">
+      <div class="row-sb">
+        <b>Competition Engine (Podium / Capped / Unlimited)</b>
+        <span class="tag-gold" id="monActiveCompBadge">Idle</span>
+      </div>
+      <div class="copy-bar" style="margin-top:4px">
+        <select id="monCompSel" class="in-box" onchange="onMonCompSelectChange(this)">
+          <option value="0">24h Unlimited Task Rally &mdash; $30 Pot (Free Entry &bull; 1 Dir &bull; 1 Task)</option>
+          <option value="1" selected>48h Builder Podium (3 Spots) &mdash; $50 Pot ($2 Ticket &bull; 2 Dir &bull; $100 Vol)</option>
+          <option value="2">3-Day Top 10 Bounty (10 Spots) &mdash; $50 Pot (Free Entry &bull; 1 Dir &bull; 2 Tasks)</option>
+          <option value="3">7-Day Leader Podium (3 Spots) &mdash; $100 Pot ($2 Ticket &bull; 3 Dir &bull; $200 Vol)</option>
+          <option value="custom">&#9881; Custom Competition (Mode / Spots / Exact End Date)...</option>
+        </select>
+        <button class="action-btn sm" id="monStartCompBtn" onclick="startSelectedCompTx(this)">Start</button>
+        <button class="sm-btn cyan" id="monEndCompBtn" onclick="finalizeCompTx(this)" title="Finalize Ended Round">End</button>
+      </div>
+      <div id="customCompDrawer" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
+        <div class="mini-grid3">
+          <select id="cfgCompMode" class="in-box" onchange="onCustomCompModeChange()">
+            <option value="2">Unlimited Winners (Split Pot)</option>
+            <option value="1">Limited Spots (Top N)</option>
+            <option value="0">3-Spot Podium (50/30/20)</option>
+          </select>
+          <select id="cfgCompEntry" class="in-box">
+            <option value="free">$0 Free Entry</option>
+            <option value="paid">$2 Ticket (+$1 Pot)</option>
+          </select>
+          <input type="number" id="cfgMaxSpots" class="in-box" value="20" min="1" max="500" placeholder="Max Winners" style="display:none">
+        </div>
+        <div class="mini-grid4" style="margin-top:5px">
+          <input type="number" id="cfgPoolUsd" class="in-box" value="50" min="5" placeholder="Pot $">
+          <input type="number" id="cfgGoalDir" class="in-box" value="1" min="0" placeholder="Directs">
+          <input type="number" id="cfgGoalVol" class="in-box" value="0" min="0" placeholder="Vol $">
+          <input type="number" id="cfgGoalTasks" class="in-box" value="1" min="0" placeholder="Tasks">
+        </div>
+        <div class="copy-bar" style="margin-top:5px">
+          <select id="cfgDurMode" class="in-box" style="max-width:155px" onchange="onCompDurModeChange()">
+            <option value="24">End in 24 Hours</option>
+            <option value="72" selected>End in 3 Days</option>
+            <option value="168">End in 7 Days</option>
+            <option value="date">Exact Day &amp; Time...</option>
+          </select>
+          <input type="datetime-local" id="cfgExactDate" class="in-box" style="display:none">
         </div>
       </div>
-      <div class="sub-panel muted-note">Submit a fresh POP screenshot for your payout to unlock your next turn.</div>
-      <div class="row-between fast-pass-row">
-        <span class="cy">Instant LOH Skip ($1.00)</span>
-        <button class="btn-chip cy-border" id="btnSkipLohModal">Pay $1.00 Skip</button>
+    </div>
+
+    <div class="inner-box" id="monTaskDeskBox">
+      <div class="row-sb">
+        <b>Task Verification Desk</b>
+        <div class="copy-bar">
+          <button class="tab-pill on" id="tabTaskRev" type="button" onclick="setMonTaskTab('review')">Needs Review</button>
+          <button class="tab-pill" id="tabTaskAud" type="button" onclick="setMonTaskTab('audited')">Audited History</button>
+        </div>
       </div>
-      <input type="text" id="lohName" class="field-in" placeholder="Your Name / Handle" maxlength="32" />
-      <input type="text" id="lohCountry" class="field-in" placeholder="🇮🇳 India / 🇿🇦 South Africa" maxlength="32" />
-      <textarea id="lohText" class="field-in" rows="3" maxlength="240"></textarea>
-      <input type="file" id="lohFile" class="field-in" accept="image/*" />
-      <button class="btn-gradient full-w" id="submitLohBtn">Submit LOH</button>
+      <div class="feed-scroll" id="monPendingPromos" style="max-height:175px;margin-top:5px"></div>
+    </div>
+
+    <div class="inner-box" id="monAdsControlBox">
+      <div class="row-sb">
+        <b>Live Spotlight Ads (&#10005; Remove)</b>
+        <span class="muted-sm" id="monAdMetaTxt">0 Live</span>
+      </div>
+      <div class="feed-scroll" id="monActiveAdsBox" style="max-height:105px;margin-top:5px"></div>
+    </div>
+
+    <div class="inner-box" id="monOpsOnlyBox">
+      <b>Role Compartmentalization &amp; Channels (Operations Only)</b>
+
+      <div class="muted-xs" style="margin-top:4px">1. Isolated Task Verifiers (Sees Task Desk ONLY):</div>
+      <div class="copy-bar">
+        <input type="text" id="verAddrIn" class="in-box" placeholder="0x... Task Verifier Wallet">
+        <button class="sm-btn" onclick="setVerifierRoleTx(true, this)" title="Grant Task Desk">&#10003; Add</button>
+        <button class="sm-btn cyan" onclick="setVerifierRoleTx(false, this)" title="Revoke Task Desk">&#10005;</button>
+      </div>
+      <div id="verListChips" class="chips-wrap" style="display:none"></div>
+
+      <div class="muted-xs" style="margin-top:5px">2. Rotatable System Auditor (Monitor, Comp &amp; Ads &bull; Current: <b class="cyan" id="curAuditorBadge">None</b><button type="button" class="copy-ic sm-cp" id="curAuditorCopyBtn" style="display:none" onclick="copyTxt(st.auditor, this)" title="Copy Auditor">&#10697;</button>):</div>
+      <div class="copy-bar">
+        <input type="text" id="rotAudAddrIn" class="in-box" placeholder="0x... Rotated Auditor Wallet">
+        <button class="sm-btn gold" onclick="rotateAuditorTx(true, this)">Rotate</button>
+        <button class="sm-btn cyan" onclick="rotateAuditorTx(false, this)">Clear</button>
+      </div>
+
+      <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
+        <button class="txt-btn" type="button" onclick="toggleLinksDrawer()">&#9881; Replace Social / Telegram Channels</button>
+        <div class="copy-bar">
+          <button class="sm-btn cyan" type="button" onclick="testTelegramChannelsDiag(this)">Test Bot &amp; Channels</button>
+          <span class="tag-green" id="monLinksBadge">Live</span>
+        </div>
+      </div>
+      <div id="monTgDiagBox" class="inline-status-bar" style="display:none"></div>
+      <div id="monLinksDrawer" style="display:none;margin-top:5px;flex-direction:column;gap:5px">
+        <div class="copy-bar">
+          <input type="text" id="cfgMainChan" class="in-box" placeholder="Main Channel (@GHM21_CHNL)">
+          <input type="text" id="cfgLohChan" class="in-box" placeholder="LOH Channel (@GHM21_loh)">
+          <input type="text" id="cfgTasksChan" class="in-box" placeholder="Tasks Channel (@GHM21_tasks)">
+        </div>
+        <div class="copy-bar">
+          <input type="url" id="cfgTgUrl" class="in-box" placeholder="Footer Telegram URL (https://t.me/...)">
+          <input type="url" id="cfgFbUrl" class="in-box" placeholder="Facebook URL (optional)">
+        </div>
+        <div class="copy-bar">
+          <input type="url" id="cfgWaUrl" class="in-box" placeholder="WhatsApp URL (optional)">
+          <input type="url" id="cfgTtUrl" class="in-box" placeholder="TikTok URL (optional)">
+        </div>
+        <button class="action-btn sm" type="button" onclick="saveLiveSocialLinks(this)">Save Live Channels &amp; Socials (0-Gas Sign)</button>
+      </div>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="tasksModal">
-    <div class="modal-box wide-box">
-      <div class="modal-head"><h3>TASKS &amp; COMMUNITY FEED</h3><button class="close-x" data-close="tasksModal">✕</button></div>
-      <div class="sub-panel">
-        <small>Submit Social Post Link (+24h Green Light once per 20h)</small>
-        <input type="url" id="taskUrlInput" class="field-in" placeholder="https://x.com/... or https://facebook.com/..." />
-        <input type="text" id="taskNoteInput" class="field-in" placeholder="Short caption (optional)" maxlength="80" />
-        <button class="btn-gradient full-w" id="submitTaskBtn">Submit Task Proof</button>
+</div>
+
+<div class="modal-backdrop" id="rulesModal" onclick="if(event.target===this)closeMod('rulesModal')">
+  <div class="modal-card">
+    <div class="modal-hdr"><b>GHM21 Single-Line 3-Round Rules</b><button class="x-btn" onclick="closeMod('rulesModal')">&#10005;</button></div>
+    <div class="rules-stack">
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 01</span><b>Strict 1 PH = 1 GH Single Line</b></div>
+        <div class="rule-body">Round 1 pays an instant <b class="cyan">15% Welcome Rebate</b> and lists your card at <b class="green">65%</b>. Everyday cards at #1 clear <b class="green">100% in 1 hit</b> &mdash; surplus feeds the Locked Elastic Vault, while oversized cards stream direct peer-to-peer relay with zero bounced transactions.</div>
       </div>
-      <div id="promoFeedList" class="mini-list"></div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 02</span><b>3-Round Circle &amp; Permanent +40% Recommits</b></div>
+        <div class="rule-body">After payout, post a free LOH screenshot (or tap <b class="cyan">$1.50 Skip All</b> to clear LOH &amp; 15m cooldown at once). Rounds 2 &amp; 3 pay <b class="cyan">50% + 8% health fee</b> ($10.80 on $20 PH) and permanently list at <b class="green">+40% ($14.00)</b> ($20 Circle: $41.60 in &rarr; $44.00 out = <b class="green">+$2.40 Net</b> | $100 Circle: $208 in &rarr; $220 out = <b class="green">+$12.00 Net</b>).</div>
+      </div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 03</span><b>$20 Always Open &amp; Progressive $10,000 Sensor</b></div>
+        <div class="rule-body"><b class="green">$20 PH</b> and recommits are always open 24/7. After completing 3 rounds + cooldown, start your fresh circle freely from $20 up to your unlocked sensor ceiling &mdash; scaling in $10 steps up to <b class="cyan">$10,000</b> ($300 on 1st circle, $1,000 @ 1&#127891;, $2,500 @ 2&#127891;, $5,000 @ 3&#127891;, $10,000 @ 5&#127891; with 4x Vault cover).</div>
+      </div>
+      <div class="rule-card">
+        <div class="rule-head"><span class="rule-num">RULE 04</span><b>Tasks, 24h Matrix Grace &amp; Anti-Duplicate Guards</b></div>
+        <div class="rule-body">Stay active via 1 unique social task every 20h (duplicate links &amp; screenshots are blocked across all wallets; extra posts share as Community Boosts for $1 tips) or a $2/$5 Green Light Pass. Paid members enjoy a <b class="cyan">24h LOH Grace Window</b> on matrix bonuses, 10-hop compression, 72h active parity, and a 2.5x passive cap.</div>
+      </div>
+    </div>
+    <div class="row-sb" style="margin-top:4px;justify-content:flex-end">
+      <button type="button" class="sm-btn" onclick="openPledgeModal(true)">View Community Pledge &#10003;</button>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="adModal">
-    <div class="modal-box">
-      <div class="modal-head"><h3>LAUNCH SPOTLIGHT AD</h3><button class="close-x" data-close="adModal">✕</button></div>
-      <select id="adPlanSelect" class="field-in">
-        <option value="0">2 Hours — $0.50 USDT</option>
-        <option value="1">6 Hours — $1.00 USDT</option>
-        <option value="2">24 Hours — $2.00 USDT</option>
-        <option value="3">3 Days + Channel Pin — $4.00 USDT</option>
-        <option value="4">7 Days VIP + Channel Pin — $8.00 USDT</option>
+</div>
+
+<div class="modal-backdrop" id="lohModal" onclick="if(event.target===this)closeMod('lohModal')">
+  <div class="modal-card" style="max-width:435px">
+    <div class="modal-hdr">
+      <b>Letter of Happiness (<span id="lohHdrChan">@GHM21_loh</span>)</b>
+      <button class="x-btn" onclick="closeMod('lohModal')">&#10005;</button>
+    </div>
+
+    <div class="dash-strip">
+      <span>Payout Received: <b class="green" id="lohEarnedBadge">+$0.00 USDT</b></span>
+      <span class="tag-green" id="lohDateBadge">Today</span>
+    </div>
+
+    <div class="copy-bar">
+      <select id="lohCountrySel" class="in-box" style="max-width:170px" onchange="onLohProfileInput()">
+        <option value="🇿🇦 South Africa">🇿🇦 South Africa</option>
+        <option value="🇵🇭 Philippines">🇵🇭 Philippines</option>
+        <option value="🇮🇳 India">🇮🇳 India</option>
+        <option value="🇳🇬 Nigeria">🇳🇬 Nigeria</option>
+        <option value="🇰🇪 Kenya">🇰🇪 Kenya</option>
+        <option value="🇿🇼 Zimbabwe">🇿🇼 Zimbabwe</option>
+        <option value="🇧🇼 Botswana">🇧🇼 Botswana</option>
+        <option value="🇿🇲 Zambia">🇿🇲 Zambia</option>
+        <option value="🇬🇭 Ghana">🇬🇭 Ghana</option>
+        <option value="🇺🇬 Uganda">🇺🇬 Uganda</option>
+        <option value="🇹🇿 Tanzania">🇹🇿 Tanzania</option>
+        <option value="🇬🇧 United Kingdom">🇬🇧 United Kingdom</option>
+        <option value="🇺🇸 United States">🇺🇸 United States</option>
+        <option value="🌍 Global">🌍 Global</option>
       </select>
-      <input type="text" id="adTextInput" class="field-in" placeholder="Headline (4–70 chars)" maxlength="70" />
-      <input type="url" id="adUrlInput" class="field-in" placeholder="https://t.me/... or https://..." maxlength="180" />
-      <button class="btn-gradient full-w" id="buyAdBtn">Publish Ad</button>
+      <input type="text" id="lohHandleIn" class="in-box" placeholder="Your Name (Auto-Saved)" oninput="onLohProfileInput()">
     </div>
-  </div>
-  <div class="modal-backdrop hidden" id="compModal">
-    <div class="modal-box">
-      <div class="modal-head"><h3>🏆 COMMUNITY COMPETITION</h3><button class="close-x" data-close="compModal">✕</button></div>
-      <div id="compBody" class="sub-panel"></div>
-      <div class="action-row-wrap">
-        <button class="btn-gradient full-w hidden" id="btnJoinComp">Join Competition</button>
-        <button class="btn-gradient full-w hidden" id="btnClaimComp">Claim Prize</button>
-      </div>
+
+    <textarea id="lohMsgIn" class="in-box" style="height:68px"></textarea>
+
+    <div class="copy-bar">
+      <label class="file-pick-lbl" for="lohPhotoFile">
+        <span id="lohPhotoLbl">&#128247; Attach Payout Screenshot (Required for Free LOH)</span>
+      </label>
+      <input type="file" id="lohPhotoFile" accept="image/*" style="display:none" onchange="onLohPhotoSelected(this)">
     </div>
-  </div>
-  <div class="modal-backdrop hidden" id="vaultModal">
-    <div class="modal-box wide-box">
-      <div class="modal-head"><h3>LOCKED ELASTIC VAULT</h3><button class="close-x" data-close="vaultModal">✕</button></div>
-      <div class="zero-proof-bar">Protocol Balance: <strong id="vProtoZero" class="em">$0.00 USDT ✓ (Verified Zero-Balance)</strong></div>
-      <div class="sub-panel">
-        <div class="row-between">
-          <span>Vault: <strong class="mono">0xe54D...eA86</strong></span>
-          <button class="copy-ico" data-copy="0xe54DbF4fb2Ec339eA93964Cee0c196f4B8ceeA86">⧉</button>
-        </div>
-        <div class="row-between mt-6">
-          <span>Protocol: <strong class="mono">0xCBe5...d11B</strong></span>
-          <button class="copy-ico" data-copy="0xCBe5E95cE860756e5630252Ad92a86A732e0d11B">⧉</button>
-        </div>
-      </div>
-      <div class="stat-grid-3">
-        <div class="stat-tile"><small>Elastic Reserve</small><strong id="vBurner" class="em">$0.00</strong></div>
-        <div class="stat-tile"><small>Manager Pool</small><strong id="vMgr">$0.00</strong></div>
-        <div class="stat-tile"><small>Comp / Bridge</small><strong id="vCompBrg">$0 / $0</strong></div>
-      </div>
-      <div class="sub-panel">
-        <small>Donate to Elastic Vault ($1+ USDT)</small>
-        <div class="input-inline">
-          <input type="number" id="donateAmtInput" min="1" step="1" value="5" />
-          <button class="btn-chip em-border" id="btnDonateVault">Donate</button>
-        </div>
+
+    <div class="dash-strip">
+      <span class="muted-xs">Invite &amp; earn 6% instant R1 bonus:</span>
+      <div class="copy-bar">
+        <button class="sm-btn gold" type="button" onclick="openShareWinModal()">&#127942; Share Win</button>
+        <button class="sm-btn" type="button" onclick="copyMyRefQuick(this)">&#128279; Copy ?ref=</button>
       </div>
     </div>
-  </div>
-  <div class="modal-backdrop hidden" id="rulesModal">
-    <div class="modal-box">
-      <div class="modal-head"><h3>PROTOCOL RULES</h3><button class="close-x" data-close="rulesModal">✕</button></div>
-      <div class="rule-item"><strong>01 • 3-Round Circle (+40%)</strong><p>Round 1 PH gives 15% instant rebate + 65% seeker card. Rounds 2 &amp; 3 recommit 50% (+4% fee) for 70% seeker cards each.</p></div>
-      <div class="rule-item"><strong>02 • 1:1 Single Line</strong><p>Every turn clears in sequence backed by the Locked Elastic Vault ($25 protected floor).</p></div>
-      <div class="rule-item"><strong>03 • Active Green Light &amp; LOH</strong><p>Submit a genuine payout screenshot after receiving GH (or $1 Skip) and keep Green Light active for matrix rewards.</p></div>
-      <div class="rule-item"><strong>04 • 2.5x Sustainability Cap</strong><p>Total payouts + referral rewards cap at 2.5x of contributed PH; fresh PH expands your cap.</p></div>
-      <button class="btn-chip em-border full-w mt-8" id="viewPledgeFromRules">📜 View Community Pledge ✓</button>
+
+    <div id="lohModalStatus" class="inline-status-bar" style="display:none"></div>
+
+    <div class="row-sb">
+      <button class="action-btn sm" id="freeLohBtn" style="flex:1" onclick="freeLohTx(this)">Post Free LOH ($0)</button>
+      <button class="sm-btn cyan" id="skipLohBtn" onclick="skipLohTx(this)">$1 Skip</button>
+      <button class="sm-btn gold" id="skipAllBtn" onclick="skipAllTx(this)" title="Skips BOTH LOH + 15m Cooldown instantly">&#9889; $1.50 All</button>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="canvasModal">
-    <div class="modal-box wide-box">
-      <div class="modal-head"><h3 id="canvasModalTitle">GHM21 VERIFIED CARD</h3><button class="close-x" data-close="canvasModal">✕</button></div>
-      <div class="input-inline">
-        <input type="text" id="certHolderName" placeholder="Enter display name" maxlength="28" />
-        <button class="btn-chip" id="refreshCanvasBtn">Update</button>
+</div>
+
+<div class="modal-backdrop" id="certModal" onclick="if(event.target===this)closeMod('certModal')">
+  <div class="modal-card" style="max-width:560px">
+    <div class="modal-hdr"><b id="certModalHdrTxt">Official GHM21 Web3 Certificate</b><button class="x-btn" onclick="closeMod('certModal')">&#10005;</button></div>
+    <div class="row-sb">
+      <div class="copy-bar">
+        <button type="button" class="tab-pill on" id="tabCertLead" onclick="setCertCanvasMode('cert')">Leadership Certificate</button>
+        <button type="button" class="tab-pill" id="tabCertWin" onclick="setCertCanvasMode('win')">&#127942; Share Win Receipt</button>
       </div>
-      <canvas id="ghmCanvas" width="1080" height="760" class="cert-canvas"></canvas>
-      <div class="action-row-wrap">
-        <button class="btn-gradient" id="downloadCanvasBtn">Download PNG</button>
-        <button class="btn-chip cy-border" id="sendCanvasTgBtn">Send to Telegram ↗</button>
-      </div>
+      <button type="button" class="sm-btn" onclick="copyMyRefQuick(this)">&#128279; Copy ?ref=</button>
+    </div>
+    <div class="cert-frame-wrap">
+      <canvas id="certCv" width="960" height="620" class="cert-canvas"></canvas>
+    </div>
+    <div id="certModalStatus" class="inline-status-bar" style="display:none"></div>
+    <div class="copy-bar">
+      <input type="text" id="certNameIn" class="in-box" maxlength="30" placeholder="Enter Your Name or Title" value="GHM21 LEADER" oninput="drawActiveCardCanvas()">
+      <button class="action-btn sm" type="button" onclick="dlCert(this)">Download</button>
+      <button class="sm-btn cyan" type="button" onclick="sendCertToTelegram(this)">Send to Telegram &#8599;</button>
     </div>
   </div>
-  <div class="modal-backdrop hidden" id="monitorModal">
-    <div class="modal-box wide-box">
-      <div class="modal-head"><h3 id="monitorTitle">MONITOR</h3><button class="close-x" data-close="monitorModal">✕</button></div>
-      <div id="opsOnlySection" class="sub-panel hidden">
-        <small>Operations Controls (Verifiers &amp; Rotatable Auditor)</small>
-        <div class="input-inline mt-6">
-          <input type="text" id="verifierAddrIn" placeholder="Verifier 0x address" />
-          <button class="btn-chip em-border" id="btnAddVerifier">✓ Add</button>
-          <button class="btn-chip" id="btnRemVerifier">✕</button>
-        </div>
-        <div class="input-inline mt-6">
-          <input type="text" id="auditorAddrIn" placeholder="Auditor 0x (0x000... to clear)" />
-          <button class="btn-chip cy-border" id="btnSetAuditor">Rotate</button>
-        </div>
-        <div class="action-row-wrap mt-6">
-          <button class="btn-chip" id="btnSweepIdleMgr">Sweep 48h Idle Mgr Pool</button>
-        </div>
-      </div>
-      <div id="auditorCompSection" class="sub-panel hidden">
-        <small>Launch Competition Round</small>
-        <div class="stat-grid-3 mt-6">
-          <select id="cModeIn" class="field-in"><option value="0">3-Spot Podium</option><option value="1">Top N Spots</option><option value="2">Unlimited Split</option></select>
-          <select id="cFreeIn" class="field-in"><option value="1">$0 Free Entry</option><option value="0">$2 Ticket</option></select>
-          <input type="number" id="cPotIn" class="field-in" placeholder="Total Pot $" value="30" />
-        </div>
-        <div class="stat-grid-3">
-          <input type="number" id="cDirIn" class="field-in" placeholder="Directs Goal" value="2" />
-          <input type="number" id="cVolIn" class="field-in" placeholder="Team Vol $" value="100" />
-          <input type="number" id="cPrmIn" class="field-in" placeholder="Tasks Goal" value="1" />
-        </div>
-        <div class="input-inline">
-          <input type="number" id="cMaxWIn" class="field-in" placeholder="Max Winners (Mode 1)" value="5" />
-          <input type="datetime-local" id="cEndDtIn" class="field-in" />
-        </div>
-        <div class="action-row-wrap mt-6">
-          <button class="btn-chip em-border" id="btnStartComp">Start Comp</button>
-          <button class="btn-chip" id="btnEndComp">End Comp</button>
-        </div>
-      </div>
-      <div id="auditorAdsSection" class="sub-panel hidden">
-        <small>Active Spotlight Ads Moderation</small>
-        <div id="adminAdsList" class="mini-list"></div>
-      </div>
-      <div class="sub-panel">
-        <small>Task Verification Desk</small>
-        <div id="adminTasksList" class="mini-list"></div>
-      </div>
+</div>
+
+<div class="modal-backdrop" id="walletModal" onclick="if(event.target===this)closeMod('walletModal')">
+  <div class="modal-card" style="max-width:385px">
+    <div class="modal-hdr"><b>Connect Wallet (BSC Testnet 97)</b><button class="x-btn" onclick="closeMod('walletModal')">&#10005;</button></div>
+    <button class="wal-choice" onclick="connectWal('metamask')"><span><b>MetaMask / Brave / Opera / Rabby</b></span><span class="tag-green" id="walTag_metamask">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('trust')"><span><b>Trust Wallet</b></span><span class="tag-green" id="walTag_trust">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('tokenpocket')"><span><b>TokenPocket Wallet</b></span><span class="tag-green" id="walTag_tokenpocket">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('safepal')"><span><b>SafePal Wallet</b></span><span class="tag-green" id="walTag_safepal">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('okx')"><span><b>OKX Web3 Wallet</b></span><span class="tag-green" id="walTag_okx">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('binance')"><span><b>Binance Web3 Wallet</b></span><span class="tag-green" id="walTag_binance">BNB Chain</span></button>
+    <button class="wal-choice" onclick="connectWal('imtoken')"><span><b>imToken Wallet</b></span><span class="tag-green" id="walTag_imtoken">BNB Chain</span></button>
+    <div class="dash-strip" id="walSessionBox" style="display:none">
+      <span class="muted-xs addr-copy-grp">Connected: <b class="green" id="walModalAddr">&mdash;</b><button type="button" class="copy-ic sm-cp" onclick="if(userAddr)copyTxt(userAddr, this)" title="Copy Wallet">&#10697;</button></span>
+      <button class="sm-btn cyan" onclick="disconnectWal()">Disconnect</button>
     </div>
   </div>
+</div>
+
+<div class="modal-backdrop" id="adModal" onclick="if(event.target===this)closeMod('adModal')">
+  <div class="modal-card" style="max-width:430px">
+    <div class="modal-hdr">
+      <b>&#9889; Dual Spotlight Ad (Web + Telegram)</b>
+      <button class="x-btn" onclick="closeMod('adModal')">&#10005;</button>
+    </div>
+    <div class="dash-strip">
+      <span class="muted-xs" id="adAudienceBanner">Broadcasting live to <b class="green">&mdash;</b> USDT Members &amp; <b class="cyan">@GHM21_CHNL</b></span>
+      <span class="tag-green" id="adTotalClicksBadge">0 Clicks</span>
+    </div>
+    <div class="muted-xs">Higher plans hold the Spotlight stage longer per rotation (up to 12s) and auto-pin inside our main Telegram channel.</div>
+    <select id="adPlanSel" class="in-box">
+      <option value="0">2 Hours &mdash; $0.50 USDT (4s Turn &bull; Soft Glow)</option>
+      <option value="1">6 Hours &mdash; $1.00 USDT (5.5s Turn &bull; Cyan Glow)</option>
+      <option value="2" selected>24 Hours &mdash; $2.00 USDT (7s Turn &bull; Emerald Shimmer)</option>
+      <option value="3">3 Days &mdash; $4.00 USDT (9.5s Turn &bull; Dual Sweep + Pin)</option>
+      <option value="4">7 Days VIP &mdash; $8.00 USDT (12s Turn &bull; Gold Sweep + Pin)</option>
+    </select>
+    <input type="text" id="adTextIn" class="in-box" maxlength="70" placeholder="Short headline (max 70 chars, no images)">
+    <input type="url" id="adUrlIn" class="in-box" maxlength="180" placeholder="https://t.me/... or https://...">
+    <div id="adModalStatus" class="inline-status-bar" style="display:none"></div>
+    <div class="row-sb">
+      <button class="txt-btn" type="button" id="adRefillBtn" onclick="fillLastSavedAd()" style="display:none">&#8635; Load My Last Ad</button>
+      <button class="action-btn sm" id="buyAdBtn" style="flex:1" onclick="buyAdTx(this)">Publish Spotlight Ad</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal-backdrop" id="pledgeModal" onclick="onPledgeBackdropClick(event)" style="z-index:1100">
+  <div class="modal-card" style="max-width:445px">
+    <div class="modal-hdr">
+      <b>GHM21 Community Mutual Aid Pledge</b>
+      <button class="x-btn" id="pledgeCloseX" style="display:none" onclick="closeMod('pledgeModal')">&#10005;</button>
+    </div>
+    <div class="rule-card">
+      <div class="rule-head"><span class="rule-num">CODE IS LAW</span><b>100% Peer-to-Peer Zero-Balance Protocol</b></div>
+      <div class="rule-body">
+        GHM21 is a decentralized <b>Peer-to-Peer (P2P) Mutual Aid</b> community on BNB Smart Chain. Contributions route instantaneously peer-to-peer and via the immutable Locked Elastic Vault &mdash; the Protocol contract holds <b>$0.00 USDT</b>, with no central bank, company custody, or guaranteed investment returns. Participate voluntarily with spare funds only.
+      </div>
+    </div>
+    <label class="pledge-chk-row" id="pledgeChkWrap" for="pledgeAgreeChk">
+      <input type="checkbox" id="pledgeAgreeChk" onchange="onPledgeTickChange()">
+      <span>I confirm that GHM21 is a zero-balance Peer-to-Peer (P2P) Mutual Aid protocol governed by immutable smart contracts (<b>&ldquo;Code is Law&rdquo;</b>) and I participate voluntarily.</span>
+    </label>
+    <div class="dash-strip" id="pledgeReadOnlyBadge" style="display:none">
+      <span class="muted-xs">Status: <b class="green" id="pledgeAcceptedStatusTxt">Community Pledge Active &#10003;</b></span>
+      <span class="tag-green">Code is Law</span>
+    </div>
+    <button type="button" class="action-btn" id="pledgePrimaryBtn" onclick="onPledgePrimaryClick()" disabled>Agree &amp; Continue</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="okAlertModal" onclick="if(event.target===this)closeOkAlert()" style="z-index:1350">
+  <div class="modal-card ok-alert-card">
+    <div class="modal-hdr">
+      <b class="gold" id="okAlertTitle">GHM21 Protocol Notice</b>
+    </div>
+    <div class="ok-alert-body" id="okAlertMsg">Action notice.</div>
+    <button type="button" class="action-btn" id="okAlertBtn" onclick="closeOkAlert()" style="width:100%">OK</button>
+  </div>
+</div>
+
+<div id="toastWrap"></div>
+<script src="app.js"></script>
 </body>
 </html>
