@@ -900,3 +900,89 @@ html, body {
   .sm-btn { font-size: 11.5px; padding: 5.5px 10px; }
   .tx-item, .feed-card { font-size: 11.5px; padding: 8px 10px; }
 }
+
+/* === v31 Moving Web3 Spotlight Ad Marquee, Custom Task Banner, +App & Live Sync Pulse === */
+@keyframes spotTagPulse {
+  0%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 2px rgba(255, 215, 0, 0.25)); }
+  50% { opacity: 0.84; transform: scale(1.04); filter: drop-shadow(0 0 7px rgba(0, 255, 163, 0.55)); }
+}
+.spot-tag-pulse {
+  animation: spotTagPulse 2.1s ease-in-out infinite;
+}
+
+.spot-marquee-wrap {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+}
+
+@keyframes spotMarqueeScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.spot-link.spot-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  will-change: transform;
+  animation: spotMarqueeScroll var(--spot-marquee-dur, 15s) linear infinite;
+}
+
+.spotlight-strip:hover .spot-link.spot-marquee-track,
+.spotlight-strip:active .spot-link.spot-marquee-track {
+  animation-play-state: paused;
+}
+
+.spot-marquee-seg {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 46px;
+  white-space: nowrap;
+}
+
+@keyframes wordDefaultInviteGlow {
+  0%, 100% { color: #D9E5F2; text-shadow: 0 0 0 transparent; }
+  50% { color: #88F7E2; text-shadow: 0 0 8px rgba(0, 209, 255, 0.35); }
+}
+
+.spot-link.word-tier-default .spot-words {
+  animation: wordDefaultInviteGlow 2.8s ease-in-out infinite;
+  font-weight: 600;
+}
+
+.foot-install-btn {
+  color: var(--cyan);
+  font-weight: 700;
+}
+.foot-install-btn:hover {
+  color: var(--green);
+}
+
+.custom-task-banner {
+  border-color: rgba(255, 215, 0, 0.38);
+  background: linear-gradient(180deg, rgba(255, 215, 0, 0.06), rgba(0, 209, 255, 0.03));
+}
+
+.rank-inline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@keyframes bnbLiveTick {
+  0% { color: #00FFA3; text-shadow: 0 0 8px rgba(0, 255, 163, 0.7); }
+  100% { color: inherit; text-shadow: none; }
+}
+.pulse-live.sync-flash {
+  animation: bnbLiveTick 0.65s ease-out;
+}

@@ -1,7 +1,7 @@
 {
-  "name": "GHM21 // Mutual Aid Marketplace",
+  "name": "GHM21 Mutual Aid Marketplace",
   "short_name": "GHM21",
-  "description": "Zero-balance Peer-to-Peer (P2P) Single-Line Mutual Aid Protocol on BNB Smart Chain. Code is Law.",
+  "description": "Decentralized 1:1 Single-Line Mutual Aid Protocol on BNB Smart Chain.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -11,7 +11,13 @@
   "icons": [
     {
       "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E",
-      "sizes": "192x192 512x512 any",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }

@@ -1,8 +1,9 @@
 const $ = id => document.getElementById(id);
 
-const ADDR_USDT       = "0xd4747C71E24538Ae69Ac83cc04Ca0e7a4aD25219";
-const ADDR_VAULT      = "0x01ccd09579d76120fFe51164EB12A6710D8BeE05";
-const ADDR_PROTOCOL   = "0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85";
+const ADDR_OPS_STATIC = "0xF926618D3Ff9302E5c11E3935FB6aD54Afc65dAD";
+const ADDR_USDT       = "0x261e9D3CCaBD4d9695406dE22E877cF927a13016";
+const ADDR_VAULT      = "0xfe1d4cd48D318382655765aEd5fcd07124d42C60";
+const ADDR_PROTOCOL   = "0xF7FC752561799283cE266C04C8789F3a21a460B6";
 const ADDR_BRIDGE_SRC = "0xa0528ffC65E899FF8e62a1A331d3A252E81a236c";
 const EXPLORER_BASE   = "https://bscscan.com";
 
@@ -15,7 +16,9 @@ const RPCS = [
   "https://binance.llamarpc.com",
   "https://bsc-dataseed1.bnbchain.org",
   "https://bsc-dataseed1.defibit.io",
-  "https://bsc-dataseed1.ninicoin.io"
+  "https://bsc-dataseed1.ninicoin.io",
+  "https://bsc.meowrpc.com",
+  "https://rpc.ankr.com/bsc"
 ];
 
 const LOG_RPCS = [
@@ -42,12 +45,14 @@ const TASK_URL_KEY    = "ghm21_used_task_urls";
 const VER_LIST_KEY    = "ghm21_verifiers_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
 const PAY_ALERT_KEY   = "ghm21_last_paid_card_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase();
 const LIVE_LINKS_KEY  = "ghm21_live_links_cfg";
+const CUSTOM_TASKS_KEY = "ghm21_custom_tasks_cfg";
+const QUEUED_PROOFS_KEY = "ghm21_queued_tg_proofs";
 const PENDING_LOH_KEY = "ghm21_pending_loh_up";
 const LAST_AD_KEY     = "ghm21_saved_last_ad";
-const SNAP_HYDRATE_KEY = "ghm21_snap_v30_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
+const SNAP_HYDRATE_KEY = "ghm21_snap_v31_" + ADDR_PROTOCOL.slice(2, 10).toLowerCase();
 const PLEDGE_KEY_PREF  = "ghm21_pledge_v29_";
 const RANK_SEEN_PREF   = "ghm21_rank_v29_" + ADDR_PROTOCOL.slice(2, 8).toLowerCase() + "_";
-const AD_DWELL_MS     = [4000, 5500, 7000, 9500, 12000];
+const AD_DWELL_MS     = [9500, 11000, 13000, 15500, 18000];
 
 const COMP_PRESETS = [
   { mode: 2, freeEntry: true,  maxWinners: 0,  title: "24h Unlimited Task Rally", directs: 1, vol: 0,   promos: 1, p1: 30, p2: 0,  p3: 0,  hrs: 24 },
@@ -57,7 +62,8 @@ const COMP_PRESETS = [
 ];
 
 let AD_PLAN_COSTS = ["0.50", "1.00", "2.00", "4.00", "8.00"];
-const TASK_SLOT_TITLES = ["", "Task 1 — X (Twitter) Post / Thread", "Task 2 — Facebook Post / Group Share", "Task 3 — Telegram / WhatsApp Share", "Task 4 — TikTok / YouTube Short Video", "Task 5 — P2P Testimonial / Invite"];
+const DEFAULT_TASK_SLOT_TITLES = ["", "Task 1 — X (Twitter) Post / Thread", "Task 2 — Facebook Post / Group Share", "Task 3 — Telegram / WhatsApp Share", "Task 4 — TikTok / YouTube Short Video", "Task 5 — P2P Testimonial / Invite"];
+let TASK_SLOT_TITLES = [...DEFAULT_TASK_SLOT_TITLES];
 
 const BLOCKED_AD_SHORTENERS = new Set([
   "bit.ly", "www.bit.ly", "tinyurl.com", "www.tinyurl.com", "cutt.ly", "www.cutt.ly",
@@ -99,6 +105,7 @@ const ABI_VAULT = [
   "function fundVaultPool(uint8 _poolId, uint256 _amount) external",
   "function isLocked() external view returns (bool)",
   "function getPoolBalance(uint8 _poolId) external view returns (uint256)",
+  "function readBridgeProfile(address _src, address _u) external view returns (address sp, uint8 rk)",
   "function previewUserHub(address _src, address _u) external view returns (tuple(uint256 bridgeRem, uint40 bridgeNext, uint32 taskPts, uint8 lockedSlot, uint40 taskTenthAt, uint128 taskClaimed))",
   "function getVaultBundle(address _u, uint256 _promoLimit, uint256 _adLimit) external view returns (tuple(uint256 burnerReady, uint256 stream1RelayAndFees, uint256 stream2Matrix, uint256 stream3Loh, uint256 stream4PassesTips, uint256 totalElasticPaid, uint256 bridgePool, uint256 compPool, uint256 compEscrow, uint256 mgrPool, uint256 taskPool, uint256 safetyReserve, uint32 totalPromos, uint32 totalAds) overview, bool locked, tuple(uint32 roundId, bool active, uint8 mode, bool freeEntry, uint32 maxWinners, uint32 targetDirects, uint128 targetTeamVol, uint32 targetPromos, uint128 totalPot, uint128 paidPot, uint128 prize1, uint128 prize2, uint128 prize3, address winner1, address winner2, address winner3, uint32 winnersCount, uint32 claimedCount, uint32 entrants, uint40 endsAt) compRound, tuple(uint32 roundId, bool entered, bool claimed, uint32 baselineDirects, uint128 baselineTeamVol, uint32 baselinePromos, uint32 winRank) compProg, tuple(uint32 id, address author, address verifier, string url, uint32 tipsCount, uint8 status, uint8 taskSlot, uint40 submittedAt)[] promos, tuple(uint32 id, address author, string text, string url, uint40 expiresAt, bool active)[] ads)"
 ];
@@ -189,6 +196,20 @@ let liveLinksCfg = {
   signature: ""
 };
 
+let customTasksCfg = {
+  enabled: false,
+  slot: 5,
+  title: "",
+  desc: "",
+  targetUrl: "",
+  slotTitles: ["", "", "", "", "", ""],
+  signedPayloadStr: "",
+  signature: ""
+};
+
+const v2RankCache = {};
+let deferredPwaPrompt = null;
+
 let selectedTaskFile = null;
 let selectedTaskHash = "";
 let selectedLohFile = null;
@@ -200,11 +221,12 @@ let certCanvasMode = "cert";
 let activeSponsorResolvedAddr = "";
 
 let st = {
-  ops: "",
+  ops: ADDR_OPS_STATIC,
   auditor: ethers.ZeroAddress,
   bridgeSrc: ADDR_BRIDGE_SRC,
   bridgeRem: 0,
   bridgeNextAt: 0,
+  bridgedRank: 0,
   taskPoints: 0,
   lockedTaskSlot: 0,
   taskTenthAt: 0,
@@ -358,6 +380,153 @@ function getRankSvgBadgeHtml(rankNum) {
     '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M1.8 12.6h12.4v1.6H1.8v-1.6zm.6-1.4L1.3 4.5l3.9 2.6L8 2.6l2.8 4.5 3.9-2.6-1.1 6.7H2.4z"/></svg>'
   ];
   return `<span class="rank-ic rk-${rk}" title="${names[rk]} (Rank ${rk})">${svgs[rk]}</span>`;
+}
+
+function getEffectiveUserRank() {
+  const onChainRk = st.mem ? Number(st.mem.rank || 0) : 0;
+  const cachedV2 = userAddr ? Number(v2RankCache[userAddr.toLowerCase()] || 0) : 0;
+  return Math.max(onChainRk, Number(st.bridgedRank || 0), cachedV2);
+}
+
+function resolveAuthorRankIcon(addr, fallbackRk = 0) {
+  if (!addr || addr === ethers.ZeroAddress) return getRankSvgBadgeHtml(0);
+  const low = addr.toLowerCase();
+  let best = Number(fallbackRk || 0);
+  if (userAddr && low === userAddr.toLowerCase()) best = Math.max(best, getEffectiveUserRank());
+  if (st.ops && low === st.ops.toLowerCase()) best = 3;
+  if (v2RankCache[low] !== undefined) best = Math.max(best, Number(v2RankCache[low]));
+  if (st.liveCard && st.liveCard.wallet && st.liveCard.wallet.toLowerCase() === low) {
+    best = Math.max(best, Number(st.liveCard.memberRank || 0));
+  }
+  for (let i = 0; i < (st.completedCards || []).length; i++) {
+    const cc = st.completedCards[i];
+    if (cc.wallet && cc.wallet.toLowerCase() === low) {
+      best = Math.max(best, Number(cc.memberRank || 0));
+      break;
+    }
+  }
+  return getRankSvgBadgeHtml(best);
+}
+
+async function probeV2RankFallback(addr) {
+  if (!addr || !ethers.isAddress(addr) || !ADDR_BRIDGE_SRC || ADDR_BRIDGE_SRC === ethers.ZeroAddress) return 0;
+  const low = addr.toLowerCase();
+  if (v2RankCache[low] !== undefined) return v2RankCache[low];
+  v2RankCache[low] = 0;
+  try {
+    const rp = await getReader();
+    const vault = new ethers.Contract(ADDR_VAULT, ABI_VAULT, rp);
+    const prof = await vault.readBridgeProfile(ADDR_BRIDGE_SRC, addr).catch(() => null);
+    let rk = prof ? Number(prof.rk || prof[1] || 0) : 0;
+
+    if (rk === 0) {
+      const padded = addr.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+      for (const sel of ["0xa87430ba", "0x5a46d3b5"]) {
+        const rawHex = await rp.call({ to: ADDR_BRIDGE_SRC, data: sel + padded }).catch(() => "0x");
+        if (rawHex && rawHex.length >= 2 + 6 * 64) {
+          const words = [];
+          const hexBody = rawHex.slice(2);
+          for (let w = 0; w + 64 <= hexBody.length && w < 14 * 64; w += 64) {
+            words.push(BigInt("0x" + hexBody.slice(w, w + 64)));
+          }
+          for (const idx of [4, 3, 2, 1]) {
+            if (words[idx] !== undefined && words[idx] >= 1n && words[idx] <= 3n) {
+              rk = Math.max(rk, Number(words[idx]));
+            }
+          }
+          for (const wVal of words) {
+            if (wVal >= 1000n * 10n ** 18n && wVal < 10000000n * 10n ** 18n) rk = Math.max(rk, 3);
+            else if (wVal >= 300n * 10n ** 18n && wVal < 1000n * 10n ** 18n) rk = Math.max(rk, 2);
+            else if (wVal >= 100n * 10n ** 18n && wVal < 300n * 10n ** 18n) rk = Math.max(rk, 1);
+          }
+          break;
+        }
+      }
+    }
+    if (rk > 0) {
+      v2RankCache[low] = rk;
+      if (userAddr && userAddr.toLowerCase() === low) {
+        st.bridgedRank = Math.max(st.bridgedRank, rk);
+      }
+      renderAll();
+    }
+    return rk;
+  } catch {
+    return 0;
+  }
+}
+
+function isRunningStandalonePwa() {
+  return Boolean(
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.navigator?.standalone === true
+  );
+}
+
+function syncPwaInstallButtonsVisibility() {
+  const hide = isRunningStandalonePwa();
+  if ($("footInstallAppBtn")) $("footInstallAppBtn").style.display = hide ? "none" : "inline-block";
+  if ($("navInstallAppBtn")) $("navInstallAppBtn").style.display = hide ? "none" : "inline-block";
+}
+
+function populatePwaInstallModal() {
+  const ua = (navigator.userAgent || "").toLowerCase();
+  const isIos = /iphone|ipad|ipod/.test(ua);
+  const inWal = Boolean(window.tokenpocket || window.trustwallet || window.safepalProvider || window.ethereum?.isTokenPocket || window.ethereum?.isTrust || window.ethereum?.isMetaMask && isMobileDevice());
+
+  if ($("pwaNativeInstallBox")) {
+    $("pwaNativeInstallBox").style.display = deferredPwaPrompt ? "block" : "none";
+  }
+  if ($("pwaGuideTitleTxt") && $("pwaGuideStepsHtml")) {
+    if (isIos) {
+      $("pwaGuideTitleTxt").innerText = "iPhone / iPad Home-Screen Install";
+      $("pwaGuideStepsHtml").innerHTML = `1. Tap Safari&rsquo;s <b>Share (&#8593;)</b> icon at the bottom bar.<br>2. Scroll down and tap <b>Add to Home Screen</b> &rarr; <b>Add</b> for instant 1-tap GHM21 launch!`;
+    } else if (inWal && isMobileDevice()) {
+      $("pwaGuideTitleTxt").innerText = "Web3 Wallet Browser Favorite / Shortcut";
+      $("pwaGuideStepsHtml").innerHTML = `1. Tap the <b>&#8943;</b> or <b>&#8942;</b> menu at the top-right of your wallet browser.<br>2. Tap <b>&#9733; Add Bookmark / Favorite</b> (or <b>Open in Chrome &rarr; Add to Home Screen</b>) so GHM21 stays 1 tap away!`;
+    } else {
+      $("pwaGuideTitleTxt").innerText = "Add GHM21 Shortcut to Home Screen";
+      $("pwaGuideStepsHtml").innerHTML = `1. Tap your browser&rsquo;s top-right <b>Menu (&#8942;)</b>.<br>2. Tap <b>Install App</b> or <b>Add to Home Screen</b> for a dedicated GHM21 Home-Screen icon!`;
+    }
+  }
+}
+
+async function triggerInstallAppFlow() {
+  closeMobMenu();
+  if (deferredPwaPrompt) {
+    try {
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        deferredPwaPrompt = null;
+        toast("GHM21 App added to your Home Screen!");
+        syncPwaInstallButtonsVisibility();
+        return;
+      }
+    } catch {}
+  }
+  populatePwaInstallModal();
+  openMod("installAppModal");
+}
+
+async function confirmNativePwaInstall() {
+  if (!deferredPwaPrompt) return;
+  try {
+    deferredPwaPrompt.prompt();
+    const choice = await deferredPwaPrompt.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      deferredPwaPrompt = null;
+      closeMod("installAppModal");
+      toast("GHM21 App installed!");
+      syncPwaInstallButtonsVisibility();
+    }
+  } catch {}
+}
+
+function copyAppLaunchUrl(btn) {
+  const url = window.location.origin + window.location.pathname;
+  copyTxt(url, btn);
+  toast("GHM21 App URL copied!");
 }
 
 function showOkAlert(msg, title = "GHM21 Protocol Notice") {
@@ -890,7 +1059,167 @@ function loadCachedLiveLinks() {
     const raw = localStorage.getItem(LIVE_LINKS_KEY);
     if (raw) adoptSignedLiveLinksRecord(JSON.parse(raw));
   } catch {}
+  try {
+    const rawTasks = localStorage.getItem(CUSTOM_TASKS_KEY);
+    if (rawTasks) adoptSignedCustomTasksRecord(JSON.parse(rawTasks));
+  } catch {}
   applyLiveLinksToDOM();
+  applyCustomTasksToDOM();
+}
+
+function applyCustomTasksToDOM() {
+  for (let s = 1; s <= 5; s++) {
+    const customLbl = (customTasksCfg.slotTitles?.[s] || "").trim();
+    TASK_SLOT_TITLES[s] = customLbl ? `Task ${s} — ${customLbl.replace(/^Task\s*\d+\s*[-—:]\s*/i, "")}` : DEFAULT_TASK_SLOT_TITLES[s];
+  }
+  if (customTasksCfg.enabled && customTasksCfg.title) {
+    const cSlot = Math.max(1, Math.min(5, Number(customTasksCfg.slot || 5)));
+    TASK_SLOT_TITLES[cSlot] = `⚡ Task ${cSlot} (Custom) — ${customTasksCfg.title}`;
+  }
+
+  const box = $("customTaskBannerBox");
+  if (box) {
+    if (customTasksCfg.enabled && customTasksCfg.title) {
+      const cSlot = Math.max(1, Math.min(5, Number(customTasksCfg.slot || 5)));
+      box.style.display = "block";
+      if ($("custTaskTitleTxt")) $("custTaskTitleTxt").innerText = `⚡ ${customTasksCfg.title}`;
+      if ($("custTaskSlotTag")) $("custTaskSlotTag").innerText = `Task Slot ${cSlot}`;
+      if ($("custTaskDescTxt")) {
+        $("custTaskDescTxt").innerText = customTasksCfg.desc || "Complete this special community task and submit your proof link + screenshot below.";
+      }
+      const lnk = $("custTaskTargetLnk");
+      if (lnk) {
+        if (customTasksCfg.targetUrl && /^https?:\/\//i.test(customTasksCfg.targetUrl)) {
+          lnk.href = customTasksCfg.targetUrl;
+          lnk.style.display = "inline-flex";
+        } else {
+          lnk.style.display = "none";
+        }
+      }
+    } else {
+      box.style.display = "none";
+    }
+  }
+
+  if ($("monCustomTaskBadge")) {
+    $("monCustomTaskBadge").innerText = (customTasksCfg.enabled && customTasksCfg.title)
+      ? `Custom T${customTasksCfg.slot || 5} Live ✓`
+      : "Standard 5";
+  }
+  syncTaskRotationSelectDOM();
+}
+
+function populateMonitorCustomTasksInputs() {
+  if ($("cfgCustTaskOn")) $("cfgCustTaskOn").checked = Boolean(customTasksCfg.enabled);
+  if ($("cfgCustTaskSlot")) $("cfgCustTaskSlot").value = String(customTasksCfg.slot || 5);
+  if ($("cfgCustTaskTitle")) $("cfgCustTaskTitle").value = customTasksCfg.title || "";
+  if ($("cfgCustTaskDesc")) $("cfgCustTaskDesc").value = customTasksCfg.desc || "";
+  if ($("cfgCustTaskUrl")) $("cfgCustTaskUrl").value = customTasksCfg.targetUrl || "";
+  for (let s = 1; s <= 5; s++) {
+    const inp = $("cfgSlotTitle" + s);
+    if (inp) inp.value = customTasksCfg.slotTitles?.[s] || "";
+  }
+}
+
+function toggleCustomTasksDrawer() {
+  const el = $("monCustomTasksDrawer");
+  if (!el) return;
+  const open = el.style.display === "none";
+  el.style.display = open ? "flex" : "none";
+  if (open) populateMonitorCustomTasksInputs();
+}
+
+function selectOperatorCustomTask() {
+  const cSlot = Math.max(1, Math.min(5, Number(customTasksCfg.slot || 5)));
+  const sel = $("promoSlotSel");
+  if (sel) {
+    if (isPointTaskTurnNow() && Number(st.lockedTaskSlot) === cSlot) {
+      toast(`You completed Task ${cSlot} on your previous 24h turn — wait for Charity Mode or rotate another task first!`, true);
+      return;
+    }
+    sel.value = String(cSlot);
+    onTaskSlotChange();
+    if ($("promoUrlField")) $("promoUrlField").focus();
+  }
+}
+
+function adoptSignedCustomTasksRecord(rec, expectedOps = "") {
+  if (!rec || !rec.payloadStr || !rec.signature) return false;
+  try {
+    const recovered = ethers.verifyMessage(rec.payloadStr, rec.signature);
+    const checkOps = expectedOps || st.ops || ADDR_OPS_STATIC;
+    if (checkOps && recovered.toLowerCase() !== checkOps.toLowerCase()) return false;
+    const p = JSON.parse(rec.payloadStr);
+    if (!p || typeof p !== "object") return false;
+    const slotArr = ["", "", "", "", "", ""];
+    if (Array.isArray(p.slotTitles)) {
+      for (let s = 1; s <= 5; s++) slotArr[s] = String(p.slotTitles[s] || "").trim().slice(0, 65);
+    }
+    customTasksCfg = {
+      enabled: Boolean(p.enabled),
+      slot: Math.max(1, Math.min(5, Number(p.slot || 5))),
+      title: String(p.title || "").trim().slice(0, 75),
+      desc: String(p.desc || "").trim().slice(0, 160),
+      targetUrl: /^https?:\/\/.{4,}/i.test(p.targetUrl || "") ? String(p.targetUrl).trim().slice(0, 180) : "",
+      slotTitles: slotArr,
+      signedPayloadStr: rec.payloadStr,
+      signature: rec.signature
+    };
+    try { localStorage.setItem(CUSTOM_TASKS_KEY, JSON.stringify(rec)); } catch {}
+    applyCustomTasksToDOM();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function saveLiveCustomTasks(btn) {
+  if (!userAddr || st.roleCode !== 3) {
+    return toast("Connect Operations Wallet to configure Custom Tasks & Task Titles.", true);
+  }
+  const enabled = Boolean($("cfgCustTaskOn")?.checked);
+  const slot = Math.max(1, Math.min(5, Number($("cfgCustTaskSlot")?.value || 5)));
+  const title = ($("cfgCustTaskTitle")?.value || "").trim().slice(0, 75);
+  const desc = ($("cfgCustTaskDesc")?.value || "").trim().slice(0, 160);
+  const targetUrl = ($("cfgCustTaskUrl")?.value || "").trim().slice(0, 180);
+
+  if (enabled && title.length < 3) {
+    return toast("Enter a Custom Task Title (at least 3 characters) when enabling the Featured Custom Task.", true);
+  }
+  if (targetUrl && !/^https?:\/\/.{4,}/i.test(targetUrl)) {
+    return toast("Custom Task Target Link must start with https:// (or leave blank).", true);
+  }
+
+  const slotTitles = [""];
+  for (let s = 1; s <= 5; s++) {
+    slotTitles.push(($("cfgSlotTitle" + s)?.value || "").trim().slice(0, 65));
+  }
+
+  const s = await getSignerVerified();
+  if (!s) return;
+
+  try {
+    setBtnStep(btn, "Sign (0 Gas)...");
+    const payloadObj = { enabled, slot, title, desc, targetUrl, slotTitles, ts: Date.now() };
+    const payloadStr = JSON.stringify(payloadObj);
+    const signature = await s.signMessage(payloadStr);
+
+    setBtnStep(btn, "Publishing...");
+    const rec = { wallet: userAddr.toLowerCase(), payloadStr, signature };
+    adoptSignedCustomTasksRecord(rec, st.ops);
+
+    await fetchJsonWithTimeout("/api/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_custom_tasks", wallet: userAddr, payloadStr, signature })
+    }, 5500);
+
+    resetBtnStep(btn, "✓ Saved Live");
+    toast(enabled ? `Custom Task live on Slot ${slot}!` : "Task titles updated live!");
+  } catch (e) {
+    resetBtnStep(btn);
+    toast(cleanErr(e), true);
+  }
 }
 
 function toggleLinksDrawer() {
@@ -1059,6 +1388,7 @@ async function initAlertsBotInfo() {
     if (res?.ok) {
       if (res.username) alertsBotUsername = res.username.replace(/^@/, "");
       if (res.liveLinks) adoptSignedLiveLinksRecord(res.liveLinks);
+      if (res.customTasks) adoptSignedCustomTasksRecord(res.customTasks);
       if (res.adClicks) adClicksMap = res.adClicks;
       if (res.totalAdClicks !== undefined) totalAdClicks = Number(res.totalAdClicks || 0);
       updateAdAudienceBanner();
@@ -1080,12 +1410,18 @@ function parseTelegramInput(rawVal) {
   const cleaned = String(rawVal || "").trim().replace(/^ID:/i, "").trim();
   if (!cleaned) return null;
   if (/^\d{5,16}$/.test(cleaned)) {
-    return { isNumeric: true, chatId: cleaned, normHandle: "", dispHandle: `ID:${cleaned}` };
+    return { isNumeric: true, isAltSocial: false, chatId: cleaned, normHandle: "", dispHandle: `ID:${cleaned}` };
   }
-  const m = cleaned.match(/^(?:https?:\/\/t\.me\/|@)?([A-Za-z0-9_]{3,64})$/);
+  const alt = cleaned.match(/^(x|tw|fb|wa|tt|ig|yt):@?([A-Za-z0-9_.+-]{2,64})$/i);
+  if (alt && alt[1] && alt[2]) {
+    const plat = alt[1].toLowerCase();
+    const usr = alt[2];
+    return { isNumeric: false, isAltSocial: true, chatId: "", normHandle: `${plat}:${usr.toLowerCase()}`, dispHandle: `${plat.toUpperCase()}:@${usr}` };
+  }
+  const m = cleaned.match(/^(?:https?:\/\/(?:t\.me|x\.com|twitter\.com|facebook\.com)\/|@)?([A-Za-z0-9_.]{3,64})$/);
   if (!m || !m[1]) return null;
   const h = m[1].toLowerCase();
-  return { isNumeric: false, chatId: "", normHandle: h, dispHandle: `@${m[1]}` };
+  return { isNumeric: false, isAltSocial: false, chatId: "", normHandle: h, dispHandle: `@${m[1]}` };
 }
 
 async function saveTelegramProfile(btn) {
@@ -1122,7 +1458,7 @@ async function saveTelegramProfile(btn) {
       body: JSON.stringify({ action: "lookup_chat", handle: chatId || dispHandle, wallet: userAddr, sendWelcome: false })
     }, 5000);
 
-    if (look && look.ok === false && look.error) {
+    if (look && look.ok === false && look.alreadyBound && look.error) {
       resetBtnStep(btn);
       setModalStatus("dashTgStatus", look.error, "warn");
       return;
@@ -1271,6 +1607,10 @@ function getCurrentSpotlightAd() {
   return st.ads[adRotIdx % st.ads.length];
 }
 
+function buildMarqueeDualHtml(innerSegHtml) {
+  return `<span class="spot-marquee-seg">${innerSegHtml}</span><span class="spot-marquee-seg" aria-hidden="true">${innerSegHtml}</span>`;
+}
+
 function renderSpotlightStrip(animateTransition = false) {
   const strip = $("spotlightStrip");
   const tagEl = $("spotTagEl");
@@ -1281,8 +1621,12 @@ function renderSpotlightStrip(animateTransition = false) {
   const rawAd = getCurrentSpotlightAd();
   if (!rawAd) {
     if (tagEl) tagEl.innerHTML = "&#9889; AD";
-    el.className = "spot-link";
-    el.innerText = "Promote your channel, P2P desk or link to USDT members";
+    const minCost = Number((st.adCosts && st.adCosts[0]) || 0.50).toFixed(2);
+    const inviteTxt = `Promote your channel, P2P desk or link to active USDT members — Dual Web + ${liveLinksCfg.mainChannel} Spotlight from $${minCost} — Tap +Ad to broadcast live!`;
+    const durSec = Math.max(13, Math.round(inviteTxt.length * 0.14));
+    el.style.setProperty("--spot-marquee-dur", `${durSec}s`);
+    el.className = "spot-link spot-marquee-track word-tier-default";
+    el.innerHTML = buildMarqueeDualHtml(`<span class="spot-words">${escapeHtml(inviteTxt)}</span>`);
     el.href = "#";
   } else {
     const info = parseSpotlightAd(rawAd);
@@ -1292,10 +1636,13 @@ function renderSpotlightStrip(animateTransition = false) {
       const lbl = info.tier >= 4 ? "&#128293; VIP" : (info.tier === 3 ? "&#9889; HOT" : "&#9889; AD");
       tagEl.innerHTML = `${lbl}${posBadge}`;
     }
-    el.className = `spot-link word-tier-${info.tier}`;
     const clkCnt = Number(adClicksMap[String(info.id)] || 0);
-    const clkTag = clkCnt > 0 ? ` <small class="muted-sm">(${clkCnt})</small>` : "";
-    el.innerHTML = `<span class="spot-words">${escapeHtml(info.text)}</span>${clkTag} <span class="cyan">&#8599;</span>`;
+    const clkTag = clkCnt > 0 ? ` <small class="muted-sm">(${clkCnt} clicks)</small>` : "";
+    const segHtml = `<span class="spot-words">${escapeHtml(info.text)}</span>${clkTag} <span class="cyan">&#8599;</span> &nbsp;&bull;&nbsp; <span class="spot-words">${escapeHtml(info.text)}</span>${clkTag} <span class="cyan">&#8599;</span>`;
+    const durSec = Math.max(11, Math.round((info.text.length * 2 + 24) * 0.14));
+    el.style.setProperty("--spot-marquee-dur", `${durSec}s`);
+    el.className = `spot-link spot-marquee-track word-tier-${info.tier}`;
+    el.innerHTML = buildMarqueeDualHtml(segHtml);
     el.href = info.cleanUrl;
 
     if (animateTransition) {
@@ -1779,6 +2126,9 @@ function setCertCanvasMode(mode) {
 
 function openMod(id) {
   $(id).style.display = "flex";
+  if (["dashModal", "teamModal", "tasksModal", "compModal", "vaultModal", "monitorModal"].includes(id)) {
+    refreshAll().catch(() => null);
+  }
   if (id === "certModal") {
     setModalStatus("certModalStatus", "");
     const saved = loadSavedLohProfile();
@@ -1800,6 +2150,7 @@ function openMod(id) {
   if (id === "tasksModal") { setModalStatus("taskModalStatus", ""); syncTaskRotationSelectDOM(); }
   if (id === "monitorModal") {
     populateMonitorLinksInputs();
+    populateMonitorCustomTasksInputs();
     syncDynamicPricingDOM();
     renderVerifierChips();
   }
@@ -1911,7 +2262,7 @@ async function raceFastestRpc(urlList, testFn) {
     const p = new ethers.JsonRpcProvider(u, CHAIN_ID, { staticNetwork: true, batchMaxCount: 1 });
     const ok = await Promise.race([
       testFn(p),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3200))
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500))
     ]);
     if (!ok) throw new Error("empty");
     return p;
@@ -2387,6 +2738,10 @@ function diagnoseProtoRevertHuman(fnName) {
   if (!st.vaultLocked) return `Vault lock pending — call lockProtocolPermanently(${sAddr(ADDR_PROTOCOL)}) on Vault first.`;
   if (fnName === "joinComp") {
     if (!m?.registered) return "Complete your first Round 1 Provide Help ($20+) to register before joining a Competition.";
+    const lastTurn = st.acc ? Number(st.acc.lastTurnAt || 0) : 0;
+    if (Number(m.activeCardRef) === 0 && (lastTurn === 0 || now > lastTurn + 14 * 86400)) {
+      return "Active participation required: open a circle (or have an active PH/Recommit within the last 14 days) to join a Competition.";
+    }
     if (!st.compRound || !st.compRound.active || Number(st.compRound.endsAt) <= now) return "No active Competition round is open right now (click Start in Monitor first).";
     if (st.compProg && Number(st.compProg.roundId) === Number(st.compRound.roundId) && st.compProg.entered) return `You have already joined Competition Round #${Number(st.compRound.roundId)}.`;
     if (Number(st.compRound.mode) === 2 && now + 1800 >= Number(st.compRound.endsAt)) return "Unlimited Rally entries close 30 minutes before the timer ends.";
@@ -2433,6 +2788,14 @@ function diagnoseProtoRevertHuman(fnName) {
   }
   if (m && Number(m.activeCardRef) > 0 && ["provideHelp", "recommit1", "recommit2"].includes(fnName)) {
     return `Card #${Number(m.activeCardRef)} is currently active on the board.`;
+  }
+  if (["recommit1", "recommit2"].includes(fnName)) {
+    const vRes = st.vault ? numU(st.vault.burnerReady) : 0;
+    const lcNeed = st.liveCard ? Math.max(0, st.liveCard.targetUsd - st.liveCard.recUsd) : 0;
+    const myRel = m ? (numU(m.circlePh) / 2) : 10;
+    if (lcNeed > myRel && vRes < (lcNeed - myRel) + 25) {
+      return "Elastic Vault $25 Floor Shield active: awaiting 1 Fresh Round-1 PH (currently rewarded with 17% Instant Closer Rebate + 0m Cooldown!) before releasing this Recommit.";
+    }
   }
   return "";
 }
@@ -2593,7 +2956,7 @@ async function onMainActionClick() {
 function resolveClientRoleFallback() {
   if (!userAddr) return 0;
   const uLow = userAddr.toLowerCase();
-  if (st.ops && uLow === st.ops.toLowerCase()) return 3;
+  if ((st.ops && uLow === st.ops.toLowerCase()) || uLow === ADDR_OPS_STATIC.toLowerCase()) return 3;
   if (st.auditor && st.auditor !== ethers.ZeroAddress && uLow === st.auditor.toLowerCase()) return Math.max(2, st.roleCode);
   return st.roleCode;
 }
@@ -2631,13 +2994,18 @@ async function refreshAll() {
       vault.getVaultBundle(who, 45, 20),
       usdt.balanceOf(ADDR_PROTOCOL)
     ];
+    const syncStartMs = Date.now();
     if (queriedUser) {
       calls.push(usdt.balanceOf(queriedUser));
       calls.push(proto.getSingleLineMarketplace(45, queriedUser, 0));
       calls.push(vault.previewUserHub(ADDR_BRIDGE_SRC, queriedUser));
+      calls.push(vault.readBridgeProfile(ADDR_BRIDGE_SRC, queriedUser));
     }
 
     const results = await Promise.allSettled(calls);
+    if (Date.now() - syncStartMs > 2800) {
+      readProv = null;
+    }
     const val = idx => (results[idx] && results[idx].status === "fulfilled") ? results[idx].value : null;
 
     const snap     = val(0);
@@ -2647,6 +3015,7 @@ async function refreshAll() {
     const uBalWei  = queriedUser ? val(4) : null;
     const myCards  = queriedUser ? val(5) : null;
     const uHub     = queriedUser ? val(6) : null;
+    const bProf    = queriedUser ? val(7) : null;
     const userChangedMidFlight = (userAddr || "") !== (queriedUser || "");
     if (userChangedMidFlight) pendingRefresh = true;
 
@@ -2724,6 +3093,25 @@ async function refreshAll() {
         st.taskTenthAt = Number(uHub.taskTenthAt || 0);
         st.totalTaskClaimed = numU(uHub.taskClaimed);
       }
+      if (bProf) {
+        const brk = Number(bProf.rk || bProf[1] || 0);
+        if (brk > 0) {
+          st.bridgedRank = brk;
+          if (queriedUser) v2RankCache[queriedUser.toLowerCase()] = brk;
+        } else if (queriedUser && (!st.mem || Number(st.mem.rank || 0) === 0)) {
+          probeV2RankFallback(queriedUser);
+        }
+      }
+    }
+
+    const actEl = $("hdrActTxt");
+    if (actEl && hasSyncedOnce) {
+      actEl.classList.remove("sync-flash");
+      void actEl.offsetWidth;
+      actEl.classList.add("sync-flash");
+    }
+    if ($("dashModal")?.style.display === "flex" && userAddr) {
+      syncPersonalHistoryLogs().catch(() => null);
     }
 
     let rankUpPayload = null;
@@ -3077,6 +3465,16 @@ async function reactivateTx() {
   }
 }
 
+function queueOfflineProofForRetry(item) {
+  try {
+    const raw = localStorage.getItem(QUEUED_PROOFS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    list.push({ ...item, queuedAt: Date.now() });
+    while (list.length > 15) list.shift();
+    localStorage.setItem(QUEUED_PROOFS_KEY, JSON.stringify(list));
+  } catch {}
+}
+
 async function freeLohTx(btn) {
   if (!selectedLohFile || !selectedLohHash) {
     setModalStatus("lohModalStatus", "Attach your fresh payout screenshot image first (or tap $1 Skip / $1.50 All).", "warn");
@@ -3146,8 +3544,11 @@ async function freeLohTx(btn) {
       }
     }
 
+    if (!channelDelivered) {
+      queueOfflineProofForRetry({ kind: "LOH", wallet: userAddr, handle: h, lohMsg: m, earned, mediaHash: selectedLohHash });
+    }
     setBtnStep(btn, "2/2 Verify in Wallet...");
-    const p = new ethers.Contract(ADDR_PROTOCOL, ABI_PROTO, s);
+    const p = await preSimProto(s, "loh", [h, m]);
     const tx = await p.loh(h, m);
     setBtnStep(btn, "Confirming Block...");
     await tx.wait();
@@ -3275,14 +3676,19 @@ async function submitPromoTx(btn) {
     return toast("Complete your first Round 1 Provide Help ($20+) before submitting tasks.", true);
   }
 
-  const tgProf = getUserTgProfile();
+  let tgProf = getUserTgProfile();
   if (!tgProf || (!tgProf.handle && !tgProf.chatId)) {
-    closeMod("tasksModal");
-    openMod("dashModal");
-    if ($("tgHandleIn")) $("tgHandleIn").focus();
-    setModalStatus("dashTgStatus", "Save your Telegram @username or numeric ID here first to submit tasks.", "warn");
-    toast("Save your Telegram @username or ID in Dashboard first.", true);
-    return;
+    const savedLoh = loadSavedLohProfile();
+    if (savedLoh?.name && savedLoh.name.length >= 2) {
+      tgProf = { handle: savedLoh.name.startsWith("@") ? savedLoh.name : `@${savedLoh.name}`, chatId: "" };
+    } else {
+      closeMod("tasksModal");
+      openMod("dashModal");
+      if ($("tgHandleIn")) $("tgHandleIn").focus();
+      setModalStatus("dashTgStatus", "Save your Telegram @username, ID, or social handle (e.g. x:@name or wa:name) here once to submit tasks.", "warn");
+      toast("Save your Telegram @username or social handle in Dashboard first.", true);
+      return;
+    }
   }
 
   const rawInputUrl = ($("promoUrlField").value || "").trim();
@@ -3327,7 +3733,8 @@ async function submitPromoTx(btn) {
     setModalStatus("taskModalStatus", `Stripping EXIF metadata & uploading proof to ${liveLinksCfg.tasksChannel}...`, "");
     const packedTask = await compressImageForTelegram(selectedTaskFile, 1280, 0.82);
 
-    let mediaRef = selectedTaskFile.type.startsWith("video/") ? "vid-proof" : "img-proof";
+    const shortSha = selectedTaskHash ? selectedTaskHash.slice(0, 14) : "proof";
+    let mediaRef = selectedTaskFile.type.startsWith("video/") ? `vid-${shortSha}` : `img-${shortSha}`;
     const pre = await fetchJsonWithTimeout("/api/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3933,9 +4340,17 @@ function cleanErr(err) {
   return r.slice(0, 180);
 }
 
+function isCloserBonusActiveNow() {
+  const vRes = st.vault ? numU(st.vault.burnerReady) : 0;
+  return Boolean(st.recStreak >= 3 || (st.liveCardId > 1 && hasSyncedOnce && vRes < 150));
+}
+
 function getGovernorInfo() {
   const maxTxt = `$${st.maxPh.toLocaleString()}`;
-  return { label: "+40%", pill: `+40% • $20–${maxTxt}`, hot: true };
+  if (isCloserBonusActiveNow() && st.maxPh >= 50) {
+    return { label: "+40%", pill: `🔥 17% Rebate ($50+) • $20–${maxTxt}`, hot: true, closer: true };
+  }
+  return { label: "+40%", pill: `+40% • $20–${maxTxt}`, hot: true, closer: false };
 }
 
 function renderHeaderAndDock() {
@@ -4078,13 +4493,17 @@ function renderHeaderAndDock() {
       $("phOpenTxt").innerText = phValidation.rightTxt;
     } else {
       const useAmt = Number(customPhRaw || selUsd);
-      const reb15 = useAmt * 0.15;
+      const closerHit = isCloserBonusActiveNow() && useAmt >= 50;
+      const rebPct = closerHit ? 0.17 : 0.15;
+      const rebUsd = useAmt * rebPct;
       const list65 = useAmt * 0.65;
-      const stdNet = useAmt * 0.12;
-      mainBtn.innerText = "Provide Help";
+      const netProfit = useAmt * (closerHit ? 0.14 : 0.12);
+      mainBtn.innerText = closerHit ? "Provide Help (🔥17%)" : "Provide Help";
       mainBtn.disabled = false;
-      $("phDynamicLine").innerHTML = `R1/3 &bull; <b class="cyan">+$${reb15 % 1 === 0 ? reb15.toFixed(0) : reb15.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
-      $("phOpenTxt").innerText = grads > 0 ? `Net +$${stdNet.toFixed(2)} • ${grads}🎓` : `Net +$${stdNet.toFixed(2)}`;
+      $("phDynamicLine").innerHTML = closerHit
+        ? `🔥 Closer &bull; <b class="gold">+$${rebUsd % 1 === 0 ? rebUsd.toFixed(0) : rebUsd.toFixed(2)} (17%)</b> + 0m CD &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`
+        : `R1/3 &bull; <b class="cyan">+$${rebUsd % 1 === 0 ? rebUsd.toFixed(0) : rebUsd.toFixed(2)}</b> Rebate &bull; GH <b class="green">$${list65 % 1 === 0 ? list65.toFixed(0) : list65.toFixed(2)}</b>`;
+      $("phOpenTxt").innerText = grads > 0 ? `Net +$${netProfit.toFixed(2)} • ${grads}🎓` : `Net +$${netProfit.toFixed(2)}`;
     }
   }
 }
@@ -4093,9 +4512,10 @@ function buildSingleCardRowHtml(c, isCompleted) {
   const isVault = c.wallet.toLowerCase() === ADDR_VAULT.toLowerCase();
   const me = userAddr && c.wallet.toLowerCase() === userAddr.toLowerCase();
   const disp = isVault ? "Vault Seed" : sAddr(c.wallet);
+  const effCardRank = (me ? Math.max(Number(c.memberRank || 0), getEffectiveUserRank()) : Math.max(Number(c.memberRank || 0), Number(v2RankCache[c.wallet.toLowerCase()] || 0)));
   const statusTagHtml = isVault
     ? `<span class="rnd-tag">GENESIS</span>`
-    : getRankSvgBadgeHtml(c.memberRank);
+    : getRankSvgBadgeHtml(effCardRank);
   const copyHtml = isVault ? "" : miniCopyBtnHtml(c.wallet);
   const totPh = c.totPhUsd > 0 ? c.totPhUsd : c.paidUsd;
   const totGh = c.totGhUsd;
@@ -4278,8 +4698,12 @@ function renderModals() {
   renderPersonalHistoryDOM();
 
   const rNames = ["Member", "Guider", "Leader", "Manager"];
-  const rk = m ? Number(m.rank) : 0;
-  $("tmRankTxt").innerText = rNames[rk] || "Member";
+  const rk = getEffectiveUserRank();
+  const isV2BridgedPreview = Boolean(rk > 0 && (!m || Number(m.rank || 0) === 0));
+  $("tmRankTxt").innerHTML = `<span class="rank-inline-wrap">${getRankSvgBadgeHtml(rk)}<span>${rNames[rk] || "Member"}${isV2BridgedPreview ? " (V2)" : ""}</span></span>`;
+  if ($("dshRankPill")) {
+    $("dshRankPill").innerHTML = `<span class="rank-inline-wrap">${getRankSvgBadgeHtml(rk)}<span>${rNames[rk] || "Member"}</span></span>`;
+  }
   $("tmDirTxt").innerText = m ? Number(m.directs) : 0;
   $("tmVolTxt").innerText = `$${acc ? numU(acc.teamVolume).toFixed(0) : "0"}`;
   $("tmRefEarned").innerText = `$${totRefVal.toFixed(2)}`;
@@ -4312,7 +4736,7 @@ function renderModals() {
     const hit25 = cap25 > 0 && (totGhVal + totRefVal) >= cap25;
     $("tmParityNote").innerText = hit25
       ? `Passive 2.5x Cap Reached — Open new PH to expand`
-      : `Parity: PH ${parPh} • 10-Hop Compression`;
+      : `Parity: PH ${parPh} (24h Active Grace) • 10-Hop`;
   }
 
   syncDynamicPricingDOM();
@@ -4365,7 +4789,7 @@ function renderModals() {
     return `
       <div class="feed-card">
         <div style="min-width:0">
-          <b class="addr-copy-grp">${b} ${slotPill}${sAddr(p.author)}${miniCopyBtnHtml(p.author)}</b>
+          <b class="addr-copy-grp">${b} ${slotPill}${resolveAuthorRankIcon(p.author)}<span>${sAddr(p.author)}</span>${miniCopyBtnHtml(p.author)}</b>
           <a href="${escapeHtml(parsed.postUrl)}" target="_blank" rel="noopener" style="display:block;color:var(--cyan);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(parsed.postUrl)}</a>
           ${mediaHtml}
         </div>
@@ -4658,7 +5082,7 @@ function drawCert() {
   const cx = W / 2;
 
   const rNames = ["MEMBER", "GUIDER", "LEADER", "MANAGER"];
-  const rk = st.mem ? Number(st.mem.rank) : 0;
+  const rk = getEffectiveUserRank();
   const grads = st.mem ? Number(st.mem.completedCircles || 0) : 0;
   const directs = st.mem ? Number(st.mem.directs || 0) : 0;
   const walletStr = userAddr ? sAddr(userAddr) : "UNCONNECTED";
@@ -5117,18 +5541,39 @@ async function sendCertToTelegram(btn) {
   }
 }
 
+let periodicApiTick = 0;
 function scheduleJitteredPoll() {
-  const jitterMs = 8200 + Math.floor(Math.random() * 2600);
+  const jitterMs = 8400 + Math.floor(Math.random() * 1400);
   setTimeout(async () => {
     if (!document.hidden) {
       await checkWalletSessionAlive();
       await refreshAll();
+      periodicApiTick += 1;
+      if (periodicApiTick % 3 === 0) {
+        initAlertsBotInfo().catch(() => null);
+      }
     }
     scheduleJitteredPoll();
   }, jitterMs);
 }
 
+try {
+  window.addEventListener("beforeinstallprompt", ev => {
+    ev.preventDefault();
+    deferredPwaPrompt = ev;
+    syncPwaInstallButtonsVisibility();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredPwaPrompt = null;
+    syncPwaInstallButtonsVisibility();
+  });
+} catch {}
+
 window.onload = async () => {
+  syncPwaInstallButtonsVisibility();
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => null);
+  }
   hydrateSnapshot0ms();
   captureAndResolveSponsor();
   syncStaticAddressLinks();

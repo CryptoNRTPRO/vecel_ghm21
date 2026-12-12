@@ -7,11 +7,21 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="./manifest.json">
 <title>GHM21 // Mutual Aid Marketplace</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 130'%3E%3Crect width='120' height='130' rx='24' fill='%2305080B'/%3E%3Cpath d='M56 7 L12 22 V56 L56 75 V42 H32 V52 H44 V60 L24 51 V30 L56 19 Z' fill='%2300FFA3'/%3E%3Cpath d='M64 7 L76 11 V36 H96 V18 L108 22 V56 L96 61 V48 H76 V67 L64 75 Z' fill='%2300D1FF'/%3E%3Cpath d='M12 64 L38 76 L60 92 L82 76 L108 64 V82 C108 98 98 110 86 118 L82 108 C90 102 95 93 95 82 V77 L80 86 L60 101 L40 86 L25 77 V82 C25 93 30 102 38 108 L34 118 C22 110 12 98 12 82 Z' fill='%2388F7E2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
+<link rel="stylesheet" href="./style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js" crossorigin="anonymous"></script>
+<script>
+if (typeof window.ethers === "undefined") {
+  document.write('<scr' + 'ipt src="https://cdn.jsdelivr.net/npm/ethers@6.13.1/dist/ethers.umd.min.js" crossorigin="anonymous"><\/scr' + 'ipt>');
+}
+</script>
+<script>
+if (typeof window.ethers === "undefined") {
+  document.write('<scr' + 'ipt src="https://unpkg.com/ethers@6.13.1/dist/ethers.umd.min.js" crossorigin="anonymous"><\/scr' + 'ipt>');
+}
+</script>
 </head>
 <body>
 
@@ -31,6 +41,7 @@
     <button class="nav-link" onclick="navOpenMod('tasksModal')">Tasks &amp; Feed</button>
     <button class="nav-link comp-nav" onclick="navOpenMod('compModal')">&#127942; Comp</button>
     <button class="nav-link" onclick="navOpenMod('rulesModal')">Rules</button>
+    <button class="nav-link ice" id="navInstallAppBtn" onclick="triggerInstallAppFlow()">&#128242; +App</button>
     <button class="nav-link cyan" id="monitorNavBtn" style="display:none" onclick="navOpenMod('monitorModal')">Monitor</button>
   </nav>
 
@@ -55,8 +66,13 @@
   </section>
 
   <section class="spotlight-strip" id="spotlightStrip">
-    <span class="spot-tag" id="spotTagEl">&#9889; AD</span>
-    <a href="#" class="spot-link" id="spotLinkEl" onclick="return onSpotlightClick(event)">Promote your channel, P2P desk or link to USDT members</a>
+    <span class="spot-tag spot-tag-pulse" id="spotTagEl">&#9889; AD</span>
+    <div class="spot-marquee-wrap" id="spotMarqueeWrap">
+      <a href="#" class="spot-link spot-marquee-track word-tier-default" id="spotLinkEl" onclick="return onSpotlightClick(event)">
+        <span class="spot-marquee-seg"><span class="spot-words">Promote your channel, P2P desk or link to active USDT members &mdash; Dual Web + Telegram Spotlight &mdash; Tap +Ad to broadcast live!</span></span>
+        <span class="spot-marquee-seg" aria-hidden="true"><span class="spot-words">Promote your channel, P2P desk or link to active USDT members &mdash; Dual Web + Telegram Spotlight &mdash; Tap +Ad to broadcast live!</span></span>
+      </a>
+    </div>
     <button type="button" class="spot-buy-btn" id="spotBuyBtn" onclick="openMod('adModal')">+Ad $0.50</button>
   </section>
 
@@ -114,6 +130,7 @@
 <footer class="foot-strip">
   <div class="foot-l">
     <span class="foot-btn" onclick="openMod('vaultModal')">[ Vault ]</span>
+    <span class="foot-btn foot-install-btn" id="footInstallAppBtn" onclick="triggerInstallAppFlow()" title="Add GHM21 App to Home Screen">[ +App ]</span>
 
     <a href="#" id="footFbLnk" target="_blank" rel="noopener" class="soc-icon" title="Facebook" aria-label="Facebook" style="display:none">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
@@ -131,14 +148,14 @@
 
   <div class="foot-r">
     <span class="dot-green"></span>
-    <a href="https://bscscan.com/address/0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xA8f9...2A85 &#8599;</a>
+    <a href="https://bscscan.com/address/0xF7FC752561799283cE266C04C8789F3a21a460B6" target="_blank" rel="noopener" class="contract-lnk" id="footProtoLnk">0xF7FC...60B6 &#8599;</a>
     <button class="copy-ic" id="footCopyBtn" onclick="copyTxt(ADDR_PROTOCOL, this)" title="Copy"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button>
   </div>
 </footer>
 
 <div class="modal-backdrop" id="dashModal" onclick="if(event.target===this)closeMod('dashModal')">
   <div class="modal-card">
-    <div class="modal-hdr"><b>My Dashboard</b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
+    <div class="modal-hdr"><b class="rank-inline-wrap">My Dashboard <span id="dshRankPill" class="tag-green" style="margin-left:6px">Member</span></b><button class="x-btn" onclick="closeMod('dashModal')">&#10005;</button></div>
     <div class="mini-grid4">
       <div class="m-stat"><span>Wallet USDT</span><b class="cyan" id="dshUsdtBal">$0.00</b></div>
       <div class="m-stat"><span>Total PH</span><b id="dshTotPh">$0.00</b></div>
@@ -156,11 +173,11 @@
 
     <div class="inner-box">
       <div class="row-sb">
-        <b>GHM21 Alerts (Private DMs &amp; Task Gate)</b>
+        <b>Alerts &amp; Social Handle (Telegram or X / WA / FB)</b>
         <span class="tag-gold" id="tgStatusBadge">Not Linked</span>
       </div>
       <div class="copy-bar" style="margin-top:4px">
-        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username or Telegram ID">
+        <input type="text" id="tgHandleIn" class="in-box" placeholder="@username, Telegram ID, or x:@handle / wa:name">
         <button class="sm-btn" type="button" onclick="saveTelegramProfile(this)">Save</button>
         <button class="sm-btn cyan" type="button" onclick="startTelegramBot(this)">Start &#8599;</button>
       </div>
@@ -233,6 +250,18 @@
         <div class="muted-xs" id="tskPtsSubTxt">Points: <b class="green" id="tskPtsCntTxt">0 / 10</b> &bull; 10 Pts = <b class="cyan" id="tskRewardRateTxt">$1.00</b> &bull; Claimed: <b id="tskTotClaimedTxt">$0.00</b></div>
       </div>
       <button class="sm-btn gold" id="claimTaskPtsBtn" onclick="claimTaskRewardTx(this)" disabled>Need 10 Pts</button>
+    </div>
+
+    <div class="inner-box custom-task-banner" id="customTaskBannerBox" style="display:none">
+      <div class="row-sb">
+        <b class="gold" id="custTaskTitleTxt">&#9889; Operator Special Task</b>
+        <span class="tag-green" id="custTaskSlotTag">Custom Task</span>
+      </div>
+      <div class="muted-xs" id="custTaskDescTxt" style="margin-top:3px">Follow the instructions below and submit your proof link + screenshot.</div>
+      <div class="row-sb" style="margin-top:5px">
+        <a href="#" target="_blank" rel="noopener" class="sm-btn cyan" id="custTaskTargetLnk" style="text-decoration:none;display:none">Open Task Link &#8599;</a>
+        <button type="button" class="sm-btn gold" onclick="selectOperatorCustomTask()">Select Custom Task</button>
+      </div>
     </div>
 
     <div class="inner-box">
@@ -311,7 +340,7 @@
         <div class="m-stat"><span>Passes/Ads</span><b id="vltS4">$0.00</b></div>
       </div>
       <div class="row-sb" style="margin-top:6px">
-        <span class="muted-xs addr-copy-grp">Vault: <a href="https://bscscan.com/address/0x01ccd09579d76120fFe51164EB12A6710D8BeE05" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0x01cc...eE05 (Locked &#10003;)</a><button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_VAULT, this)" title="Copy Vault"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button></span>
+        <span class="muted-xs addr-copy-grp">Vault: <a href="https://bscscan.com/address/0xfe1d4cd48D318382655765aEd5fcd07124d42C60" target="_blank" rel="noopener" class="contract-lnk" id="vltAddrStatus">0xfe1d...2C60 (Locked &#10003;)</a><button type="button" class="copy-ic sm-cp" onclick="copyTxt(ADDR_VAULT, this)" title="Copy Vault"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 5.5V3.4C10.5 2.6 9.9 2 9.1 2H3.4C2.6 2 2 2.6 2 3.4v5.7c0 .8.6 1.4 1.4 1.4h2.1"/></svg></button></span>
         <span class="tag-green">$150 Reserve Priority Shield</span>
       </div>
     </div>
@@ -452,6 +481,35 @@
         <input type="number" id="cfgTaskR10" class="in-box" step="0.1" min="0.2" max="50" placeholder="10-Pt ($1.00)">
       </div>
       <button class="sm-btn gold" type="button" style="margin-top:4px;align-self:flex-end" onclick="saveOnChainPricingTx(this)">Save Live Ad &amp; Task Pricing</button>
+
+      <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
+        <button class="txt-btn" type="button" onclick="toggleCustomTasksDrawer()">&#9889; Custom Campaign Task &amp; Editable Task Titles</button>
+        <span class="tag-green" id="monCustomTaskBadge">Standard 5</span>
+      </div>
+      <div id="monCustomTasksDrawer" style="display:none;margin-top:5px;flex-direction:column;gap:5px">
+        <div class="row-sb">
+          <label class="muted-xs" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="cfgCustTaskOn"> <b>Enable Featured Custom Task</b>
+          </label>
+          <select id="cfgCustTaskSlot" class="in-box" style="max-width:145px">
+            <option value="5" selected>Bind to Slot 5</option>
+            <option value="1">Bind to Slot 1</option>
+            <option value="2">Bind to Slot 2</option>
+            <option value="3">Bind to Slot 3</option>
+            <option value="4">Bind to Slot 4</option>
+          </select>
+        </div>
+        <input type="text" id="cfgCustTaskTitle" class="in-box" maxlength="75" placeholder="Custom Task Title (e.g. Join Live Zoom / Comment on Official Video)">
+        <input type="text" id="cfgCustTaskDesc" class="in-box" maxlength="160" placeholder="Short instruction for members (max 160 chars)">
+        <input type="url" id="cfgCustTaskUrl" class="in-box" maxlength="180" placeholder="Optional Target Link (https://...)">
+        <div class="muted-xs" style="margin-top:2px">Customize 5 Rotation Task Titles (leave blank for defaults):</div>
+        <input type="text" id="cfgSlotTitle1" class="in-box" maxlength="65" placeholder="Task 1 — X (Twitter) Post / Thread">
+        <input type="text" id="cfgSlotTitle2" class="in-box" maxlength="65" placeholder="Task 2 — Facebook Post / Group Share">
+        <input type="text" id="cfgSlotTitle3" class="in-box" maxlength="65" placeholder="Task 3 — Telegram / WhatsApp Share">
+        <input type="text" id="cfgSlotTitle4" class="in-box" maxlength="65" placeholder="Task 4 — TikTok / YouTube Short Video">
+        <input type="text" id="cfgSlotTitle5" class="in-box" maxlength="65" placeholder="Task 5 — P2P Testimonial / Invite">
+        <button class="sm-btn gold" type="button" style="align-self:flex-end" onclick="saveLiveCustomTasks(this)">Save Custom Task &amp; Titles (0 Gas)</button>
+      </div>
 
       <div class="row-sb" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)">
         <button class="txt-btn" type="button" onclick="toggleLinksDrawer()">&#9881; Replace Social / Telegram Channels</button>
@@ -669,7 +727,33 @@
   </div>
 </div>
 
+
+<div class="modal-backdrop" id="installAppModal" onclick="if(event.target===this)closeMod('installAppModal')">
+  <div class="modal-card" style="max-width:420px">
+    <div class="modal-hdr">
+      <b>&#128242; Add GHM21 to Home Screen</b>
+      <button class="x-btn" onclick="closeMod('installAppModal')">&#10005;</button>
+    </div>
+    <div class="inner-box" id="pwaNativeInstallBox" style="display:none">
+      <b>1-Tap App Installation Ready</b>
+      <div class="muted-xs" style="margin-top:3px">Install GHM21 directly onto your phone or desktop Home Screen for instant 1-tap access.</div>
+      <button type="button" class="action-btn sm" style="margin-top:7px" onclick="confirmNativePwaInstall()">Install GHM21 App Now</button>
+    </div>
+    <div class="inner-box" id="pwaIosGuideBox">
+      <b id="pwaGuideTitleTxt">Bookmark / Home-Screen Shortcut</b>
+      <div class="muted-xs" id="pwaGuideStepsHtml" style="margin-top:5px;line-height:1.5">
+        1. Tap your browser&rsquo;s <b>Menu (&#8942;)</b> or <b>Share (&#8593;)</b> button.<br>
+        2. Select <b>Add to Home Screen</b> (or <b>&#9733; Add Bookmark / Favorite</b> inside your Web3 wallet browser) for instant 1-tap launch!
+      </div>
+    </div>
+    <div class="row-sb">
+      <button type="button" class="sm-btn cyan" onclick="copyAppLaunchUrl(this)">Copy App URL</button>
+      <button type="button" class="sm-btn" onclick="closeMod('installAppModal')">Got It</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastWrap"></div>
-<script src="app.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>

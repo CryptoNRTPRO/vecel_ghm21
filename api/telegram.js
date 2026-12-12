@@ -8,22 +8,27 @@ export const config = {
   }
 };
 
-const PROTOCOL_ADDR = "0xA8f9479ba9fC2498434c4DD5B3eabe128Fd12A85";
+const PROTOCOL_ADDR = "0xF7FC752561799283cE266C04C8789F3a21a460B6";
+const OPS_FALLBACK_ADDR = "0xF926618D3Ff9302E5c11E3935FB6aD54Afc65dAD".toLowerCase();
 const EXPLORER_BASE = "https://bscscan.com";
 const BSC_RPCS = [
   "https://bsc-rpc.publicnode.com",
+  "https://1rpc.io/bnb",
   "https://bsc.drpc.org",
   "https://binance.llamarpc.com",
-  "https://1rpc.io/bnb",
-  "https://bsc-dataseed1.bnbchain.org"
+  "https://bsc-dataseed1.bnbchain.org",
+  "https://bsc-dataseed1.defibit.io",
+  "https://bsc.meowrpc.com",
+  "https://rpc.ankr.com/bsc"
 ];
 
-const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v30.json";
-const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks_v30.json";
-const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones_v30.json";
-const TASK_URLS_TMP_PATH = "/tmp/ghm21_task_urls_v30.json";
-const BINDINGS_TMP_PATH = "/tmp/ghm21_wallet_bindings_v30.json";
-const AD_MSGS_TMP_PATH = "/tmp/ghm21_ad_messages_v30.json";
+const LINKS_TMP_PATH = "/tmp/ghm21_live_links_v31.json";
+const CLICKS_TMP_PATH = "/tmp/ghm21_ad_clicks_v31.json";
+const MILESTONES_TMP_PATH = "/tmp/ghm21_milestones_v31.json";
+const TASK_URLS_TMP_PATH = "/tmp/ghm21_task_urls_v31.json";
+const BINDINGS_TMP_PATH = "/tmp/ghm21_wallet_bindings_v31.json";
+const AD_MSGS_TMP_PATH = "/tmp/ghm21_ad_messages_v31.json";
+const CUSTOM_TASKS_TMP_PATH = "/tmp/ghm21_custom_tasks_v31.json";
 
 const usedMediaRegistry = new Map();
 const broadcastedAdTx = new Set();
@@ -35,6 +40,42 @@ let milestonesMemory = null;
 let taskUrlsMemory = null;
 let bindingsMemory = null;
 let adMsgsMemory = null;
+let customTasksMemory = null;
+const ipRateBuckets = new Map();
+
+function checkApiRateLimit(req, action) {
+  if (req.method === "GET" || action === "bot_info") return true;
+  const xff = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "anon");
+  const ip = xff.split(",")[0].trim().slice(0, 64) || "anon";
+  const now = Date.now();
+  let b = ipRateBuckets.get(ip);
+  if (!b || now - b.winStart > 60000) {
+    b = { winStart: now, count: 0 };
+    ipRateBuckets.set(ip, b);
+    if (ipRateBuckets.size > 4000) {
+      for (const [k, v] of ipRateBuckets.entries()) {
+        if (now - v.winStart > 120000) ipRateBuckets.delete(k);
+      }
+    }
+  }
+  b.count += 1;
+  return b.count <= 28;
+}
+
+function loadCustomTasksConfig() {
+  if (customTasksMemory) return customTasksMemory;
+  const parsed = loadJsonTmp(CUSTOM_TASKS_TMP_PATH, null);
+  if (parsed && parsed.payloadStr && parsed.signature) {
+    customTasksMemory = parsed;
+    return parsed;
+  }
+  return null;
+}
+
+function saveCustomTasksConfig(rec) {
+  customTasksMemory = rec;
+  saveJsonTmp(CUSTOM_TASKS_TMP_PATH, rec);
+}
 
 const MEMBER_MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 const VOLUME_MILESTONES = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
@@ -267,7 +308,7 @@ async function fetchOnChainOperationsWallet() {
       }
     } catch {}
   }
-  return "";
+  return cachedOpsWallet || OPS_FALLBACK_ADDR;
 }
 
 async function verifyTxOnChain(txHash) {
@@ -358,6 +399,10 @@ export default async function handler(req, res) {
   try {
     const body = req.method === "GET" ? (req.query || {}) : (req.body || {});
     const action = body.action || "bot_info";
+    if (!checkApiRateLimit(req, action)) {
+      return res.status(429).json({ ok: false, error: "Too many requests — please wait a few seconds." });
+    }
+    const storedCustomTasksRec = loadCustomTasksConfig();
 
     const mainChat = sanitizeChannelId(body.mainChannelOverride || dynLinks?.mainChannel, defaultMain);
     const lohChat = sanitizeChannelId(body.lohChannelOverride || dynLinks?.lohChannel, defaultLoh);
@@ -379,6 +424,7 @@ export default async function handler(req, res) {
         lohChannel: lohChat,
         tasksChannel: taskChat,
         liveLinks: storedLinksRec || null,
+        customTasks: storedCustomTasksRec || null,
         adClicks: clk.byId || {},
         totalAdClicks: Number(clk.total || 0)
       });
@@ -733,6 +779,28 @@ export default async function handler(req, res) {
 
       if (fired) saveMilestonesStore();
       return res.status(200).json({ ok: true, fired, channel: mainChat });
+    }
+
+    if (action === "update_custom_tasks") {
+      const wallet = String(body.wallet || "").trim().toLowerCase();
+      const payloadStr = String(body.payloadStr || "");
+      const signature = String(body.signature || "");
+
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) || !/^0x[0-9a-fA-F]{130}$/.test(signature) || payloadStr.length < 10 || payloadStr.length > 3500) {
+        return res.status(400).json({ ok: false, error: "Invalid signature or custom task payload." });
+      }
+      const opsOnChain = await fetchOnChainOperationsWallet();
+      if (opsOnChain && wallet !== opsOnChain) {
+        return res.status(403).json({ ok: false, error: "Only the Operations wallet can update custom tasks." });
+      }
+      let parsed = null;
+      try { parsed = JSON.parse(payloadStr); } catch {}
+      if (!parsed || typeof parsed !== "object") {
+        return res.status(400).json({ ok: false, error: "Invalid custom tasks JSON." });
+      }
+      const rec = { wallet, payloadStr, signature, savedAt: Date.now() };
+      saveCustomTasksConfig(rec);
+      return res.status(200).json({ ok: true, customTasks: rec });
     }
 
     if (action === "update_links") {
